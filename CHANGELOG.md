@@ -7,6 +7,10 @@ released.
 
 ## Unreleased
 
+- **Better queue in Symfonium:** the same song is no longer followed by the same one every evening – what you heard in
+  the last two weeks comes further down. From one song to the next, tempo, key and energy fit together better, and
+  your taste has a say in what comes next. Children's songs are followed by children's songs, Christmas songs by
+  Christmas songs – skip two of those in a row and other music comes again.
 - **All packages up to date:** the interface, the Docker image and the Navidrome plugin are built with the current
   versions of their packages. The plugin also runs with Navidrome 0.65. Nothing changes in how Tuttiphon works.
 

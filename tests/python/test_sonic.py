@@ -192,6 +192,7 @@ class ListenerTest(unittest.TestCase):
         sonic._memo.clear()
         sonic._stars.clear()
         sonic._given.clear()
+        sonic._tastes.clear()
         rueckblick._ever.clear()
 
     def play(self, user, sid, ago=0):
@@ -454,9 +455,115 @@ class SmartQueueTest(unittest.TestCase):
             ids = self.ask(count=40)[0]
         self.assertIn(first, ids)
         self.assertGreater(ids.index(first), 0)
-        sonic._memo.clear()
-        with mock.patch.object(sonic, "_day_start", return_value=time.time() - 4 * 3600):    # yesterday: as before
-            self.assertEqual(self.ask(count=40)[0][0], first)
+
+    def test_heard_in_the_last_days_comes_further_down(self):
+        self.play("niklas", "Eisen-0")
+        first = self.ask(count=40)[0][0]
+        for days, at_top in ((1, False), (sonic.RECENT_DAYS + 1, True)):   # tomorrow another song follows Eisen-0 …
+            self.clean()
+            self.play("niklas", first, ago=days * 86400)
+            self.play("niklas", "Eisen-0")
+            ids = self.ask(count=40)[0]
+            self.assertIn(first, ids)                                      # … it may still come, only later …
+            self.assertEqual(ids[0] == first, at_top, days)                # … and after two weeks as before
+        day = 1_800_000_000
+        self.assertEqual(sonic._recent_factor(day + 60, day), sonic.TODAY_FACTOR)
+        self.assertEqual(sonic._recent_factor(day - 60, day), sonic.RECENT_FACTOR)
+        steps = [sonic._recent_factor(day - 60 - d * 86400, day) for d in range(sonic.RECENT_DAYS + 3)]
+        self.assertEqual((steps, steps[-1]), (sorted(steps), 1.0))         # rising day by day, never above 1
+
+    def test_the_next_song_follows_smoothly(self):
+        self.play("niklas", "Eisen-0")
+        index = self.lib.index_of()
+        first, second = self.ask()[0][:2]
+        calm = {"bpm": 80, "energy": 0.2, "camelot": "8A"}
+        feats = {index["Eisen-0"]: calm, index[second]: calm, index[first]: {"bpm": 170, "energy": 0.9, "camelot": "2B"}}
+        with mock.patch.object(classify, "song_features", lambda lib: feats), \
+                mock.patch.object(sonic, "RECENT_FACTOR", 1), mock.patch.object(sonic, "FLOW", 0.9):
+            ids = self.ask()[0]
+            self.assertLess(ids.index(second), ids.index(first) if first in ids else 99)   # no hard break
+        sims = [x["similarity"] for x in sonic.answer(self.cfg, self.lib, "similar", {"id": "Eisen-0", "count": "12"})["songs"]]
+        self.assertEqual(sims, sorted(sims, reverse=True))   # the order holds where a player sorts by the similarity
+
+    def test_the_taste_of_the_one_listening(self):
+        from app import taste
+        self.play("niklas", "Eisen-0")
+        before = self.ask(count=20)[0]
+        low = before[3]
+        index = self.lib.index_of()
+        with mock.patch.object(sonic, "_taste_of", lambda cfg, lib, person: {"enough": True} if person["id"] == "niklas" else None), \
+                mock.patch.object(taste, "matcher", lambda prof, lib: (lambda j: float(j == index[low])) if prof else None):
+            with mock.patch.object(sonic, "LIKE", 0.9):
+                self.assertLess(self.ask(count=20)[0].index(low), 3)      # what they like moves up …
+            self.clean()
+            self.assertEqual(sonic.status()["lastFor"], "Niklas")
+            self.ask(count=20)                                            # … nobody listening: no taste involved
+            self.assertEqual(sonic.status()["lastFor"], "Familie")
+
+    def test_the_taste_is_computed_in_the_background(self):
+        import threading
+        from app import taste
+        go, person = threading.Event(), self.cfg["personen"][2]
+
+        def slow(cfg, lib, who):
+            go.wait(10)
+            return {"enough": True, "user": who["user"]}
+        with mock.patch.object(taste, "for_person", side_effect=slow) as asked:
+            self.assertIsNone(sonic._taste_of(self.cfg, self.lib, person))   # the answer never waits for it …
+            self.assertIsNone(sonic._taste_of(self.cfg, self.lib, person))
+            go.set()
+            for _ in range(200):
+                if sonic._taste_of(self.cfg, self.lib, person):
+                    break
+                threading.Event().wait(0.01)
+            self.assertEqual(sonic._taste_of(self.cfg, self.lib, person)["user"], person["user"])
+            self.assertEqual(asked.call_count, 1)                            # … and asks once an hour
+
+
+class ThemeTest(unittest.TestCase):
+    """Songs hidden everywhere else (Christmas, lullabies …): whoever plays one gets more of them – nobody else does."""
+    clean, play, ask = ListenerTest.clean, ListenerTest.play, ListenerTest.ask
+
+    def setUp(self):
+        ListenerTest.setUp(self)
+        xmas = [song(f"X-{n}", title=f"Jingle Bell {n}", artist=f"Sänger {n}", album="Winter", album_id="al-x") for n in range(8)]
+        xmas.append(song("Eisen-x", title="Jingle Bell Eisen", artist="Eisen", album="Album Eisen 0", album_id="al-Eisen-0"))
+        self.lib = Library(self.lib.songs + xmas)
+        write_vectors({s["id"]: vector(BANDS.get(s["artist"], "folk"), k) for k, s in enumerate(self.lib.songs)})
+
+    def test_christmas_after_christmas_only(self):
+        ids = self.ask("X-0", count=8)[0]
+        self.assertEqual({x[:2] for x in ids}, {"X-", "Ei"})       # first all the Christmas songs – of another sound too
+        self.assertIn("Eisen-x", ids)
+        more = self.ask("X-0", count=14)[0]
+        self.assertTrue(all(x.startswith(("X-", "Eisen-x")) for x in more[:8]))
+        self.assertGreater(len(more), 8)                           # too few of them: others fill up after them
+        for sid in ("Harfe-0", "Eisen-0"):
+            self.assertFalse([x for x in self.ask(sid, count=40)[0] if x.startswith("X-") or x == "Eisen-x"])
+
+    def test_album_and_band(self):
+        album = [self.lib.songs[i]["id"] for i, _sc in sonic.songs_like_album(self.cfg, self.lib, album_id="al-x", count=1)]
+        self.assertEqual(album, ["Eisen-x"])                       # a Christmas album
+        band = [self.lib.songs[i]["id"] for i, _sc in sonic.songs_like_artist(self.cfg, self.lib, name="Eisen", count=20)]
+        self.assertNotIn("Eisen-x", band)                          # a band with one Christmas song: none of them
+
+    def test_children_songs_lead_to_children_songs(self):
+        kids = {s["id"] for s in self.lib.songs if s["artist"] in ("Kita", "Sandkasten")}
+        write_vectors({s["id"]: vector("folk" if s["id"] in ("Kita-0", "Harfe-0", "Dudel-0") else BANDS.get(s["artist"], "folk"), k)
+                       for k, s in enumerate(self.lib.songs)})          # Kita-0 sounds like folk
+        self.assertTrue(set(self.ask("Kita-0", count=6)[0]) <= kids)
+        self.play("niklas", "Kita-1", ago=30)
+        self.play("niklas", "Kita-2", ago=20)                            # two skipped in a row: other children's songs
+        self.play("niklas", "Kita-0")
+        self.assertTrue(set(self.ask("Kita-0", count=4)[0]) <= kids)
+        self.assertFalse(set(self.ask("Harfe-0", count=40)[0]) & kids)   # never after other music
+
+    def test_two_skips_in_a_row_are_enough(self):
+        self.play("niklas", "Harfe-1", ago=400)
+        self.play("niklas", "X-1", ago=30)
+        self.play("niklas", "X-2", ago=20)                          # two Christmas songs left after 10 seconds …
+        self.play("niklas", "X-0")
+        self.assertTrue(any(not x.startswith(("X-", "Eisen-x")) for x in self.ask("X-0", count=6)[0]))
 
 
 class KeyTest(unittest.TestCase):

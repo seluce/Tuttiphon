@@ -10,14 +10,15 @@ Navidrome does not say who asks. But Tuttiphon knows from the live plays (listen
 song asked about (or a song of the band or album) is playing on exactly one account – or only one account is playing
 at all – the answer is for that account's person (_listener(), one person per account): their "All" (without the
 separate worlds such as children's music and audio plays – unless the song asked for is in one of them) and dislikes,
-without what they heard in the last hours or rated 1 star by hand, songs they skip or heard earlier today further
-down. When that is unclear,
-the answer is the family's (its dislikes; without a family nobody's) – and always without live recordings and the
-like (settings.excludeTitles, minDuration) and without explicit songs as soon as a person is kid-safe, never loosened
-on a guess (the family's kid-safe mode too: the one asking may be its shared device). The smart queue learns in the
-moment: what was skipped in the last minutes steers the next answer away from its sound (_steer()), and what was
-listened to in the last half hour keeps a common thread (_anchor()), so the queue does not wander off. And every few
-songs one the account has never played comes in (_mix_new(), the person's "newEvery"). An answer short of the count
+without what they heard in the last hours or rated 1 star by hand, songs they skip or heard in the last days further
+down. When that is unclear, the answer is the family's (its dislikes; without a family nobody's) – and always without
+live recordings and the like (settings.excludeTitles, minDuration) and without explicit songs as soon as a person is
+kid-safe, never loosened on a guess (the family's kid-safe mode too: the one asking may be its shared device). The
+smart queue learns in the moment: what was skipped in the last minutes steers the next answer away from its sound (_steer()), and what was
+listened to in the last half hour keeps a common thread (_anchor()), so the queue does not wander off. Songs that
+follow well in tempo, key and energy and that the one listening likes come first (_polish()). And every few songs one
+the account has never played comes in (_mix_new(), the person's "newEvery"). What belongs together stays together:
+children's songs lead to children's songs, a Christmas song to Christmas songs (_kin()). An answer short of the count
 asked for is filled up from the songs that may come (_fill()) – otherwise Navidrome adds its own picks, which know
 nothing of kid-safe mode and dislikes.
 
@@ -30,6 +31,7 @@ import hashlib
 import heapq
 import hmac
 import json
+import math
 import random
 import re
 import secrets
@@ -62,12 +64,18 @@ ANCHOR = 0.3           # the smart queue's common thread: the sound asked for mo
 ANCHOR_SONGS = 6       # … the mean sound of the last (up to) this many songs listened to on …
 ANCHOR_SECONDS = 1800  # … in the last half hour – so one song after the other does not wander off
 TODAY_FACTOR = 0.5     # a song heard earlier today (before the last HEARD_SECONDS) only comes when little else fits
+RECENT_DAYS = 14       # a song heard in the last days comes further down – otherwise the same song follows a song every …
+RECENT_FACTOR = 0.6    # … day: heard yesterday times this, rising to 1 after RECENT_DAYS days
+POLISH = 200           # of the most similar songs, this many are put in order by how well they follow the song playing …
+FLOW = 0.5             # … (tempo, key and energy as in the mixes: a hard break costs about a quarter of the score) …
+LIKE = 0.15            # … and by the taste of the one listening (this much up or down)
 _lock = threading.Lock()
 _memo = {}
 _seen = {"at": None, "calls": 0, "for": None, "forAt": None, "guess": False}   # the plugin's last call (settings page)
 _stars = {}   # account (lower case) -> (time, song ids rated 1 star by hand) – loaded in the background (_rated_one())
 STARS_AGE = 3600
 _FAMILY = (None, frozenset(), {}, None)   # (view, indices to leave out, {index: factor}, me): unclear who listens
+_tastes = {}  # account (lower case) -> (time, taste profile) – computed in the background (_taste_of())
 _given = {}   # account (lower case) -> {song id: time} the answers brought as never played (_mix_new())
 _last = threading.local()
 
@@ -194,14 +202,17 @@ def _recall(kind, key):
         return _memo.get(kind, {}).get(key)
 
 
-def _pool(cfg, lib, worlds=(), who=None):
+def _pool(cfg, lib, worlds=(), who=None, vibes=()):
     """Indices of the songs that may come: "All" for the person listening (who, see _view()) or the family
-    (minimum rating 0) – plus the separate worlds `worlds` (those of the song asked for)."""
-    key = (ml.lib_key(lib), _cfg_key(cfg), tuple(sorted(worlds)), who)
+    (minimum rating 0) – plus the separate worlds `worlds` and the vibes hidden everywhere else `vibes` (Christmas,
+    lullabies …) – those of the song asked for."""
+    key = (ml.lib_key(lib), _cfg_key(cfg), tuple(sorted(worlds)), who, tuple(sorted(vibes)))
     hit = _recall("pool", key)
     if hit is not None:
         return hit
     view, person = _view(cfg, who)
+    if vibes:
+        view = {**view, "stile": [{**s, "excludeElsewhere": {}} if s["id"] in vibes else s for s in view["stile"]]}
     base = {"id": "_sonic", "person": person, "welt": rules.ALL, "stil": rules.ALL, "minRating": 0}
     ctx = rules.BuildContext(lib)
     ids = set(lib.match(rules.build_nsp(view, base, ctx)))
@@ -217,6 +228,49 @@ def _worlds_of(cfg, lib, indices):
         if w.get("separate") and taste.excluded_ids(cfg, lib, (w["id"],)) & set(indices):
             out.add(w["id"])
     return out
+
+
+def _vibe_songs(cfg, lib):
+    """Vibe id -> indices of its songs hidden everywhere else (excludeElsewhere: Christmas, lullabies …)."""
+    key = (ml.lib_key(lib), _cfg_key(cfg))
+    hit = _recall("vibes", key)
+    if hit is None:
+        hit = {}
+        for s in cfg["stile"]:
+            ex = s.get("excludeElsewhere") or {}
+            block = [{"contains": {field: x}} for field, name in (("album", "albums"), ("title", "titles"), ("genre", "genres"))
+                     for x in ex.get(name) or []]
+            if block:
+                hit[s["id"]] = frozenset(lib.ids({"any": block}))
+        _remember("vibes", key, hit, keep=2)
+    return hit
+
+
+def _vibes_of(cfg, lib, indices):
+    """The vibes hidden everywhere else (Christmas, lullabies …) at least half of these songs belong to – who plays one
+    wants more of them. -> (vibe ids, indices of their songs)"""
+    own = set(indices)
+    hits = {v: ids for v, ids in _vibe_songs(cfg, lib).items() if own and 2 * len(own & ids) >= len(own)}
+    return frozenset(hits), frozenset().union(*hits.values())
+
+
+def _home_of(cfg, lib, indices):
+    """The songs of the separate music worlds (children's music, audio plays) at least half of these songs belong to –
+    a children's song leads to children's songs, whatever else sounds like it."""
+    own = set(indices)
+    out = set()
+    for w in cfg["welten"]:
+        if w.get("separate"):
+            ids = taste.excluded_ids(cfg, lib, (w["id"],))
+            if own and 2 * len(own & ids) >= len(own):
+                out |= ids
+    return frozenset(out)
+
+
+def _kin(home, theme):
+    """Which songs come before all others, in this order: of the same world (_home_of()) and vibe (_vibes_of()), then of
+    the same world – without a separate world those of the vibe. [index sets], empty for an ordinary song."""
+    return [x for x in ((home & theme, home) if home else (theme,)) if x]
 
 
 def _all_batch():
@@ -318,14 +372,23 @@ def _day_start():
     return dt.datetime.combine(dt.date.today(), dt.time()).timestamp()
 
 
+def _recent_factor(t, today):
+    """Factor for a song last heard at t (Unix time; today: today's midnight): TODAY_FACTOR today, RECENT_FACTOR
+    yesterday, then rising day by day to 1."""
+    if t >= today:
+        return TODAY_FACTOR
+    days = min(RECENT_DAYS, math.ceil((today - t) / 86400))
+    return RECENT_FACTOR + (1 - RECENT_FACTOR) * (days - 1) / (RECENT_DAYS - 1)
+
+
 def _who(cfg, lib, ids, personal, seed=None):
     """For whom the answer is: (view, indices to leave out, {index: factor}, me) – view for _pool()/_view(): (person
     id, plain); me: {"person", "user", "sure", "live", "seed"} of the one listening, None when that is unclear (then
     the family's answer, _view()). For the person listening to one of these song ids:
     * sure (the song is playing on their account right now): their "All" and dislikes; what they heard in the last
-      hours (listen.heard()) or rated 1 star by hand stays out, what they skip or heard earlier today comes further
-      down (feedback.factors() with "Mixes that learn" on, TODAY_FACTOR), and for the songs like `seed` (the smart
-      queue) variety between bands (_variety());
+      hours (listen.HEARD_SECONDS) or rated 1 star by hand stays out, what they skip or heard in the last days comes
+      further down (feedback.factors() with "Mixes that learn" on, _recent_factor()), and for the songs like `seed`
+      (the smart queue) variety between bands (_variety());
     * a guess: their dislikes, what they heard and skip – but no children's music of a child profile, no 1-stars (it
       may be someone else asking). Variety, steering, the common thread and never played songs only if their account
       is the only one playing anything (live): then it is nearly always the smart queue asking about the next song
@@ -341,21 +404,66 @@ def _who(cfg, lib, ids, personal, seed=None):
     _last.person, _last.guess = person.get("name") or person["id"], not sure
     user = person["user"]
     index = lib.index_of()
-    heard = set(listen.heard(user))
+    last = listen.last_heard(user, RECENT_DAYS * 86400)
+    heard = {s for s, t in last.items() if t >= time.time() - listen.HEARD_SECONDS}
     out = heard | (set(_rated_one(lib, user)) if sure else set())
     leave = frozenset(index[s] for s in out if s in index)
     factor = {}
     if cfg["settings"].get("mixLearn", True):
         factor = {index[s]: f for s, f in feedback.factors(user).items() if s in index}
-    for s in set(listen.heard(user, max(0, time.time() - _day_start()))) - out:   # heard earlier today
-        if s in index:
-            factor[index[s]] = factor.get(index[s], 1.0) * TODAY_FACTOR
+    today = _day_start()
+    for s, t in last.items():   # heard earlier today or in the last days
+        if s in index and s not in out:
+            factor[index[s]] = factor.get(index[s], 1.0) * _recent_factor(t, today)
     if seed is not None and live:
         for j, f in _variety(lib, user, seed).items():
             factor[j] = factor.get(j, 1.0) * f
     me = {"person": person, "user": user, "sure": sure, "live": live,
           "seed": lib.songs[seed]["id"] if seed is not None else None}
     return (person["id"], not sure), leave, factor, me
+
+
+def _taste_of(cfg, lib, person):
+    """What the one listening likes (taste.for_person()) – computed in the background (their song list may have to be
+    loaded; until then None) and again after STARS_AGE."""
+    low = person["user"].lower()
+    with _lock:
+        hit = _tastes.get(low)
+        load = not hit or time.time() - hit[0] > STARS_AGE
+        if load:
+            _tastes[low] = (time.time(), hit[1] if hit else None)   # computing – not again meanwhile
+
+    def fetch():
+        try:
+            got = taste.for_person(cfg, lib, person)
+        except Exception:   # noqa: BLE001 – without a taste the answer is as before
+            return
+        with _lock:
+            _tastes[low] = (time.time(), got)
+    if load:
+        threading.Thread(target=fetch, daemon=True).start()
+    return hit[1] if hit else None
+
+
+def _polish(cfg, lib, i, scored, me):
+    """The smart queue: the POLISH most similar songs put in order once more – by how well they follow song i (tempo, key
+    and energy, mixer.transition_cost(); what is not known counts as the middle) and by the taste of the one listening
+    compared with the others among them (_taste_of())."""
+    from . import mixer
+    top = scored[:POLISH]
+    feats = classify.song_features(lib)
+    own = (i, feats.get(i) or {})
+    like = taste.matcher(_taste_of(cfg, lib, me["person"]), lib)
+    liked = [like(j) for j, _sc in top] if like else []
+    middle = sum(liked) / len(liked) if liked else 0.0
+    out = []
+    for k, (j, sc) in enumerate(top):
+        f = 1 - FLOW * mixer.transition_cost(own, (j, feats.get(j) or {}))
+        if liked:
+            f *= 1 + LIKE * max(-1.0, min(1.0, 2 * (liked[k] - middle)))
+        out.append((j, sc * f if sc > 0 else sc))
+    out.sort(key=lambda x: -x[1])
+    return out + scored[POLISH:]
 
 
 def _favour(scored, factor):
@@ -563,9 +671,9 @@ def _diverse(lib, scored, count, seeds=(), seed_share=0.25, own=None, exclude=fr
     cap_other = max(2, count // 12)
     cap_seed = max(cap_other, round(count * seed_share))
     cap_own = max(2, count // 3)
-    out = []
+    out, leave = [], {*seeds, *exclude}
     for i, sc in scored:
-        if i in seeds or i in exclude:
+        if i in leave:
             continue
         s = songs[i]
         a = lib._main_artist(s)
@@ -603,6 +711,25 @@ def _fill(lib, out, scored, count, seeds=()):
     return out
 
 
+def _near(scored, kin):
+    """Only the songs of kin (_kin()) – everything for an ordinary song."""
+    return [x for x in scored if any(x[0] in part for part in kin)] if kin else scored
+
+
+def _pick(lib, scored, count, kin=(), seeds=(), **limits):
+    """_diverse() – with kin (_kin()) its songs first, as far as they reach: with few bands (children's music) more songs
+    of each, the others only after them."""
+    out = []
+    for part in kin:
+        near = [x for x in scored if x[0] in part]
+        done = [*seeds, *(i for i, _sc in out)]
+        got = _diverse(lib, near, count - len(out), seeds=done, **limits) if len(out) < count else []
+        out += _fill(lib, got, near, count - len(out), seeds=done) if len(out) < count else []
+    if len(out) < count:
+        out += _diverse(lib, scored, count - len(out), seeds=[*seeds, *(i for i, _sc in out)], **limits)
+    return out
+
+
 def _radio(lib, i, allowed, exclude, count, below=0.5):
     """Without any sound: songs of the band and similar bands (radio) ordered by how much they sound like song i
     (our features). Scores fall from `below` – always under the real ones they follow – over `count` places."""
@@ -631,7 +758,9 @@ def similar_songs(cfg, lib, song_id, count=50, personal=False):
     if i is None:
         return []
     pid, leave, factor, me = _who(cfg, lib, {song_id}, personal, seed=i)
-    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [i]), pid)
+    vibes, theme = _vibes_of(cfg, lib, [i])
+    home = _home_of(cfg, lib, [i])
+    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [i]), pid, vibes)
     key = (ml.lib_key(lib), _cfg_key(cfg), similar.stamp(), song_id, count)
     if pid is None:
         hit = _recall("similar", key)
@@ -643,15 +772,23 @@ def similar_songs(cfg, lib, song_id, count=50, personal=False):
         vec = _anchor(lib, idx, me["user"], vec, song_id)
         vec, away = _steer(lib, idx, me["user"], vec, song_id)
         factor = {**factor, **{j: factor.get(j, 1.0) * f for j, f in away.items()}}
+        from . import listen
+        if theme and listen.moment(me["user"], next_id=song_id)["streak"] >= 2:
+            theme = frozenset()   # two Christmas songs skipped in a row: enough of them (children's music stays it)
+    kin = _kin(home, theme)
     scored = _favour(_closest(lib, vec, allowed, exclude={i} | leave), factor)
-    out = _diverse(lib, scored, count, seeds=[i])
+    if me and me["live"]:
+        scored = _polish(cfg, lib, i, scored, me)
+    out = _pick(lib, scored, count, kin, seeds=[i])
     if len(out) < count:   # no sound at all, or too few near ones: the radio fills up – below the real ones
         have = {j for j, _sc in out} | {i} | leave
         low = out[-1][1] if out else 0.5
         radio = _favour(_radio(lib, i, allowed, have, count, below=low), factor)
-        out = _diverse(lib, out + radio, count, seeds=[i])
+        out = _pick(lib, out + radio, count, kin, seeds=[i])
         scored = scored + radio
-    out = _fill(lib, _mix_new(lib, out, scored, me, seeds=[i]), scored, count, seeds=[i])
+    out = _fill(lib, _mix_new(lib, out, _near(scored, kin), me, seeds=[i]), scored, count, seeds=[i])
+    if kin or (me and me["live"]):   # not in the order of the sound alone
+        out = _monotone(out)
     return out if pid else _remember("similar", key, out, keep=256)
 
 
@@ -689,14 +826,18 @@ def songs_like_artist(cfg, lib, name=None, artist_id=None, count=50, exclude=fro
         return []
     pid, leave, factor, me = who or _who(cfg, lib, {lib.songs[i]["id"] for i in own}, personal)
     exclude = set(exclude) | leave
-    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, own), pid)
+    vibes, theme = _vibes_of(cfg, lib, own)
+    kin = _kin(_home_of(cfg, lib, own), theme)
+    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, own), pid, vibes)
     bands = set(classify.radio_artists([artist], lib, limit=25))
     idx = similar.index(lib)
     centre = idx.centroid(artist) if idx is not None else None
     if centre is not None:
         scored = _favour(_closest(lib, centre, allowed, exclude), factor)
         ranked = sorted(scored, key=lambda x: -(x[1] + (RADIO_BONUS if lib._main_artist(lib.songs[x[0]]) in bands else 0)))
-        return _fill(lib, _mix_new(lib, _diverse(lib, ranked, count, own=artist), ranked, me), ranked, count)
+        out = _mix_new(lib, _pick(lib, ranked, count, kin, own=artist), _near(ranked, kin), me)
+        out = _fill(lib, out, ranked, count)
+        return _monotone(out) if kin else out
     rnd = random.Random(f"{artist}|{dt.date.today()}")
     cands = [i for i in allowed if i not in exclude and lib._main_artist(lib.songs[i]) in bands]
     rnd.shuffle(cands)
@@ -717,15 +858,18 @@ def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, 
         return []
     who = _who(cfg, lib, {songs[i]["id"] for i in own}, personal)
     pid, leave, factor, me = who
-    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, own), pid)
+    vibes, theme = _vibes_of(cfg, lib, own)
+    kin = _kin(_home_of(cfg, lib, own), theme)
+    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, own), pid, vibes)
     idx = similar.index(lib)
     vec = similar.mean_unit([v for v in (idx.centered(i) for i in own) if v is not None]) if idx is not None else None
     if vec is None and idx is not None:
         vec = idx.centroid(lib._main_artist(songs[own[0]]))
     if vec is not None:
         scored = _favour(_closest(lib, vec, allowed, exclude=set(own) | leave), factor)
-        out = _mix_new(lib, _diverse(lib, scored, count, seeds=own), scored, me, seeds=own)
-        return _fill(lib, out, scored, count, seeds=own)
+        out = _mix_new(lib, _pick(lib, scored, count, kin, seeds=own), _near(scored, kin), me, seeds=own)
+        out = _fill(lib, out, scored, count, seeds=own)
+        return _monotone(out) if kin else out
     return songs_like_artist(cfg, lib, name=lib._main_artist(songs[own[0]]), count=count, exclude=set(own), who=who)
 
 
@@ -758,7 +902,7 @@ def path(cfg, lib, start_id, end_id, count=25):
         return [(a, 1.0)] + similar_songs(cfg, lib, start_id, count - 1)
     idx = similar.index(lib)
     va, vb = _sound(lib, idx, a), _sound(lib, idx, b)
-    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [a, b]))
+    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [a, b]), vibes=_vibes_of(cfg, lib, [a, b])[0])
     got = _all_batch()
     if va is None or vb is None or not got:
         first = similar_songs(cfg, lib, start_id, count)

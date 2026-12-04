@@ -627,8 +627,16 @@ worlds, without its dislikes, without live recordings and the like (`excludeTitl
 as any person is a child profile or has kid-safe mode on – the family's own kid-safe mode (the default for its
 playlists) for the family's answers and on a guess, where the one asking may be the family's shared device; only a
 sure listener gets their own view without it (`_view()`; without a family a stand-in without dislikes: an answer for
-everyone). If the song (or band, album) asked for is in a separate world, that world comes along – children's songs
-lead to children's songs, a rock song never to an audio play.
+everyone). If the song (or band, album) asked for is in a separate world, that world comes along – a rock song never leads to an
+audio play. The same goes for vibes hidden everywhere else (`excludeElsewhere`: Christmas, lullabies …): their songs
+only come when at least half of the songs asked for belong to the vibe (`_vibes_of()`).
+
+**What belongs together** (`_kin()`, `_pool()` lets it in, `_pick()` puts it first): when at least half of the songs
+asked for are in a separate world (`_home_of()`) or in such a vibe, its songs come first as far as they reach, without
+the limit per band if need be, and only then what else sounds alike – children's songs lead to children's songs, a
+Christmas song to Christmas songs. The similarities never rise along such an answer (`_monotone()`). When live and two
+songs in a row were skipped, the vibe no longer comes first (enough of Christmas); children's music stays children's
+music. Similar songs, artist and album radio; a path only lets the vibes in.
 
 **For the one listening** (`_who()`): the live plays (`app/listen.py`) tell who is playing what. `listen.listener()`
 looks at the day files of all accounts and gives the account, whether it is sure, and whether it is **live** – sure,
@@ -661,10 +669,16 @@ radio:
   when sure, songs it rated 1 star by hand (`feedback.manual_dislikes()` – from the account's own song list, so only
   for accounts with a stored password; loaded in the background with `stats.songs_for()` and kept an hour,
   `_rated_one()`; the first answer goes without);
-- songs it skips come further down: scores times `feedback.factors()` (with “Mixes that learn” on); songs it heard
-  earlier today (since midnight, before the last 3 hours) count half (`TODAY_FACTOR` = 0.5) – in a long session the
-  queue keeps landing in the same corner of the sound and would otherwise bring them again, but in a small pool (a
-  child profile's music) they still come when little else fits;
+- songs it skips come further down: scores times `feedback.factors()` (with “Mixes that learn” on);
+- **songs of the last days come further down** (`_recent_factor()` over `listen.last_heard()`): heard earlier today
+  (since midnight, before the last 3 hours) they count half (`TODAY_FACTOR` = 0.5), heard yesterday 0.6
+  (`RECENT_FACTOR`), rising day by day to 1 after 14 days (`RECENT_DAYS`) – otherwise the most similar song follows the
+  same song every evening. In a small pool (a child profile's music) they still come when little else fits;
+- when live, for similar songs **smooth transitions and taste** (`_polish()`): the 200 most similar songs (`POLISH`) are
+  put in order once more – times 1 − 0.5 × the cost of the transition from the song asked about (`FLOW`,
+  `mixer.transition_cost()`: tempo, key and energy as in the mixes; what is not known counts as the middle) and up to
+  ± 15 % (`LIKE`) by the taste of the one listening (`taste.matcher()`), compared with the others among the 200. The
+  taste is computed in the background and kept an hour (`_taste_of()`); the first answer goes without;
 - when live, for similar songs also variety between bands (`_variety()`): Symfonium's smart queue asks about every new
   song and takes the most similar – mostly of the same band. From the account's songs of the last hour in order
   (`listen.sequence()`, the song asked about at the end): after `RUN_MAX` = 2 songs of one band in a row its songs
@@ -699,8 +713,8 @@ radio:
   similarities never rise along the answer, so the order holds even where a player sorts by them;
 - a guess is careful – it may be someone else asking: no 1-stars left out, never a child profile's music, and the
   family's kid-safe mode stays on (it may be the family's shared device); with another account playing at the same
-  time (not live) also no variety, no steering, no common thread and no songs never played. A wrong live guess costs
-  little: a bit more variety, or a never played song by the wrong account's plays;
+  time (not live) also no variety, no steering, no common thread, no transitions and no songs never
+  played. A wrong live guess costs little: a bit more variety, or a never played song by the wrong account's plays;
 - kid-safe stays as soon as any person other than the family has kid-safe mode or is a child profile – never loosened
   for the one listening; only a sure listener's answer goes without the family's own kid-safe mode;
 - not remembered (the family's answers are).

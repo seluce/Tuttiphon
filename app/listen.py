@@ -367,6 +367,12 @@ def heard(user, seconds=HEARD_SECONDS, now=None):
     return {r["id"] for r in _recent(_folder(user), now_t - seconds, now_t)}
 
 
+def last_heard(user, seconds, now=None):
+    """{song id: when this account last started, played or reported it} (Unix seconds) of the last `seconds`."""
+    now_t = now or time.time()
+    return {r["id"]: r["t"] for r in _recent(_folder(user), now_t - seconds, now_t)}   # oldest first: the last one stays
+
+
 def moment(user, seconds=STEER_SECONDS, now=None, next_id=None):
     """What this account did in the last `seconds`, song after song – for the smart queue (sonic._steer(),
     sonic._anchor()): {"skipped": song ids skipped, "kept": song ids it stayed with, "streak": skips in a row right
