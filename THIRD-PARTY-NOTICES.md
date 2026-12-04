@@ -26,10 +26,10 @@ longer carry the license comments.
 | [Chromaprint](https://acoustid.org/chromaprint) (`fpcalc`) | LGPL-2.1-or-later |
 | DejaVu fonts (`fonts-dejavu-core`) | Bitstream Vera Fonts license, DejaVu changes in the public domain |
 | curl, tzdata | curl license (MIT style), public domain |
-| [Pillow](https://python-pillow.org/) 11.3.0 | MIT-CMU (HPND) |
-| [mutagen](https://github.com/quodlibet/mutagen) 1.47.0 | GPL-2.0-or-later |
-| [cryptography](https://cryptography.io/) 44.0.3 | Apache-2.0 OR BSD-3-Clause |
-| [NumPy](https://numpy.org/) 2.5.4 | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
+| [Pillow](https://python-pillow.org/) 13.0.0 | MIT-CMU (HPND) |
+| [mutagen](https://github.com/quodlibet/mutagen) 1.48.1 | GPL-2.0-or-later |
+| [cryptography](https://cryptography.io/) 51.0.0 | Apache-2.0 OR BSD-3-Clause |
+| [NumPy](https://numpy.org/) 2.5.5 | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
 | [Essentia](https://essentia.upf.edu/) (`essentia-tensorflow` 2.1b6.dev1389) | AGPL-3.0-only |
 | [TensorFlow](https://www.tensorflow.org/) (inside `essentia-tensorflow`) | Apache-2.0 |
 | Essentia AI models in `/app/models` | CC BY-NC-SA 4.0 (see below) |

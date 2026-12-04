@@ -6,7 +6,7 @@
 # Update: "docker compose pull && docker compose up -d" – or, when building yourself, "docker compose up -d --build".
 
 # 1. Build the interface (Svelte + Vite) – Node is only needed here, not in the final image
-FROM node:22-slim AS ui
+FROM node:26-slim AS ui
 WORKDIR /src
 COPY package.json package-lock.json vite.config.js ./
 RUN npm ci --no-audit --no-fund
@@ -19,12 +19,13 @@ FROM python:3.12-slim
 # ffmpeg: FLAC→Opus, reading tags, sound analysis, loudness · fonts-dejavu-core + Pillow: designed playlist covers · curl: health check
 # mutagen: write ReplayGain values into the music files (volume levelling)
 # cryptography: notifications through the app (Web Push, encrypted)
-# essentia-tensorflow: AI sound analysis (about 700 MB – runs only as a separate process during the analysis)
+# essentia-tensorflow: AI sound analysis (about 700 MB – runs only as a separate process during the analysis). dev1389 is
+# the newest build for Python 3.12; the one after it (dev1438) exists for Python 3.14 only
 # libchromaprint-tools: fpcalc – audio fingerprints that find the same recording stored twice (Check library)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg curl tzdata fonts-dejavu-core libchromaprint-tools \
  && rm -rf /var/lib/apt/lists/* \
- && pip install --no-cache-dir "pillow==11.3.0" "mutagen==1.47.0" "cryptography==44.0.3" "numpy==2.5.4" "essentia-tensorflow==2.1b6.dev1389"
+ && pip install --no-cache-dir "pillow==13.0.0" "mutagen==1.48.1" "cryptography==51.0.0" "numpy==2.5.5" "essentia-tensorflow==2.1b6.dev1389"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

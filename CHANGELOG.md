@@ -5,6 +5,11 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
+## Unreleased
+
+- **All packages up to date:** the interface, the Docker image and the Navidrome plugin are built with the current
+  versions of their packages. The plugin also runs with Navidrome 0.65. Nothing changes in how Tuttiphon works.
+
 ## 2.3.0
 
 - **Similar bands without Last.fm:** from 1 December 2026, Last.fm keys only work with a Pro subscription. Similar

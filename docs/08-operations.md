@@ -12,9 +12,9 @@ in [Data model](02-data-model.md).
 |---|---|---|---|
 | Python 3 | server and runs (standard library only) | system package | `python:3.12-slim` |
 | `ffmpeg`, `ffprobe` | Opus conversion, sound analysis, reading tags of new files | install | included |
-| Pillow | designed playlist covers; without Pillow there are only “Album cover” and your own pictures | optional (`python3-pil`) | `pillow==11.3.0` |
+| Pillow | designed playlist covers; without Pillow there are only “Album cover” and your own pictures | optional (`python3-pil`) | `pillow==13.0.0` |
 | DejaVu Sans Bold | font on designed covers; if it is missing, Pillow uses its default font | optional | `fonts-dejavu-core` |
-| Essentia (`essentia-tensorflow`, NumPy) and the AI models | AI sound analysis; without them the AI stays off, everything else works | usually not installed (models: `python3 app/ml_worker.py --download models`) | `essentia-tensorflow==2.1b6.dev1389`, `numpy==2.5.4`, models in `/app/models` |
+| Essentia (`essentia-tensorflow`, NumPy) and the AI models | AI sound analysis; without them the AI stays off, everything else works | usually not installed (models: `python3 app/ml_worker.py --download models`) | `essentia-tensorflow==2.1b6.dev1389`, `numpy==2.5.5`, models in `/app/models` |
 | `fpcalc` (Chromaprint) | audio fingerprints for “Same recording twice” in Check library; without it the check stays off (“not installed”) | optional (package `libchromaprint-tools`, or `TUTTIPHON_FPCALC` = path of the program) | `libchromaprint-tools` |
 | Node.js ≥ 22 with npm | building the interface (`npm run build`) | only for building | only in the build stage |
 | `curl`, `xdg-open` | `tuttiphon.sh`: is a server already running? open the browser | for `tuttiphon.sh` | `curl` for the health check |
@@ -124,12 +124,12 @@ public once (package settings on GitHub → “Change visibility”), otherwise 
 
 The image is built in two stages:
 
-1. **Build stage `ui`** (`node:22-slim`): copies `package.json`, `package-lock.json`, `vite.config.js`, runs
+1. **Build stage `ui`** (`node:26-slim`): copies `package.json`, `package-lock.json`, `vite.config.js`, runs
    `npm ci`, copies `frontend/` (including `svelte.config.js`, which compiles every component with runes) and runs
    `npm run build`. Result: `/src/web`, with `third-party-licenses.md` – the licenses of the bundled packages, which
    the minified files no longer carry (`build.license` in `vite.config.js`).
 2. **Runtime** (`python:3.12-slim`): installs `ffmpeg`, `curl`, `tzdata`, `fonts-dejavu-core`, `libchromaprint-tools`
-   (`fpcalc` for the audio fingerprints), Pillow 11.3.0, NumPy 2.5.4 and `essentia-tensorflow` (AI sound analysis,
+   (`fpcalc` for the audio fingerprints), Pillow 13.0.0, NumPy 2.5.5 and `essentia-tensorflow` (AI sound analysis,
    about 700 MB extra in the image). In a layer of its own,
    only `app/ml_worker.py` goes into the image first and downloads the AI models (`python3 app/ml_worker.py --download
    /app/models`, about 30 MB, with checksums) – so they are not downloaded again on updates. Each file gets three
