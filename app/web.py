@@ -1762,7 +1762,7 @@ def api_plugin_status(query=None):
     """Settings → Navidrome plugin: key, the plugin's last request, sound vectors, whether the plugin file is here."""
     from .version import VERSION
     from . import listen
-    return {**sonic.status(), "live": listen.status(), "file": bool(sonic.plugin_file()), "version": VERSION}
+    return {**sonic.status(), "live": listen.status(), "queue": sonic.received(load_config()), "file": bool(sonic.plugin_file()), "version": VERSION}
 
 
 def api_plugin_key(body):

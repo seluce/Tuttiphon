@@ -133,16 +133,7 @@ def record(user, kind, song_id, t=None, position=None, state=None, player=None, 
         path = _file(user, day)
         if kind == "play" and any(r["k"] == "play" and r["id"] == song_id and r["t"] == row["t"] for r in _rows(path)):
             return True   # the same play once more (Navidrome retrying it)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640)
-        try:
-            os.fchmod(fd, 0o640)   # also on a share where new files would otherwise get other permissions
-            text = json.dumps(row) + "\n"
-            if os.fstat(fd).st_size and not _ends_with_newline(path):
-                text = "\n" + text   # a line cut off before: do not glue this one to it
-            os.write(fd, text.encode("utf-8"))
-        finally:
-            os.close(fd)
+        append(path, row)
         _versions[user.lower()] += 1
         _seen["at"] = dt.datetime.fromtimestamp(now_t).astimezone().isoformat(timespec="seconds")
         _seen["events"] += 1
@@ -154,6 +145,20 @@ def record(user, kind, song_id, t=None, position=None, state=None, player=None, 
     except OSError:
         pass   # next time
     return True
+
+
+def append(path, row):
+    """One more line (JSON) in a day file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o640)
+    try:
+        os.fchmod(fd, 0o640)   # also on a share where new files would otherwise get other permissions
+        text = json.dumps(row) + "\n"
+        if os.fstat(fd).st_size and not _ends_with_newline(path):
+            text = "\n" + text   # a line cut off before: do not glue this one to it
+        os.write(fd, text.encode("utf-8"))
+    finally:
+        os.close(fd)
 
 
 def _ends_with_newline(path):
@@ -194,8 +199,8 @@ def _prune(user, now_t):
         return
     _seen["pruned"][user.lower()] = today
     cutoff = (today - dt.timedelta(days=KEEP_DAYS)).isoformat()
-    for path in _folder(user).glob("live-*.jsonl"):
-        if path.stem[5:] < cutoff:
+    for path in _folder(user).glob("*-????-??-??.jsonl"):   # live-… and queue-… (nextsong.py)
+        if path.stem[-10:] < cutoff:
             path.unlink(missing_ok=True)
             _forget(path)
 
@@ -217,8 +222,8 @@ def prune_all(now=None):
     from .rueckblick import PLAYS_DIR
     now_t = now or time.time()
     cutoff = (dt.date.fromtimestamp(now_t) - dt.timedelta(days=KEEP_DAYS)).isoformat()
-    for path in PLAYS_DIR.glob("*/live-*.jsonl"):
-        if path.stem[5:] < cutoff:
+    for path in PLAYS_DIR.glob("*/*-????-??-??.jsonl"):
+        if path.stem[-10:] < cutoff:
             path.unlink(missing_ok=True)
             _forget(path)
 
@@ -441,8 +446,8 @@ def _segments(rows):
     return segs
 
 
-def _skipped(segs, heard):
-    """The segments that count as skipped: [(song id, time)]."""
+def _judged(segs, heard):
+    """The segments that say something: [(segment, the one before, skipped?)]."""
     out = []
     for k in range(len(segs) - 1):
         seg, nxt = segs[k], segs[k + 1]
@@ -454,9 +459,14 @@ def _skipped(segs, heard):
         limit = SKIP_SECONDS
         if seg["dur"]:
             limit = min(limit, max(3.0, seg["dur"] - 5))   # a short track: only if left well before its end
-        if max(seg["pos"], nxt["t0"] - seg["t0"]) < limit and not heard(seg["id"], seg["t0"], nxt["t0"]):
-            out.append((seg["id"], seg["t0"]))
+        left = max(seg["pos"], nxt["t0"] - seg["t0"]) < limit and not heard(seg["id"], seg["t0"], nxt["t0"])
+        out.append((seg, prev, left))
     return out
+
+
+def _skipped(segs, heard):
+    """The segments that count as skipped: [(song id, time)]."""
+    return [(seg["id"], seg["t0"]) for seg, _prev, left in _judged(segs, heard) if left]
 
 
 def _mtime(path):
@@ -522,12 +532,10 @@ def _runs(segs, editions):
     return out
 
 
-def _summarize(rows, start, end, editions=()):
-    """Skips and plays among these events that started on the days start…end – split into the account's own and what
-    was one of the family's mixes (_runs()): {"own": (skips, plays), "family": (skips, plays), "spans": [(song id,
-    start, end)] of the family's stretches}, skips as {song id: {days}}, plays as {song id: count}.
-    Per player from its reports; without reports from the account's starts near the beginning of a song (two devices
-    playing at once on one account can look like a skip there – one skip weighs little)."""
+def _sequences(rows):
+    """The songs in these events one after the other – per player from its reports; without reports from the account's
+    starts near the beginning of a song (two devices playing at once on one account can look like a skip there – one
+    skip weighs little). -> ([segments per player], heard(song id, start, end), {song id: [times scrobbled]})"""
     played = defaultdict(list)
     for r in rows:
         if r["k"] == "play":
@@ -541,9 +549,26 @@ def _summarize(rows, start, end, editions=()):
         by_player = defaultdict(list)
         for r in reports:
             by_player[r["pl"]].append(r)
-        sequences = [_segments(seq) for seq in by_player.values()]
-    else:
-        sequences = [_segments([r for r in rows if r["k"] == "start" and (r.get("pos") or 0) <= START_SECONDS])]
+        return [_segments(seq) for seq in by_player.values()], heard, played
+    starts = [r for r in rows if r["k"] == "start" and (r.get("pos") or 0) <= START_SECONDS]
+    return [_segments(starts)], heard, played
+
+
+def judged(user, day):
+    """The songs that started on this day and say something (not the one playing now, not the first after a pause):
+    [(song id, start, id of the song before, skipped?)]."""
+    rows = events(user, day - dt.timedelta(days=1), day + dt.timedelta(days=1))
+    sequences, heard, _played = _sequences(rows)
+    return [(seg["id"], seg["t0"], prev["id"], left) for segs in sequences for seg, prev, left in _judged(segs, heard)
+            if _local(seg["t0"]).date() == day]
+
+
+def _summarize(rows, start, end, editions=()):
+    """Skips and plays among these events that started on the days start…end – split into the account's own and what
+    was one of the family's mixes (_runs()): {"own": (skips, plays), "family": (skips, plays), "spans": [(song id,
+    start, end)] of the family's stretches}, skips as {song id: {days}}, plays as {song id: count}.
+    In sequences as in _sequences()."""
+    sequences, heard, played = _sequences(rows)
     found, theirs, spans = [], set(), []
     for segs in sequences:
         found.extend(_skipped(segs, heard))

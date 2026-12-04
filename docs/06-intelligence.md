@@ -711,6 +711,7 @@ radio:
   (`NEW_FLOOR` = 0.2) – none rather than one that sounds like something else. It takes the place and the similarity of
   the song it pushes on; the songs after it keep theirs (the last one drops out), and `_monotone()` makes the
   similarities never rise along the answer, so the order holds even where a player sorts by them;
+- when live, the queue **learns from its own songs** (`app/nextsong.py`, “What the queue learns” below);
 - a guess is careful – it may be someone else asking: no 1-stars left out, never a child profile's music, and the
   family's kid-safe mode stays on (it may be the family's shared device); with another account playing at the same
   time (not live) also no variety, no steering, no common thread, no transitions and no songs never
@@ -719,17 +720,42 @@ radio:
   for the one listening; only a sure listener's answer goes without the family's own kid-safe mode;
 - not remembered (the family's answers are).
 
+**What the queue learns** (`app/nextsong.py`): the first five songs of every live answer to a song are remembered
+(`note()`, day files `queue-….jsonl`) with the roughness of the transition, how well they fit the taste (both from
+`_polish()`) and whether the account had never played them. If one of them plays right after the song asked about, the
+queue brought it; `received()` says whether it was skipped (`listen.judged()`, the same skips as everywhere). From the
+last 56 days (`DAYS`), at least 100 such songs and 15 skips, `learned()` works out for each of the three how much more
+often a song is skipped – only as far as it is clearer than chance (from two standard errors on). Then:
+
+- the transitions (`FLOW`) and the taste (`LIKE`) count up to double or half as much in `_polish()`;
+- songs never played come every 4th to 8th place instead of every 5th (`NEW_RANGE`) – only with “Now and then”, “Often”
+  and “Never” stay as chosen.
+
+Worked out in the background once an hour (`_learned()`), without an effect while `settings.mixLearn` is off. Checked with
+made-up listeners over 200 days: one who skips rough transitions went from 12.5 to 9.9 % skipped songs, one who skips what
+does not fit the taste from 9.0 to 6.6 %; for one who skips at random nothing changed.
+
 The settings card shows for whom the last answer with similar songs was, when, and whether it was a guess
-(`status()`: `lastFor`, `lastForAt`, `lastGuess`) – `lastFor` is the person's name, the family's name when it was
+(`status()`: `lastFor`, `lastForAt`, `lastGuess`), and per person how many songs of the queue were not skipped
+(`received()`) – `lastFor` is the person's name, the family's name when it was
 unclear, and `null` when it was unclear and there is no family (“for everyone”).
 
 | Question | How |
 |---|---|
 | Similar songs (`similar`) | every song by closeness to its sound (`_closest()`, all vectors at once with `similar.batch()`) within what may come – a song the AI has not analysed yet takes the mean sound of its album, otherwise of its band (`_sound()`); too few or no sound at all: the radio of the band (`classify.radio_artists()`) ordered by `classify.rank_like()` fills up, its similarity always below the last real one |
-| Artist radio (`artist`) | every song by closeness to the band's mean sound (`Index.centroid()`), + 0.1 for bands of its radio (`RADIO_BONUS` – only for the order, the similarity shown stays the closeness); the band itself up to a third of the songs; without vectors the radio's bands, shuffled by the day, similarity falling from 0.5 |
+| Artist radio (`artist`) | every song by closeness to the band's mean sound (`Index.centroid()`), + 0.1 for bands of its radio (`RADIO_BONUS` – only for the order); the band itself up to a third of the songs; without vectors the radio's bands, shuffled by the day, similarity falling from 0.5 |
 | Album (`album`) | closeness to the mean sound of the album's songs (without vectors on the album: of its band), not from the album itself; without any sound like the artist radio of its band, without the album |
 | Similar bands (`artists`) | `classify.radio_artists()` (similar bands and sound) – only bands with songs that may come for this band (separate worlds only for a band of them), never the band itself, with Navidrome's artist id |
 | Path (`path`) | from the start song to the end song in `count` steps: at step k the song nearest to the normalized point (1 − t)·a + t·b between the two centered sounds (t = k / (count − 1)), every song and recording once, at most `max(2, count / 8)` per band – picked from the 64 nearest (`heapq.nlargest()`), the whole library sorted only when none of those can be taken; both ends included; songs without a vector of their own take the sound of their album or band; without any sound the first half from the similar songs of the start, the second from those of the end; from a song to itself: the song and its similar songs |
+
+Every answer with similar songs and every artist or album radio is **in an order to listen to** (`_flow()`): Navidrome and
+the apps play it as it comes. The first song stays first (the smart queue takes it); after it always the one of the next
+12 songs (`STEP`) that follows the last one best (`mixer.transition_cost()`: sound, tempo, key, energy), not the same band
+twice in a row where possible. A song that comes earlier than it stood costs a little per place (`STEP_AHEAD`), and only
+one with at least 75 % of the score of the song whose turn it is may come earlier (`STEP_NEAR`) – so the nearest songs still
+come early and skipped bands stay behind. Never played songs keep their places, children's and Christmas songs stay
+together, and the similarities fall along the answer (`_monotone()`). Measured with 2,751 real songs (real tempo and energy,
+made-up sound): big jumps in energy in an answer of 50 songs 3.5 → 0.8 %, the same band twice in a row 25 → 9 %.
 
 Every answer: at most `max(2, count / 12)` songs per band (the band asked for a quarter, the artist radio a third),
 every recording once (`_Seen`: the same title without “(…)”/“[…]” – but “(Part 2)”, “(2011)” stay – and band with

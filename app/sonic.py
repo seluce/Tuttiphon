@@ -18,7 +18,9 @@ smart queue learns in the moment: what was skipped in the last minutes steers th
 listened to in the last half hour keeps a common thread (_anchor()), so the queue does not wander off. Songs that
 follow well in tempo, key and energy and that the one listening likes come first (_polish()). And every few songs one
 the account has never played comes in (_mix_new(), the person's "newEvery"). What belongs together stays together:
-children's songs lead to children's songs, a Christmas song to Christmas songs (_kin()). An answer short of the count
+children's songs lead to children's songs, a Christmas song to Christmas songs (_kin()). What the one listening skips of
+the songs the queue brought shapes the next ones (nextsong.py, _learned()). Instant Mix and the radios play an answer as
+it comes: its songs are in an order that flows (_flow()). An answer short of the count
 asked for is filled up from the songs that may come (_fill()) – otherwise Navidrome adds its own picks, which know
 nothing of kid-safe mode and dislikes.
 
@@ -40,7 +42,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import classify, ml, rules, similar, taste
+from . import classify, ml, nextsong, rules, similar, taste
 from .config import STATE_DIR, read_text, write_atomic
 
 KEY_FILE = STATE_DIR / "plugin_key.json"
@@ -59,6 +61,7 @@ STEER_BACK = 0.5                   # … after two in a row also toward what was
 SKIPPED_BAND = (0.7, 0.5, 0.25)    # songs of the skipped bands: scores times this
 NEW_EVERY = 5          # default of a person's "newEvery": every 5th song one the account has never played (0: never)
 NEW_CHOICES = (0, 3, 5)
+NEW_RANGE = (4, 8)     # … as their skips say (nextsong.py): every 4th … every 8th
 NEW_FLOOR = 0.2        # a never played song comes in only this similar at least (and as the weakest of the answer)
 ANCHOR = 0.3           # the smart queue's common thread: the sound asked for moves this much toward …
 ANCHOR_SONGS = 6       # … the mean sound of the last (up to) this many songs listened to on …
@@ -69,6 +72,9 @@ RECENT_FACTOR = 0.6    # … day: heard yesterday times this, rising to 1 after 
 POLISH = 200           # of the most similar songs, this many are put in order by how well they follow the song playing …
 FLOW = 0.5             # … (tempo, key and energy as in the mixes: a hard break costs about a quarter of the score) …
 LIKE = 0.15            # … and by the taste of the one listening (this much up or down)
+STEP = 12              # an answer is played as it comes (Instant Mix, radio): the next song is the one of the next so many …
+STEP_AHEAD = 0.02      # … that follows best – every place it comes earlier than it stood costs this much …
+STEP_NEAR = 0.75       # … and only one at least this close to the score of the one whose turn it is (not a skipped band's)
 _lock = threading.Lock()
 _memo = {}
 _seen = {"at": None, "calls": 0, "for": None, "forAt": None, "guess": False}   # the plugin's last call (settings page)
@@ -76,6 +82,7 @@ _stars = {}   # account (lower case) -> (time, song ids rated 1 star by hand) �
 STARS_AGE = 3600
 _FAMILY = (None, frozenset(), {}, None)   # (view, indices to leave out, {index: factor}, me): unclear who listens
 _tastes = {}  # account (lower case) -> (time, taste profile) – computed in the background (_taste_of())
+_skips = {}   # account (lower case) -> (time, what its skips say, nextsong.learned()) – in the background (_learned())
 _given = {}   # account (lower case) -> {song id: time} the answers brought as never played (_mix_new())
 _last = threading.local()
 
@@ -301,30 +308,35 @@ def _listener(cfg, ids):
     return people[0], sure, live
 
 
-def _rated_one(lib, user):
-    """Song ids this account rated 1 star by hand (feedback.manual_dislikes) – from the song list of the account,
-    loaded in the background (it takes a while; until then none) and again after STARS_AGE."""
-    from . import feedback
-    if (getattr(lib, "user", None) or "").lower() == user.lower():
-        return feedback.manual_dislikes(lib, user)
+def _later(box, user, work, empty=None):
+    """What work() gives for this account – worked out in the background (until then what was known before, at first
+    `empty`) and again after STARS_AGE, so no answer waits for it. box: _stars, _tastes, _skips"""
     low = user.lower()
     with _lock:
-        hit = _stars.get(low)
+        hit = box.get(low)
         load = not hit or time.time() - hit[0] > STARS_AGE
         if load:
-            _stars[low] = (time.time(), hit[1] if hit else frozenset())   # loading – not again meanwhile
+            box[low] = (time.time(), hit[1] if hit else empty)   # at work – not again meanwhile
 
-    def fetch():
-        from . import stats
+    def run():
         try:
-            got = frozenset(feedback.manual_dislikes(stats.songs_for(user, lib), user))
-        except Exception:   # noqa: BLE001 – no password for the account, Navidrome gone: no 1 stars then
+            got = work()
+        except Exception:   # noqa: BLE001 – no password for the account, Navidrome gone: the answer goes without
             return
         with _lock:
-            _stars[low] = (time.time(), got)
+            box[low] = (time.time(), got)
     if load:
-        threading.Thread(target=fetch, daemon=True).start()
-    return hit[1] if hit else frozenset()
+        threading.Thread(target=run, daemon=True).start()
+    return hit[1] if hit else empty
+
+
+def _rated_one(lib, user):
+    """Song ids this account rated 1 star by hand (feedback.manual_dislikes) – from the song list of the account
+    (_later(): loading it takes a while)."""
+    from . import feedback, stats
+    if (getattr(lib, "user", None) or "").lower() == user.lower():
+        return feedback.manual_dislikes(lib, user)
+    return _later(_stars, user, lambda: frozenset(feedback.manual_dislikes(stats.songs_for(user, lib), user)), frozenset())
 
 
 def _bands(lib):
@@ -383,7 +395,7 @@ def _recent_factor(t, today):
 
 def _who(cfg, lib, ids, personal, seed=None):
     """For whom the answer is: (view, indices to leave out, {index: factor}, me) – view for _pool()/_view(): (person
-    id, plain); me: {"person", "user", "sure", "live", "seed"} of the one listening, None when that is unclear (then
+    id, plain); me: {"person", "user", "sure", "live", "seed", "learned"} of the one listening, None when that is unclear (then
     the family's answer, _view()). For the person listening to one of these song ids:
     * sure (the song is playing on their account right now): their "All" and dislikes; what they heard in the last
       hours (listen.HEARD_SECONDS) or rated 1 star by hand stays out, what they skip or heard in the last days comes
@@ -419,36 +431,41 @@ def _who(cfg, lib, ids, personal, seed=None):
         for j, f in _variety(lib, user, seed).items():
             factor[j] = factor.get(j, 1.0) * f
     me = {"person": person, "user": user, "sure": sure, "live": live,
-          "seed": lib.songs[seed]["id"] if seed is not None else None}
+          "seed": lib.songs[seed]["id"] if seed is not None else None, "learned": _learned(cfg, user) if live else {}}
     return (person["id"], not sure), leave, factor, me
 
 
 def _taste_of(cfg, lib, person):
-    """What the one listening likes (taste.for_person()) – computed in the background (their song list may have to be
-    loaded; until then None) and again after STARS_AGE."""
-    low = person["user"].lower()
-    with _lock:
-        hit = _tastes.get(low)
-        load = not hit or time.time() - hit[0] > STARS_AGE
-        if load:
-            _tastes[low] = (time.time(), hit[1] if hit else None)   # computing – not again meanwhile
+    """What the one listening likes (taste.for_person()) – in the background (_later()), their song list may have to be
+    loaded."""
+    return _later(_tastes, person["user"], lambda: taste.for_person(cfg, lib, person))
 
-    def fetch():
-        try:
-            got = taste.for_person(cfg, lib, person)
-        except Exception:   # noqa: BLE001 – without a taste the answer is as before
-            return
-        with _lock:
-            _tastes[low] = (time.time(), got)
-    if load:
-        threading.Thread(target=fetch, daemon=True).start()
-    return hit[1] if hit else None
+
+def _learned(cfg, user):
+    """What the account's skips say about the songs the smart queue brought (nextsong.learned(), in the background);
+    {} while unknown and with "Mixes that learn" off."""
+    if not cfg["settings"].get("mixLearn", True):
+        return {}
+    return _later(_skips, user, lambda: nextsong.learned(user), {})
+
+
+def received(cfg):
+    """For the settings page: how many of the songs the queue brought were not skipped – [{"name", "songs", "heard"}] of
+    the people with enough of them (heard: share 0 … 1)."""
+    out = []
+    for p in cfg.get("personen", []):
+        got = _learned(cfg, p["user"]) if p.get("user") else {}
+        if got.get("songs", 0) >= nextsong.MIN_SONGS:
+            out.append({"name": p.get("name") or p["id"], "songs": got["songs"],
+                        "heard": round(1 - got["skipped"] / got["songs"], 3)})
+    return out
 
 
 def _polish(cfg, lib, i, scored, me):
     """The smart queue: the POLISH most similar songs put in order once more – by how well they follow song i (tempo, key
     and energy, mixer.transition_cost(); what is not known counts as the middle) and by the taste of the one listening
-    compared with the others among them (_taste_of())."""
+    compared with the others among them (_taste_of()), each as much as their skips say (_learned()).
+    me["fit"]: {index: (transition, taste)} of these songs, for nextsong.note()."""
     from . import mixer
     top = scored[:POLISH]
     feats = classify.song_features(lib)
@@ -456,12 +473,14 @@ def _polish(cfg, lib, i, scored, me):
     like = taste.matcher(_taste_of(cfg, lib, me["person"]), lib)
     liked = [like(j) for j, _sc in top] if like else []
     middle = sum(liked) / len(liked) if liked else 0.0
-    out = []
+    skips = me["learned"]
+    flow, weight = min(0.9, FLOW * skips.get("flow", 1)), LIKE * skips.get("like", 1)
+    out, me["fit"] = [], {}
     for k, (j, sc) in enumerate(top):
-        f = 1 - FLOW * mixer.transition_cost(own, (j, feats.get(j) or {}))
-        if liked:
-            f *= 1 + LIKE * max(-1.0, min(1.0, 2 * (liked[k] - middle)))
-        out.append((j, sc * f if sc > 0 else sc))
+        cost = mixer.transition_cost(own, (j, feats.get(j) or {}))
+        fits = max(-1.0, min(1.0, 2 * (liked[k] - middle))) if liked else None
+        me["fit"][j] = (cost, fits)
+        out.append((j, sc * (1 - flow * cost) * (1 + weight * (fits or 0)) if sc > 0 else sc))
     out.sort(key=lambda x: -x[1])
     return out + scored[POLISH:]
 
@@ -551,20 +570,31 @@ def _monotone(out):
     return res
 
 
+def _new_places(me, count):
+    """The places of an answer of `count` songs where one the account has never played belongs – every n-th (the person's
+    "newEvery", NEW_EVERY by default), counted on from the last one brought; none when that is unknown or not wanted."""
+    if not me or not me["live"]:
+        return range(0)
+    every = me["person"].get("newEvery", NEW_EVERY)
+    if not every or not _played(me["user"]):
+        return range(0)
+    if every == NEW_EVERY:   # "now and then": a little more or less often, as their skips say
+        every = max(NEW_RANGE[0], min(NEW_RANGE[1], round(every * me.get("learned", {}).get("new", 1))))
+    return range(max(0, every - 1 - _since_new(me["user"], me.get("seed"))), count, every)
+
+
 def _mix_new(lib, out, ranked, me, seeds=()):
-    """Every n-th song of the answer one the account has never played (the person's "newEvery", NEW_EVERY by default;
-    only for the one listening for sure or the only account playing) – the most similar of them, counted on from the last one brought, so the
-    smart queue (which takes the first song of each answer) gets one every n songs (one overdue comes first). It takes
+    """Every n-th song of the answer one the account has never played (_new_places(); only for the one listening for sure
+    or the only account playing) – the most similar of them, counted on from the last one brought, so the smart queue
+    (which takes the first song of each answer) gets one every n songs (one overdue comes first). It takes
     the place and the similarity of the song it pushes on, the songs after it keep theirs; only one as similar as the
     weakest song of the answer and at least NEW_FLOOR comes in – none rather than one that sounds like something else.
     out: the answer, ranked: all candidates best first. Without anything known about the account the answer stays as
     it is."""
-    if not me or not me["live"] or not out:
+    places = _new_places(me, len(out))
+    if not places:
         return out
-    every = me["person"].get("newEvery", NEW_EVERY)
-    played = _played(me["user"]) if every else frozenset()
-    if not played:
-        return out
+    played = _played(me["user"])
     songs = lib.songs
     taken = {i for i, _sc in out} | set(seeds)
     seen = _Seen()
@@ -573,7 +603,7 @@ def _mix_new(lib, out, ranked, me, seeds=()):
     floor = max(NEW_FLOOR, min(sc for _i, sc in out))
     fresh = (x for x in ranked if x[1] >= floor and x[0] not in taken and songs[x[0]]["id"] not in played)
     out, given, changed = list(out), [], False
-    for pos in range(max(0, every - 1 - _since_new(me["user"], me.get("seed"))), len(out), every):
+    for pos in places:
         if songs[out[pos][0]]["id"] not in played:
             given.append(songs[out[pos][0]]["id"])
             continue
@@ -730,6 +760,43 @@ def _pick(lib, scored, count, kin=(), seeds=(), **limits):
     return out
 
 
+def _flow(lib, out, kin=(), keep=()):
+    """The answer in an order to listen to – Instant Mix and the radios play it as it comes: after the first song (the
+    smart queue takes it) always the one of the next STEP songs that follows the last one best (mixer.transition_cost():
+    sound, tempo, key, energy), not the same band twice in a row where possible. So the nearest songs still come early,
+    the songs of kin (_kin()) before the others, and those at the places `keep` (never played ones) stay there.
+    The similarities fall along the answer (_monotone())."""
+    if len(out) < 3:
+        return _monotone(out)
+    from . import mixer
+    feats, idx = classify.song_features(lib), similar.index(lib)
+    songs = [i for i, _sc in out]
+    rank, score = {i: k for k, i in enumerate(songs)}, dict(out)
+    info = {i: (i, feats.get(i) or {}) for i in songs}
+    band = {i: lib._main_artist(lib.songs[i]) for i in songs}
+    part = {i: next((n for n, ids in enumerate(kin) if i in ids), len(kin)) for i in songs}
+    stay = {k: songs[k] for k in (0, *keep) if k < len(songs)}
+    left = [i for i in songs if i not in stay.values()]
+
+    def cost(i, last, after):
+        c = mixer.transition_cost(info[last], info[i], idx)
+        if after is not None:   # between two songs: also how well that one follows
+            c = (c + mixer.transition_cost(info[i], info[after], idx)) / 2
+        return c + STEP_AHEAD * rank[i]
+    order = []
+    for k in range(len(songs)):
+        if k in stay:
+            order.append(stay[k])
+            continue
+        last, after = order[-1], stay.get(k + 1)
+        near = [i for i in left[:STEP] if part[i] == part[left[0]] and score[i] >= STEP_NEAR * score[left[0]]]
+        near = [i for i in near if band[i] not in (band[last], band.get(after))] \
+            or [i for i in near if band[i] != band[last]] or near
+        order.append(min(near, key=lambda i: cost(i, last, after)))
+        left.remove(order[-1])
+    return _monotone(list(zip(order, sorted((sc for _i, sc in out), reverse=True))))
+
+
 def _radio(lib, i, allowed, exclude, count, below=0.5):
     """Without any sound: songs of the band and similar bands (radio) ordered by how much they sound like song i
     (our features). Scores fall from `below` – always under the real ones they follow – over `count` places."""
@@ -786,9 +853,13 @@ def similar_songs(cfg, lib, song_id, count=50, personal=False):
         radio = _favour(_radio(lib, i, allowed, have, count, below=low), factor)
         out = _pick(lib, out + radio, count, kin, seeds=[i])
         scored = scored + radio
+    keep = _new_places(me, len(out))
     out = _fill(lib, _mix_new(lib, out, _near(scored, kin), me, seeds=[i]), scored, count, seeds=[i])
-    if kin or (me and me["live"]):   # not in the order of the sound alone
-        out = _monotone(out)
+    out = _flow(lib, out, kin, keep)
+    if me and me["live"]:
+        played = _played(me["user"])
+        nextsong.note(me["user"], song_id, [(lib.songs[j]["id"], *me["fit"].get(j, (0.5, None)),
+                                             bool(played) and lib.songs[j]["id"] not in played) for j, _sc in out[:nextsong.TOP]])
     return out if pid else _remember("similar", key, out, keep=256)
 
 
@@ -818,7 +889,7 @@ def _artist_songs(lib, name=None, artist_id=None):
 
 def songs_like_artist(cfg, lib, name=None, artist_id=None, count=50, exclude=frozenset(), personal=False, who=None):
     """Artist radio: songs that sound like the band – its own (up to a third), of bands that sound like it and of
-    those counted as similar by the band knowledge (they move up by RADIO_BONUS, the similarity shown stays the sound's); without
+    those counted as similar by the band knowledge (they move up by RADIO_BONUS); without
     vectors the radio's bands, shuffled by the day. personal / who: for the person listening to the band (_who())."""
     count = _clamp(count)
     own, artist = _artist_songs(lib, name, artist_id)
@@ -835,14 +906,16 @@ def songs_like_artist(cfg, lib, name=None, artist_id=None, count=50, exclude=fro
     if centre is not None:
         scored = _favour(_closest(lib, centre, allowed, exclude), factor)
         ranked = sorted(scored, key=lambda x: -(x[1] + (RADIO_BONUS if lib._main_artist(lib.songs[x[0]]) in bands else 0)))
-        out = _mix_new(lib, _pick(lib, ranked, count, kin, own=artist), _near(ranked, kin), me)
-        out = _fill(lib, out, ranked, count)
-        return _monotone(out) if kin else out
+        out = _pick(lib, ranked, count, kin, own=artist)
+        keep = _new_places(me, len(out))
+        return _flow(lib, _fill(lib, _mix_new(lib, out, _near(ranked, kin), me), ranked, count), kin, keep)
     rnd = random.Random(f"{artist}|{dt.date.today()}")
     cands = [i for i in allowed if i not in exclude and lib._main_artist(lib.songs[i]) in bands]
     rnd.shuffle(cands)
     scored = _favour([(i, max(0.01, 0.5 - 0.49 * k / count)) for k, i in enumerate(cands)], factor)
-    return _fill(lib, _mix_new(lib, _diverse(lib, scored, count, own=artist), scored, me), scored, count)
+    out = _diverse(lib, scored, count, own=artist)
+    keep = _new_places(me, len(out))
+    return _flow(lib, _fill(lib, _mix_new(lib, out, scored, me), scored, count), keep=keep)
 
 
 def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, personal=False):
@@ -867,9 +940,10 @@ def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, 
         vec = idx.centroid(lib._main_artist(songs[own[0]]))
     if vec is not None:
         scored = _favour(_closest(lib, vec, allowed, exclude=set(own) | leave), factor)
-        out = _mix_new(lib, _pick(lib, scored, count, kin, seeds=own), _near(scored, kin), me, seeds=own)
-        out = _fill(lib, out, scored, count, seeds=own)
-        return _monotone(out) if kin else out
+        out = _pick(lib, scored, count, kin, seeds=own)
+        keep = _new_places(me, len(out))
+        out = _fill(lib, _mix_new(lib, out, _near(scored, kin), me, seeds=own), scored, count, seeds=own)
+        return _flow(lib, out, kin, keep)
     return songs_like_artist(cfg, lib, name=lib._main_artist(songs[own[0]]), count=count, exclude=set(own), who=who)
 
 

@@ -11,6 +11,11 @@ released.
   the last two weeks comes further down. From one song to the next, tempo, key and energy fit together better, and
   your taste has a say in what comes next. Children's songs are followed by children's songs, Christmas songs by
   Christmas songs – skip two of those in a row and other music comes again.
+- **The queue learns from you:** if you often skip songs with a rough transition, outside your taste or ones you don't
+  know yet, the next ones take that into account. Nothing to set – Settings → Navidrome shows how many songs of the
+  queue were not skipped, after about 100 songs.
+- **Instant Mix and radio flow:** the songs now follow one another well in sound, tempo, key and energy, and the same band
+  rarely comes twice in a row – in every app that plays them in the order they come.
 - **All packages up to date:** the interface, the Docker image and the Navidrome plugin are built with the current
   versions of their packages. The plugin also runs with Navidrome 0.65. Nothing changes in how Tuttiphon works.
 

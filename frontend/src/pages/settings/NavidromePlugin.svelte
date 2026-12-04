@@ -1,7 +1,7 @@
 <!--
   Settings → Navidrome → "Navidrome plugin": the plugin asks Tuttiphon for similar songs (Instant Mix, song and artist
   radio, the smart queue in Symfonium) and passes the plays on. Status from GET /api/plugin (key, the plugin's last
-  request and for whom it was answered, the last play received, sound vectors),
+  request and for whom it was answered, how many songs of the queue were heard, the last play received, sound vectors),
   key: POST /api/plugin/key (shown once) and /api/plugin/key/remove, download: /plugin/tuttiphon.ndp, the setup steps.
 -->
 <script>
@@ -105,6 +105,11 @@
     {#if st.lastForAt}
       <Row label={t('Last answer with similar songs')}>
         <span class="pill ok whitespace-normal">{forWhom}</span>
+      </Row>
+    {/if}
+    {#if st.queue?.length}
+      <Row label={t('Songs of the queue heard')} hint={t('Share not skipped in the last eight weeks. What someone often skips helps decide which songs come next.')}>
+        <span class="pill ok whitespace-normal">{st.queue.map((q) => `${q.name} ${Math.round(q.heard * 100)} %`).join(' · ')}</span>
       </Row>
     {/if}
   {/if}

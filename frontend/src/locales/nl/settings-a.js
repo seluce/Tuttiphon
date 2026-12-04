@@ -693,6 +693,9 @@ export default {
     '{when} · voor iedereen',
   '{when} · probably for {name}':
     '{when} · waarschijnlijk voor {name}',
+  'Songs of the queue heard': 'Beluisterde nummers uit de wachtrij',
+  'Share not skipped in the last eight weeks. What someone often skips helps decide which songs come next.':
+    'Aandeel dat de laatste acht weken niet is overgeslagen. Wat iemand vaak overslaat, bepaalt mee welke nummers hierna komen.',
   'Last answer with similar songs':
     'Laatste antwoord met vergelijkbare nummers',
   'Copy {what}':

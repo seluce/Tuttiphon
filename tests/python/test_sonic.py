@@ -193,6 +193,7 @@ class ListenerTest(unittest.TestCase):
         sonic._stars.clear()
         sonic._given.clear()
         sonic._tastes.clear()
+        sonic._skips.clear()
         rueckblick._ever.clear()
 
     def play(self, user, sid, ago=0):
@@ -564,6 +565,48 @@ class ThemeTest(unittest.TestCase):
         self.play("niklas", "X-2", ago=20)                          # two Christmas songs left after 10 seconds …
         self.play("niklas", "X-0")
         self.assertTrue(any(not x.startswith(("X-", "Eisen-x")) for x in self.ask("X-0", count=6)[0]))
+
+
+class FlowTest(unittest.TestCase):
+    """Instant Mix and the radios play the answer as it comes: each song follows the one before well (sonic._flow())."""
+    setUp, clean = ListenerTest.setUp, ListenerTest.clean
+
+    def flow(self, out, feats, **kw):
+        with mock.patch.object(classify, "song_features", lambda lib: feats), \
+                mock.patch.object(sonic.similar, "index", lambda lib: None):
+            return sonic._flow(self.lib, out, **kw)
+
+    def test_fast_and_slow_songs_no_longer_take_turns(self):
+        index = self.lib.index_of()
+        songs = [index[f"{b}-{n}"] for n in range(2) for b in ("Eisen", "Harfe", "Stahl", "Dudel")]
+        out = [(i, 0.9 - 0.01 * k) for k, i in enumerate(songs)]                 # rough, calm, rough, calm …
+        feats = {i: {"bpm": 170, "energy": 0.9, "camelot": "2B"} if k % 2 == 0 else {"bpm": 80, "energy": 0.2, "camelot": "8A"}
+                 for k, i in enumerate(songs)}
+        got = self.flow(out, feats)
+        order = [i for i, _sc in got]
+        self.assertEqual(order[0], songs[0])                                      # what the smart queue takes stays first
+        self.assertEqual(sorted(order), sorted(songs))
+        self.assertEqual(sum(feats[a] != feats[b] for a, b in zip(order, order[1:])), 1)   # one change instead of seven
+        band = [self.lib.songs[i]["artist"] for i in order]
+        self.assertTrue(all(a != b for a, b in zip(band, band[1:])))
+        sims = [sc for _i, sc in got]
+        self.assertEqual(sims, sorted(sims, reverse=True))
+        kept = self.flow(out, feats, keep=(3,))                                   # a never played song keeps its place
+        self.assertEqual(kept[3][0], songs[3])
+        theirs = [i for i, _sc in self.flow(out, feats, kin=[frozenset(songs[:5])])]
+        self.assertEqual(set(theirs[:5]), set(songs[:5]))                         # what belongs together stays together
+
+    def test_songs_that_fit_much_less_stay_behind(self):
+        index = self.lib.index_of()
+        near, far = [index[f"{b}-0"] for b in ("Eisen", "Stahl", "Blech")], index["Harfe-0"]
+        feats = {near[0]: {"bpm": 80, "energy": 0.2}, far: {"bpm": 80, "energy": 0.2},
+                 near[1]: {"bpm": 170, "energy": 0.9}, near[2]: {"bpm": 170, "energy": 0.9}}
+        got = self.flow([(near[0], 0.9), (near[1], 0.85), (near[2], 0.8), (far, 0.2)], feats)
+        self.assertEqual(got[-1][0], far)                                         # follows well, but hardly similar
+
+    def test_without_any_data_the_order_stays(self):
+        out = [(k * 6, 0.9 - 0.01 * k) for k in range(6)]
+        self.assertEqual([i for i, _sc in self.flow(out, {})], [i for i, _sc in out])
 
 
 class KeyTest(unittest.TestCase):

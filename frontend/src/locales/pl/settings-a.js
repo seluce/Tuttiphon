@@ -686,6 +686,9 @@ export default {
     '{when} · dla wszystkich',
   '{when} · probably for {name}':
     '{when} · prawdopodobnie dla osoby {name}',
+  'Songs of the queue heard': 'Wysłuchane piosenki z kolejki',
+  'Share not skipped in the last eight weeks. What someone often skips helps decide which songs come next.':
+    'Część, której nie pominięto w ostatnich ośmiu tygodniach. To, co ktoś często pomija, współdecyduje o tym, jakie piosenki będą następne.',
   'Last answer with similar songs':
     'Ostatnia odpowiedź z podobnymi piosenkami',
   'Copy {what}':

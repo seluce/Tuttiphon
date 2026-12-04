@@ -91,7 +91,8 @@ Every song is listened to – locally, at night, gently on a few cores:
   twice and it turns to another sound), **keeps a common thread** (what you listened to in the last half hour, so it
   doesn't wander off), goes from song to song with **smooth transitions** in tempo, key and energy, puts your taste and
   what you haven't heard for a while first, and **mixes in songs never played** – every few songs, set per person.
-  Children's songs are followed by children's songs, Christmas songs by Christmas songs.
+  Children's songs are followed by children's songs, Christmas songs by Christmas songs. What someone skips in the queue
+  teaches it what counts for them. **Instant Mix and the radios** flow from song to song as well.
 - **Taste per person**: what someone plays, favors and rates – including how it sounds – shapes their suggestions.
 - **Similar bands and tags** from ListenBrainz (with the tags of MusicBrainz) and Deezer – free and without a key;
   Last.fm adds its own with a key (Last.fm gives working keys only with a Pro subscription).

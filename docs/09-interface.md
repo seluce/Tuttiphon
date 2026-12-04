@@ -779,7 +779,7 @@ first, reminds to turn the plugin off in Navidrome) –; a new key appears once 
 Navidrome” (the last play received and the accounts, `live` from `GET /api/plugin`; while there is none a hint what to
 check); “Last request from Navidrome” (relative time, count since the start); “Last answer with similar songs” (when and for
 whom – “for {name}” (a person, or the family when it was unclear), “probably for {name}” when it was a guess, or “for
-everyone” when it was unclear and there is no family: `lastForAt`, `lastFor`, `lastGuess`); both reloaded every 30 seconds while the
+everyone” when it was unclear and there is no family: `lastForAt`, `lastFor`, `lastGuess`); “Songs of the queue heard” (per person the share not skipped in the last eight weeks, from 100 songs on: `queue`); all reloaded every 30 seconds while the
 card is open. The setup steps: “Download the plugin” (only if the installation has the file, otherwise the GitHub
 release; not to unpack, keep the name), the agents lines for `navidrome.toml` and for docker-compose as read-only
 fields with “Copy” (Tuttiphon in front of Navidrome's defaults; the label above the field on the phone), the address as
