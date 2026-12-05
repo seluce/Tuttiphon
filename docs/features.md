@@ -29,6 +29,9 @@ A playlist is **music world × vibe × person** – for example *The 90s × Good
 - **Only the hits**: the most popular 30 % of a world, based on the star ratings below.
 - Mixes **learn from listening** – what is skipped comes up less often, a 1-star rating removes a song for that person,
   and the sound of what someone plays shapes their personal mixes.
+- Mixes and playlists **don't go round in circles**: about every third song of a mix is one you have never played –
+  lesser-known songs of its bands too, and songs by similar bands of your library; what was in a mix lately takes a
+  break. Smart playlists get a few albums with songs you have never heard every week.
 - **Discover** suggests ready-made playlists per person and season: new songs from favorite bands, a good-night mix
   with a fixed length, "what everyone likes", a monthly recap – and for audio plays **Next episode**: the episode that
   comes next in every series someone listens to.

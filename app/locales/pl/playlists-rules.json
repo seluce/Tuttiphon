@@ -83,6 +83,8 @@
  "{mix}: {amount}, {caps}, {flavor}": "{mix}: {amount}, {caps}, {flavor}",
  "Rebuilt {every}, the list stays the same in between (ideal for offline in the music app) – never the same band twice in a row": "Układany na nowo {every}, w międzyczasie lista pozostaje taka sama (idealne do trybu offline w aplikacji muzycznej) – nigdy ten sam zespół dwa razy z rzędu",
  "Rebuilt {every}, the list stays the same in between (ideal for offline in the music app)": "Układany na nowo {every}, w międzyczasie lista pozostaje taka sama (idealne do trybu offline w aplikacji muzycznej)",
+ "Always with songs this account has never played, lesser-known ones too": "Zawsze z piosenkami, których to konto nigdy nie odtwarzało – także mniej znanymi",
+ "Every week songs this account has never played join in, lesser-known ones too": "Co tydzień dochodzą piosenki, których to konto nigdy nie odtwarzało – także mniej znane",
  "Learns as you listen: skipped songs come up less often, songs rated 1 star by hand not at all": "Uczy się podczas słuchania: pomijane piosenki pojawiają się rzadziej, a te ocenione ręcznie na 1 gwiazdkę – wcale",
  "Up to {n} songs, {order}": "Do {n} piosenek, {order}",
  "reshuffled on every load": "mieszane na nowo przy każdym wczytaniu",

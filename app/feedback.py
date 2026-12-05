@@ -100,9 +100,10 @@ def history():
     return _cached(HISTORY, {})
 
 
-def record(playlist_id, user, every, start, song_ids):
+def record(playlist_id, user, every, start, song_ids, new=()):
     """Remember the selection of a mix period (when writing the .m3u) – KEEP_PERIODS of them; of the family's mixes all
-    of the days the live plays are kept, so that they are recognized there (listen._runs())."""
+    of the days the live plays are kept, so that they are recognized there (listen._runs()). new: the songs among them
+    that were new to the account (fresh.py)."""
     if not user or not song_ids:
         return
     from . import listen
@@ -113,7 +114,8 @@ def record(playlist_id, user, every, start, song_ids):
         except OSError:
             return
         entries = [e for e in data.get(playlist_id, []) if e.get("day") != start.isoformat()]
-        entries.append({"day": start.isoformat(), "every": every, "user": user, "ids": list(song_ids)})
+        entries.append({"day": start.isoformat(), "every": every, "user": user, "ids": list(song_ids),
+                        **({"new": list(new)} if new else {})})
         entries = sorted(entries, key=lambda e: e["day"])
         data[playlist_id] = [e for k, e in enumerate(entries) if k >= len(entries) - KEEP_PERIODS or e["day"] >= cutoff]
         try:

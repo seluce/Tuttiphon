@@ -97,6 +97,7 @@ class BuildContext:
     def __init__(self, lib=None, today=None):
         self.lib = lib
         self.today = today
+        self.fresh = {}   # playlist id -> the albums that join it this week (fresh.albums()) until it is written
 
     @property
     def artist_index(self):
@@ -445,7 +446,9 @@ def build_nsp(cfg, playlist, ctx=None):
     if playlist.get("hits"):
         min_rating = hits_threshold(cfg, rules, ctx, floor=min_rating)
     if min_rating > 0:
-        rules.append({"any": [{"gt": {"rating": min_rating - 1}}, {"is": {"loved": True}}]})
+        from . import fresh
+        new = fresh.albums(cfg, playlist, ctx, rules, min_rating)   # every week a few albums with songs never played
+        rules.append({"any": [{"gt": {"rating": min_rating - 1}}, {"is": {"loved": True}}] + ([fresh.rule(new)] if new else [])})
     if playlist.get("notPlayedDays"):
         rules.append({"notInTheLast": {"lastplayed": int(playlist["notPlayedDays"])}})
 
@@ -1026,7 +1029,9 @@ def _with_sound(lib, idx):
 def _min_rating(S, playlist, welten, stil):
     """Minimum rating: the playlist's own, otherwise inherited (world or "all" setting, filter of the vibe)."""
     min_rating = playlist.get("minRating")
-    if min_rating is None:
+    if min_rating is None and playlist.get("unheard"):   # "Discovered for you": the whole library, not only the known songs
+        min_rating = ((stil or {}).get("filters") or {}).get("minRating")
+    elif min_rating is None:
         base = min(w.get("minRating", 0) or 0 for w in welten) if welten else S.get("allMinRating", 0)
         min_rating = max(base or 0, ((stil or {}).get("filters") or {}).get("minRating") or 0)
     return int(min_rating or 0)
@@ -1036,6 +1041,7 @@ def summary(cfg, playlist, ctx=None):
     """The rules of a playlist in everyday language (for the detail view)."""
     if playlist.get("rules") is not None:
         return [_("Custom rules, taken over unchanged from the handmade .nsp file.")]
+    from . import fresh
     S = cfg["settings"]
     lines = []
     welten = [_find(cfg["welten"], w) for w in welt_ids(playlist)]
@@ -1164,11 +1170,15 @@ def summary(cfg, playlist, ctx=None):
         else:
             lines.append(_("Rebuilt {every}, the list stays the same in between (ideal for offline in the music app)",
                            every=every, Every=every.capitalize()))
+        if fresh.share(cfg, playlist) and fresh.knows(cfg, playlist):
+            lines.append(_("Always with songs this account has never played, lesser-known ones too"))
         if S.get("mixLearn", True):
             lines.append(_("Learns as you listen: skipped songs come up less often, songs rated 1 star by hand not at all"))
     else:
         lines.append(_("Up to {n} songs, {order}", n=playlist.get("limit") or S.get("limit", 100),
                        order=sort[playlist["sort"]] if playlist.get("sort") in sort else _("reshuffled on every load")))
+        if fresh.grows(cfg, playlist) and _min_rating(S, playlist, welten, stil) and fresh.knows(cfg, playlist):
+            lines.append(_("Every week songs this account has never played join in, lesser-known ones too"))
     person = person_of(cfg, playlist) or {}
     if person.get("clean") or any(x.get("clean") for x in cfg.get("personen", []) if x["id"] in (playlist.get("together") or [])):
         lines.append(_("Kid-safe mode: songs with explicit lyrics stay out"))

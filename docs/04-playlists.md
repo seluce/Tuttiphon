@@ -7,7 +7,7 @@ configuration fields in [Data model](02-data-model.md).
 
 Modules involved: `app/rules.py` (build rules and evaluate them locally), `app/playlists.py` (write files, sync with
 Navidrome, takeover, “Keep this mix”), `app/mixer.py` (mixes), `app/feedback.py` (mixes that learn),
-`app/selfcheck.py` (self-check after the scan), `app/suggest.py` (suggestions, “To review”), `app/web.py`
+`app/fresh.py` (new music in mixes and playlists), `app/selfcheck.py` (self-check after the scan), `app/suggest.py` (suggestions, “To review”), `app/web.py`
 (combined search), `app/scenes.py` +
 `app/scenes.json` (scenes), `app/covers.py`, `app/images.py`, `app/library.py`, `app/navidrome.py`.
 
@@ -203,7 +203,7 @@ in this order:
 | 3 | **Hide topics** | `excludeElsewhere` of every other vibe as `notContains album/title/genre` |
 | 4 | **Dislikes** | the person's `dislikes` and the playlist's `excludeArtists` |
 | 5 | **Tidy up** | `settings.excludeTitles` + `excludeTitles` of all selected worlds (`notContains title`), the worlds' `excludeAlbums`, minimum length `gt duration` |
-| 6 | **Rating** | `any: [gt rating (n−1), is loved true]` |
+| 6 | **Rating** | `any: [gt rating (n−1), is loved true]` – plus, for smart playlists, the albums of the week with songs the owner never played ([New music](#new-music-in-mixes-and-playlists-appfreshpy)) |
 | 7 | **not played** | `notInTheLast lastplayed` from `playlist.notPlayedDays` |
 | 8 | **present** | `{"is": {"missing": false}}` – always (see below) |
 
@@ -651,24 +651,34 @@ at midnight – otherwise all mixes would be “changed” at night. With `daily
 `select()` returns the song indices in playback order:
 
 1. **Remembered selection.** If `state/mixes.json` contains the same period and the same
-   fingerprint (`settings_key()`) for this playlist, exactly that selection is used – for the whole period: what was
+   fingerprint (`settings_key()`) for this playlist, exactly that selection is used (`mixer.kept()`, before anything is
+   weighed) – for the whole period: what was
    played from it since (“Discovered”), a star Deezer set anew or a sound measured since do not change it; only a song
    no longer in the library, rated 1 star by hand since (`_never()`) or taken out by kid-safe mode (`rules.rude()`, when
    `rules.kid_safe()`) leaves it (`select(…, keep=…)`). So the file in Navidrome and the state on the page stay
    “current” until the next edition.
-   That way the mix stays stable over the period, and preview and Navidrome show the same thing.
+   That way the mix stays stable over the period, and preview and Navidrome show the same thing. Only writing
+   remembers a selection (`pick(…, keep=True)`): what the page, the preview or the editor look at stays in memory
+   (`mixer._looks`, as long as the song list and the settings are the same) – trying something in the editor without
+   saving changes nothing in the written mix.
 2. **Randomness with a fixed seed.** Seed `<period start>|<playlist ID>|<salt>`; every song gets its
    own random value from `sha1(seed|song ID)`. So a new album does not shift the whole selection.
 3. **Weighted order** following Efraimidis–Spirakis: key `log(u) / weight`, sorted in descending order.
-4. **Limits.** Take songs in order as long as the band (`_main_artist()`: album artist, for compilations the
+4. **Songs new to the account** ([New music](#new-music-in-mixes-and-playlists-appfreshpy)): first a share of the
+   selection (`fresh.share()`, usually 30 %) from them – at most 2 per band (`NEW_PER_ARTIST`) and 1 per album; with
+   `minutes`, the same share of the time. Then the rest from the pool; if the pool is too small for the size, more of
+   the new ones fill it up.
+5. **Limits.** Take songs in order as long as the band (`_main_artist()`: album artist, for compilations the
    track artist) and the album have not reached their limit, until `size` is reached.
-5. **Order.** With `settings.smoothTransitions` (default on) and without an arc (see below), `smooth()` orders the
+6. **Order.** With `settings.smoothTransitions` (default on) and without an arc (see below), `smooth()` orders the
    new selection so that one song leads into the next – similar sound, close tempo, compatible key, similar energy
    ([Intelligence](06-intelligence.md#smooth-transitions-in-mixes)); never the same band twice in a row. If fewer
    than half of the songs have a sound vector or a key from the AI (or the setting is off), **spread** (`spread()`)
    orders as before: greedily always the band with the most remaining songs, but never the same as the previous
-   one; within a band the weighted order is kept. A remembered selection (step 1) keeps its order – switching the
-   setting applies from the next period.
+   one; within a band the weighted order is kept. The songs new to the account come evenly spread between the others
+   (`mixer._ordered()`: the k-th song is a new one as soon as k × new ÷ size is due), after a familiar first song – who
+   only hears the first dozen gets to know some of them too. A remembered selection (step 1) keeps its order –
+   switching the setting applies from the next period.
 
 **Weights** (`weight()`, r = own rating, otherwise the average; favorite = marked in Navidrome):
 
@@ -679,7 +689,8 @@ at midnight – otherwise all mixes would be “changed” at night. With `daily
 | `entdecken` | 1 + 2 (never played) + 0.8 (r ≤ 2) − 0.5 (r ≥ 4) + 0.5 (favorite) |
 
 With `avoidRecent`, the weight is multiplied by 0.08 if the song was played in the n days before the start of the period (first mix day at the
-time of the refresh). Plays **after** that start (UTC comparison with Navidrome's `played`)
+time of the refresh), and what was in one of the account's mixes lately takes a break, heard or not (`fresh.rested()`,
+see below). Plays **after** that start (UTC comparison with Navidrome's `played`)
 do not count yet – otherwise just listening would change today's selection. Minimum weight 0.01. If
 `settings.mixLearn` is on, `pick()` first removes the songs rated 1 star by hand from the pool, and `select()`
 multiplies the weight by the song's learned factor (see [Mixes that learn](#mixes-that-learn-appfeedbackpy)).
@@ -808,6 +819,76 @@ Because the selection of a period stays remembered (`state/mixes.json`), what wa
 `mixLearn` – only takes effect in the next newly compiled mix. For mixes, `summary()` shows “Learns as you listen: skipped songs
 come up less often, songs rated 1 star by hand not at all”.
 
+### New music in mixes and playlists (`app/fresh.py`)
+
+Mixes and smart playlists take the better known songs of their music worlds (minimum rating, `allMinRating` or the
+world's `minRating`). A world of a dozen bands has played all of those after a few weeks, while most of its songs never
+get a turn – measured on a library of 23,000 songs: a world of 15 bands had 182 songs from 3 stars and 1,837 in all; a
+daily mix of it held 78 % of the songs of the week before, and after two months hardly anything new.
+
+**What is new to the account** (`fresh.heard()`): the songs it played by Tuttiphon's count and live
+(`sonic._played()`), with the account's own song list also Navidrome's counters; for the family also its mixes heard on
+the people's accounts (`listen.family_summary()`), for “What everyone likes” also what the members played. With fewer
+than 20 known songs (`KNOWN_MIN`) nothing counts as new – a new account first gets the known songs. Every recording
+counts once: a song the account knows under another name (“(Remastered)”, the same title and band on a compilation,
+± 4 s – `sonic._Seen`) is not new (`fresh.unknown()`).
+
+**Mixes.** `fresh.share()` = 30 % (`SHARE`) of the selection, 60 % for “mostly lesser-known songs” (`entdecken`).
+None for “Only the hits”, “mostly the hits”, “Your sound” (it takes from the whole library and prefers songs never
+played anyway), sound filters with `schlaf`/`ruhig`, vibes with the filter `minRating`, `loved` or `notPlayedDays`,
+`notPlayedDays` on the playlist, rules taken over unchanged and playlists without a person. The candidates
+(`fresh.candidates()`): the mix's own rules without its inherited minimum rating (a `minRating` set on the mix itself
+stays), plus the songs by up to 25 similar bands (`NEAR`) outside its worlds – `classify.radio_artists()` of up to 30 of
+its bands (`SEEDS`), the most played by the account first; not for separate worlds (children's music keeps to itself),
+not for radios, never bands of `excludedArtists` and always with the rules of *All* (separate worlds, dislikes, hidden
+topics, kid-safe mode). Weight: (0.5 + 0.25 × stars) × 1.5 for a band the account never heard (`NEW_BAND`) × the taste
+cubed (as “Your sound”). The person's “New songs in the queue” (`newEvery`) is only for the plugin's answers.
+
+**How many** (`fresh.learned()`, only with `settings.mixLearn`): the songs of the account's mixes that started in the
+last 56 days (live plays, `listen.judged()`, against the editions of the mix history with their `new` list) and the
+songs the smart queue brought (`nextsong.received()`) – are those new to the account skipped more often than the
+others? `nextsong._effect()` with at least 100 songs and 15 skips, only what is clearly more than chance: the share is
+multiplied by 0.5 … 2 and stays between 15 and 50 % (`LEAST`, `MOST`). Worked out once per account and day.
+
+**A break** (`fresh.rested()`, only with `avoidRecent`): every song in an edition of one of the account's mixes that
+started before this one gets the weight factor 0.08 (`PAUSE`), back to 1 over 12 days for a daily mix, 56 for a weekly
+and 180 for a monthly one (`PAUSE_DAYS`) – counted from the end of that edition; editions of the same day do not count,
+so the order of writing does not matter. A weekly “Discovered” and a daily mix thus do not offer the same songs in the
+same week.
+
+**“Discovered for you”** (`unheard`) takes the whole library: without a `minRating` of its own the inherited minimum
+rating does not apply (`rules._min_rating()`, only a vibe's filter would), every recording once, and bands the account
+never heard come 4 times as often (`DISCOVER_BAND`).
+
+**Smart playlists** (`fresh.albums()`, `fresh.grows()`): with an inherited minimum rating, random order
+(`sort: random`), a person and without “Only the hits”, radio or the filters above, the rating block gets a third
+option:
+
+```json
+{"any": [{"gt": {"rating": 2}}, {"is": {"loved": true}},
+         {"all": [{"is": {"playcount": 0}}, {"any": [{"is": {"album": "…"}}, {"is": {"album": "…"}}]}]}]}
+```
+
+Navidrome evaluates `playcount` with the owner's account – a song drops out once it was played (checked against
+Navidrome 0.64.2). The albums: those with songs of the playlist (without its rating) below the rating that the account
+never played, without albums with a song rated 1 star by hand (`feedback.manual_dislikes()` – Navidrome cannot tell
+those from the automatic stars), by weighted random choice (fixed for week and playlist; weight = never played songs,
+at most 10, × taste cubed) until they bring about half as many songs as the playlist has above the rating – so about
+every third song – at most 60 albums (`ALBUMS_MAX`); albums of the 8 weeks before (`PAST_WEEKS`) only when nothing else
+is left. The choice changes with the mix week (Monday, at the time of the daily refresh) and stays for the week:
+writing remembers it in `state/mixes.json` (`fresh.remember()` from `playlists.render(…, keep=True)`), until then
+`BuildContext.fresh` holds it. Measured on the library above: 181 → 278 songs in a world of 15 bands, 35 % new, no
+album twice in four weeks.
+
+`summary()` says it: “Always with songs this account has never played, lesser-known ones too” (mixes) and “Every week
+songs this account has never played join in, lesser-known ones too” (smart playlists) – both only once 20 songs of the
+account are known (`fresh.knows()`).
+
+Measured with a simulation over 90 days (15 songs a day on 5 of 7 days, the real song list, without taste): of a daily
+mix of 50 songs, the share that was in it in the week before fell from 78/71/40 % to 49/37/11 % (worlds of 15, 11 and
+26 bands), the share of songs new to the listener among those heard rose from 1/1/23 % to 29/48/52 %; picking a mix
+takes about 60 ms instead of 7 ms, “All × Everything” 120 ms.
+
 ### Sound filter
 
 Vibes of the group Klang (“Sound”) (or a playlist with its own `sound`) filter by features from the sound analysis
@@ -896,7 +977,7 @@ editor.
 | Good night | `mix.minutes` | see [Falling asleep](#falling-asleep-and-good-night) | per favorite world (children's worlds preferred) |
 | Album of the week | `album: true` | one whole album instead of a selection (`mixer.album_order()`): candidates (`album_candidates()`) are albums with at least 6 songs (`ALBUM_MIN_TRACKS`), at most 3 bands (`ALBUM_MAX_ARTISTS`, no compilations), at least half of them in the playlist's selection (music world, filters, dislikes) and not a single song played on the account; weight = `taste.factor()` of the mean taste similarity of its songs (sound as for “Your sound”)³ × 2 for a favorite band × (0.5 + 0.25 × mean stars). One album per period by weighted random choice with a value fixed for (period, playlist, `salt`), in album order (disc, track); remembered in `state/mixes.json`, so it stays all week even once played | one per account with a listening profile and at least 5 candidates (`MIN_ALBUMS`); weekly; the card counts the candidate albums and shows the 12 best fitting; name “Our album of the week” (the family) or “Anna · Album of the week”, score 2.5, core set |
 | Next episode | `episodes: true` | the audio plays (the worlds of the scene `hoerspiel`, `rules.SPOKEN_SCENE`): for every series (album artist) the account listened to in the last 90 days (`mixer.EPISODE_DAYS`) its next episode (`mixer.episode_order()`): episodes are the albums of the series in the playlist's selection, ordered by the episode number in the album name (`episode_number()`: “Folge 12”, “012/…”, “Episode 3”, “Vol. 4”, “… - 125 - …”, “#7”), without one by year and name. When the account last began a song and which songs it played to the end (`_listened()`): the live plays, the recap's counts (`rueckblick.played_ever()`) and, with a stored password, Navidrome's counters and `played`. The rest of the episode heard last while it is not finished (its tracks not played to the end), otherwise the first episode after it that was never begun – after the last one the first never begun; a series heard to the end drops out. The tracks in album order (disc, track), the series heard last first, at most 12 (`EPISODE_SERIES`); remembered in `state/mixes.json`, so it stays the same for the day | one per person (= per account; the family's from the plays on its account) whose plays go on in an audio play series – also without a stored password and without favorites (the live plays); daily; the card counts the series; name “Next episode” (the family) or “Anna · Next episode”, score 2.6, core set |
-| Discovered for you | `unheard: true` | mix of the whole library (`allMinRating` applies) restricted to the songs the person's account has **never played** (`mixer.unheard()`: `playCount` 0 in its song list); the taste counts as with “Your sound” (sound share `FLAVOR_SOUND`, power 3) – like Spotify's Discover Weekly, but inside the own library | one per person (= per account, the family included) with a listening profile and at least 60 such songs (`MIN_UNHEARD`); 30 songs, 2 per band, 1 per album, weekly (new on Monday); name “Discovered for us” (the family) or “Anna · Discovered”, score 2.6 |
+| Discovered for you | `unheard: true` | mix of the whole library (whatever the stars – unless the playlist sets `minRating` itself) restricted to the songs the person's account has **never played** (`mixer.unheard()`: `playCount` 0 in its song list; every recording once, `fresh.unknown()`); bands never heard come 4 times as often; the taste counts as with “Your sound” (sound share `FLAVOR_SOUND`, power 3) – like Spotify's Discover Weekly, but inside the own library | one per person (= per account, the family included) with a listening profile and at least 60 such songs (`MIN_UNHEARD`); 30 songs, 2 per band, 1 per album, weekly (new on Monday); name “Discovered for us” (the family) or “Anna · Discovered”, score 2.6 |
 | Good morning | `daytime: "morning"` | mix in the order calm → livelier (`calm_down(rise=True)`, without a sound vibe); `mixer.morning_sound()` multiplies the weight of every song with a sound vector by `taste.factor()` of its closeness to the **sound of the mornings** (`listenclock.morning_taste()`: sound prototypes of the account's morning plays, `soundtaste.compute()`) to the power of 3 – without sound vectors only the order | only from the [listening clock](06-intelligence.md#listening-clock-applistenclockpy): one per person (= per account, the family included) when the account listens in the morning; length = its usual morning round, worlds = those with ≥ 20 % of the morning plays (at most three, otherwise the whole library), daily, 2 per band, recently played (3 days) rarely; name “Good morning” (the family) or “Anna · Good morning” |
 | Recap | `review: {period}` | mix without randomness: `mixer.review_order()` takes the most played songs of the period from `rueckblick.plays_between()` (most first, `size` songs) – without dislike bands and genres, without songs rated 1 star and, with kid-safe mode, without explicit songs. `month` = last full month, `year` = year up to the end of last month (in January the whole previous year), each counted from the mix day (`rules.review_period()`). Name “<prefix>Your October 2026”, for the family “Our October 2026” (`rules.review_name()`) – it moves along, Navidrome keeps the playlist | “Your October 2026” (the family: “Our …”) from 20 played songs, “Your year 2026”; for every person |
 

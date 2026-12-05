@@ -593,7 +593,7 @@ dimension. Rounding costs less than 0.0001 in the cosine.
 
 ### Smooth transitions in mixes
 
-`mixer.smooth(lib, chosen)` orders a new mix selection (`settings.smoothTransitions`, default on): starting with the
+`mixer.smooth(lib, chosen, new)` orders a new mix selection (`settings.smoothTransitions`, default on): starting with the
 first song of the weighted selection, always the remaining song that follows the last one best – greedy and
 deterministic, so the same selection always gives the same order. Cost of a transition (`transition_cost()`, 0 … 1;
 a part without data on one of the two songs counts 0.5):
@@ -607,7 +607,9 @@ a part without data on one of the two songs counts 0.5):
 
 Never the same band twice in a row: a band only comes next if the rest can still be arranged without repeats (after
 it, no band may have more than half of the remaining songs); otherwise the band that would be left over goes first –
-the same result as `spread()` where repeats cannot be avoided. With fewer than half of the songs having a sound vector
+the same result as `spread()` where repeats cannot be avoided. Songs new to the account (`new`,
+[Playlists](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)) come evenly spread: at each place only a new
+or only a familiar one is a candidate, whichever is due (`mixer._ordered()`). With fewer than half of the songs having a sound vector
 or a key, `smooth()` returns `None` and `spread()` orders as before; the same in mixes with an arc (sound filter with
 `schlaf` or `ruhig`: `calm_down()`, `arc: "rise"`: good morning). Only new selections are ordered – a selection
 already written in this period keeps its order ([Playlists](04-playlists.md#selection)). Measured on 30 random mixes

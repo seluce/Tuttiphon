@@ -236,6 +236,7 @@ run.
 | `playlists.py` | playlist lifecycle: writing, syncing with Navidrome, taking over, keeping a mix |
 | `mixer.py` | mixes: song selection with limits per band and album, randomness depending on the date, generating the `.m3u` |
 | `feedback.py` | mix learning: mix history, demoting skipped songs, excluding 1-star ratings given by hand |
+| `fresh.py` | new music: songs the account never played in mixes (also lesser-known ones and by similar bands), a break for what was in a mix lately, albums of the week in smart playlists ([Playlists](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)) |
 | `selfcheck.py` | self-check after the scan: song counts in Navidrome against Tuttiphon's own evaluation |
 | `suggest.py` | ready-made playlist suggestions and the “To review” list |
 | `scenes.py` | scene catalog from `scenes.json`: typical bands and identifying features per music world |

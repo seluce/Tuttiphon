@@ -15,7 +15,7 @@ import random
 import re
 import shutil
 
-from . import mixer, progress, rules
+from . import fresh, mixer, progress, rules
 from .config import (BACKUP_DIR, DEFAULT_PLAYLIST_DIR, MARKER, STATE_DIR, load_config, paths, plain_playlist_file, read_text, slug,
                      write_atomic)
 from .i18n import N_, _, _s
@@ -301,6 +301,8 @@ def render(cfg, ctx, p, nsp, keep=False, order=None):
         if order is None:
             order, _unused = mixer.pick(cfg, ctx.lib, p, nsp, ctx.today, keep=keep)
         return mixer.m3u(ctx.lib, order, nsp["name"], music_root_rel(cfg), kind=mixer.label(p))
+    if keep:
+        fresh.remember(cfg, p, ctx)
     return json.dumps(nsp, ensure_ascii=False, indent=2) + "\n"
 
 

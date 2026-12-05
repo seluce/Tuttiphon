@@ -21,7 +21,7 @@ import math
 import re
 import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 
 from .config import MARKER, STATE_DIR, read_text, write_atomic
 from .i18n import N_, _, _s
@@ -164,13 +164,15 @@ def _load_state():
         return {}
 
 
-def remember(cfg, playlist, lib, order, day, albums=None):
+def remember(cfg, playlist, lib, order, day, albums=None, new=()):
     """Remember the written selection of the day (song IDs) – so it stays the same over the day. Also records the
-    selection in the mix history the mixes learn from (app/feedback.py). albums: for whole albums ("Album of the week",
-    "Next episode") how many there were to choose from – the preview shows it again later."""
+    selection in the mix history the mixes learn from (app/feedback.py). albums: how many albums ("Album of the week",
+    "Next episode") or songs there were to choose from – the preview shows it again later; new: the songs of the
+    selection that were new to the account."""
     from . import feedback, rules
     user = (rules.person_of(cfg, playlist) or {}).get("user")
-    feedback.record(playlist["id"], user, options(playlist).get("every", "day"), day, [lib.songs[i]["id"] for i in order])
+    feedback.record(playlist["id"], user, options(playlist).get("every", "day"), day, [lib.songs[i]["id"] for i in order],
+                    [lib.songs[i]["id"] for i in order if i in new])
     with _state_lock:
         data = _load_state()
         ids = {p["id"] for p in cfg["playlists"]}
@@ -185,60 +187,83 @@ def remember(cfg, playlist, lib, order, day, albums=None):
             pass
 
 
-def select(lib, ids, playlist, today=None, cfg=None, adjust=None, arrange=None, keep=None):
-    """List of song indices in playing order. adjust: song ID -> weight factor (learned skipping).
-    arrange(lib, chosen) -> playing order or None: for a new selection instead of spread() (smooth transitions) – a
-    selection already written in this period keeps its order. keep(song) -> may a song of that selection stay? It stays
-    the same for the whole period – what was played since (discovered), a star Deezer set anew or a sound measured
-    since do not change it; without keep only what is still in `ids`."""
-    adjust = adjust or {}
+def kept(cfg, lib, playlist, today, stays):
+    """The selection already written in this period -> (song indices in playing order, how many there were to choose
+    from or None), or None. It stays the same for the whole period – what was played since (discovered), a star Deezer
+    set anew or a sound measured since do not change it; stays(song) -> may it stay?"""
+    day = period_start(options(playlist).get("every", "day"), today)
+    saved = _load_state().get(playlist.get("id"))
+    if not saved or saved.get("day") != day.isoformat() or saved.get("key") != settings_key(cfg, playlist):
+        return None
+    index = lib.index_of()
+    order = [index[s] for s in saved.get("ids", []) if s in index and stays(lib.songs[index[s]])]
+    return (order, saved.get("albums")) if order else None
+
+
+NEW_PER_ARTIST = 2   # the songs new to the account: at most this many per band and one per album
+
+
+def select(lib, ids, playlist, today=None, adjust=None, arrange=None, new=None, share=0.0):
+    """List of song indices in playing order. adjust: song ID -> weight factor (learned skipping, taste …).
+    arrange(lib, chosen) -> playing order or None: instead of spread() (smooth transitions).
+    new: {song index: weight} of songs new to the account – `share` of the selection comes from them (fresh.py), and they
+    fill up what the pool is too small for."""
+    adjust, new = adjust or {}, new or {}
     opt = options(playlist)
     day = period_start(opt.get("every", "day"), today)
-    if cfg is not None:   # already written in this period? Then exactly that selection
-        saved = _load_state().get(playlist.get("id"))
-        if saved and saved.get("day") == day.isoformat() and saved.get("key") == settings_key(cfg, playlist):
-            index, pool = lib.index_of(), set(ids)
-            order = [index[s] for s in saved.get("ids", []) if s in index
-                     and (keep(lib.songs[index[s]]) if keep else index[s] in pool)]
-            if order:
-                return order
     seed = f"{day.isoformat()}|{playlist.get('id')}|{opt.get('salt', '')}"
     ref = _day_start_utc(day)
     songs = lib.songs
-    # Efraimidis-Spirakis: weighted random order without replacement
-    keyed = sorted(((math.log(_u(seed, songs[i]["id"]))
-                     / (weight(songs[i], opt["flavor"], opt["avoidRecent"], ref) * adjust.get(songs[i]["id"], 1.0)), i)
-                    for i in ids), reverse=True)
-    per_artist, per_album, chosen = Counter(), Counter(), []
-    size = max(5, int(opt["size"]))
-    # fixed length ("Good night", 30 minutes): as many songs as fill the time
-    seconds = int(opt.get("minutes") or 0) * 60
-    if seconds:
-        size, total = 500, 0
+    per_artist, per_album = Counter(), Counter()
     cap_artist = int(opt["perArtist"]) or 10 ** 9   # 0 = no limit
     cap_album = int(opt["perAlbum"]) or 10 ** 9
-    for _, i in keyed:
-        s = songs[i]
-        artist = lib._main_artist(s)
-        album = s.get("albumId") or f"?{i}"   # without an album ID no album limit
-        if per_artist[artist] >= cap_artist or per_album[album] >= cap_album:
-            continue
-        per_artist[artist] += 1
-        per_album[album] += 1
-        chosen.append(i)
-        if seconds:
+
+    def draw(pool, weigh, size, seconds, cap_artist, cap_album):
+        """Efraimidis-Spirakis: weighted random order without replacement – songs until size or seconds are reached."""
+        out, total = [], 0
+        if size <= 0 or seconds is not None and seconds <= 0:
+            return out, total
+        keyed = sorted(((math.log(_u(seed, songs[i]["id"])) / (weigh(i) * adjust.get(songs[i]["id"], 1.0)), i)
+                        for i in pool), reverse=True)
+        for _, i in keyed:
+            s = songs[i]
+            artist = lib._main_artist(s)
+            album = s.get("albumId") or f"?{i}"   # without an album ID no album limit
+            if per_artist[artist] >= cap_artist or per_album[album] >= cap_album:
+                continue
+            per_artist[artist] += 1
+            per_album[album] += 1
+            out.append(i)
             total += int(s.get("duration") or 0)
-            if total >= seconds:
+            if len(out) >= size or seconds is not None and total >= seconds:
                 break
-        if len(chosen) >= size:
-            break
+        return out, total
+    size = max(5, int(opt["size"]))
+    seconds = int(opt.get("minutes") or 0) * 60 or None   # fixed length ("Good night"): as many songs as fill the time
+    if seconds:
+        size = 500
+    found, spent = draw(new, new.get, 500 if seconds else round(size * share), seconds and seconds * share,
+                        min(cap_artist, NEW_PER_ARTIST), 1) if new and share else ([], 0)
+    known, more = draw((i for i in ids if i not in set(found)) if found else ids,
+                       lambda i: weight(songs[i], opt["flavor"], opt["avoidRecent"], ref), size - len(found),
+                       seconds and seconds - spent, cap_artist, cap_album)
+    spent += more
+    if new and share and (spent < seconds if seconds else len(found) + len(known) < size):   # a small pool
+        taken = set(found) | set(known)
+        found += draw((i for i in new if i not in taken), new.get, size - len(taken), seconds and seconds - spent,
+                      cap_artist, cap_album)[0]
+    chosen = known + found
+    if found:
+        return (arrange and arrange(lib, chosen, frozenset(found))) or spread(lib, chosen, frozenset(found))
     return (arrange and arrange(lib, chosen)) or spread(lib, chosen)
 
 
-def spread(lib, chosen):
+def spread(lib, chosen, new=frozenset()):
     """Order so that the same band comes twice in a row as rarely as possible.
     Greedy: next the band with the most remaining songs (except the one just played);
-    within a band the weighted order is kept."""
+    within a band the weighted order is kept. With songs new to the account: spread evenly between the others."""
+    if new:
+        return _ordered(lib, chosen, lambda i, j: 0, new)
     artist = lambda i: lib._main_artist(lib.songs[i])  # noqa: E731
     queues = {}
     for i in chosen:
@@ -279,12 +304,10 @@ def transition_cost(a, b, idx=None):
     return sum(w * (0.5 if parts.get(k) is None else parts[k]) for k, w in TRANSITION.items())
 
 
-def smooth(lib, chosen):
+def smooth(lib, chosen, new=frozenset()):
     """Playing order with smooth transitions: starting with the first song of the selection, always the remaining song
     that follows the last one best (transition_cost) – greedy and deterministic, so the mix stays the same for the
-    same selection. Never the same band twice in a row: a band only comes next if this is still possible for the rest
-    (otherwise the band that would be left over goes first). -> None if fewer than half of the songs have a sound
-    vector or a key (then spread() as before)."""
+    same selection. -> None if fewer than half of the songs have a sound vector or a key (then spread() as before)."""
     from . import similar
     from .classify import song_features
     if len(chosen) < 3:
@@ -295,11 +318,20 @@ def smooth(lib, chosen):
     known = sum(1 for i in chosen if (idx is not None and idx.has(i)) or info[i].get("camelot"))
     if known * 2 < len(chosen):
         return None
+    return _ordered(lib, chosen, lambda i, j: transition_cost((i, info[i]), (j, info[j]), idx), new)
+
+
+def _ordered(lib, chosen, cost, new=frozenset()):
+    """Starting with the first song, always the remaining one with the lowest cost(last, next). Never the same band twice
+    in a row: a band only comes next if this is still possible for the rest (otherwise the band that would be left over
+    goes first). new: songs that come evenly spread between the others – whoever only hears the first dozen songs gets
+    to know some of them too."""
     band = {i: lib._main_artist(lib.songs[i]) for i in chosen}
     left = list(chosen)
     count = Counter(band.values())
     out = [left.pop(0)]
     count[band[out[0]]] -= 1
+    placed = int(out[0] in new)
     while left:
         last = band[out[-1]]
         rest = len(left) - 1                  # songs after the next one
@@ -311,10 +343,13 @@ def smooth(lib, chosen):
             return count[b] - 1 <= rest // 2 and other <= (rest + 1) // 2
         ok = {b: b != last and possible(b) for b in count if count[b] > 0}
         cands = [j for j in left if ok[band[j]]] or [j for j in left if band[j] != last] or left
-        _cost, k, nxt = min((transition_cost((out[-1], info[out[-1]]), (j, info[j]), idx), k, j)
-                            for k, j in enumerate(cands))
+        if new:
+            turn = (len(out) + 1) * len(new) // len(chosen) > placed
+            cands = [j for j in cands if (j in new) == turn] or cands
+        _cost, k, nxt = min((cost(out[-1], j), k, j) for k, j in enumerate(cands))
         left.remove(nxt)
         count[band[nxt]] -= 1
+        placed += nxt in new
         out.append(nxt)
     return out
 
@@ -602,7 +637,7 @@ def pick(cfg, base, playlist, nsp, today=None, keep=False):
         order = review_order(cfg, base, playlist, today)
         return order, len(order)
     plib = person_lib(cfg, playlist, base)
-    from . import feedback, rules
+    from . import rules
     if playlist.get("album") or playlist.get("episodes"):   # whole albums instead of a selection
         if playlist.get("album"):   # album of the week
             order, n = album_order(cfg, base, plib, playlist, nsp, today)
@@ -614,66 +649,118 @@ def pick(cfg, base, playlist, nsp, today=None, keep=False):
             index = base.index_of()
             order = [index[plib.songs[i]["id"]] for i in order if plib.songs[i]["id"] in index]
         return order, n
+    person = rules.person_of(cfg, playlist) or {}   # none: a neutral view
+    learns = cfg["settings"].get("mixLearn", True)   # learn from listening: skipped -> less often, 1 star by hand -> never
+    never = set()
+    if learns:
+        members = [x for x in cfg["personen"] if x["id"] in (playlist.get("together") or [])]
+        never = _never(base, plib, [x["user"] for x in [person] + members if x.get("user")])   # protection: everyone
     pool = rules.apply_sound(cfg, plib, playlist, plib.match(nsp))   # sound vibes: only matching songs
     if playlist.get("unheard"):   # "Discovered for you": only what this account has never played
         pool = frozenset(unheard(plib, pool))
-    adjust, never = {}, set()
-    if cfg["settings"].get("mixLearn", True):   # learn from listening: skipped -> less often, 1 star by hand -> never
-        person = rules.person_of(cfg, playlist) or {}   # none: a neutral view
-        user = person.get("user")
-        members = [x for x in cfg["personen"] if x["id"] in (playlist.get("together") or [])]
-        never = _never(base, plib, [x["user"] for x in [person] + members if x.get("user")])   # protection: everyone
+    if never:
+        pool = frozenset(i for i in pool if plib.songs[i]["id"] not in never)
+    # the selection written in this period stays – only a song gone missing (converted, deleted), rated 1 star by hand
+    # since or one kid-safe mode takes out leaves it
+    bad = rules.rude(cfg) if rules.kid_safe(cfg, playlist) else None
+    stays = lambda s: not s.get("missing") and s["id"] not in never and not (bad and bad(s))   # noqa: E731
+    written = kept(cfg, plib, playlist, today, stays)
+    if written:
+        order, size = written[0], written[1] or len(pool)
+    else:
+        day = period_start(options(playlist).get("every", "day"), today)
+        order, size, new = _looked_at(cfg, base, plib, playlist, pool, never, learns, today, day)
+        if keep:
+            remember(cfg, playlist, plib, order, day, albums=size if size != len(pool) else None, new=new)
+        order = list(order)
+    if plib is not base:
+        index = base.index_of()
+        order = [index[plib.songs[i]["id"]] for i in order if plib.songs[i]["id"] in index]
+    return order, size
+
+
+_looks = OrderedDict()   # selections not written yet – a page looks at them again and again, and they are written as seen
+
+
+def _looked_at(cfg, base, plib, playlist, pool, never, learns, today, day):
+    """_choose(), kept in memory as long as song list and settings stay the same."""
+    from .ml import lib_key
+    key = (playlist.get("id"), settings_key(cfg, playlist), day, lib_key(plib), hash(pool), learns,
+           cfg["settings"].get("smoothTransitions", True))
+    with _state_lock:
+        hit = _looks.get(key)
+    if hit is None:
+        hit = _choose(cfg, base, plib, playlist, pool, never, learns, today)
+        with _state_lock:
+            _looks[key] = hit
+            while len(_looks) > 64:
+                _looks.popitem(last=False)
+    return hit
+
+
+def _choose(cfg, base, plib, playlist, pool, never, learns, today):
+    """A new selection of a mix -> (song indices of plib in playing order, how many songs there were to choose from, the
+    ones new to the account)."""
+    from . import feedback, fresh, rules, taste
+    person = rules.person_of(cfg, playlist) or {}
+    user = person.get("user")
+    opt = options(playlist)
+    adjust, new = {}, {}
+    share = fresh.share(cfg, playlist, today)
+    if share:   # songs the account has never played: also lesser-known ones and by similar bands
+        new = {i: w for i, w in fresh.candidates(cfg, plib, playlist, today).items() if plib.songs[i]["id"] not in never}
+    elif playlist.get("unheard") and user:   # "Discovered": bands never heard come much more often
+        found = fresh.unknown(plib, pool, fresh.heard(cfg, playlist, plib))
+        pool = frozenset(found) or pool
+        adjust = {plib.songs[i]["id"]: fresh.DISCOVER_BAND for i, new_band in found.items() if new_band}
+    both = pool | new.keys()
+    if learns:
         together = rules.together_of(cfg, playlist)   # taste: only with consent
         # one per account – the playlist's own person first (with its own exclusion); the members are never the family
         tasters = [x for x in [person] + together if x.get("user")]
-        if never:
-            pool = frozenset(i for i in pool if plib.songs[i]["id"] not in never)
-        adjust = dict(feedback.factors(user, today))
-        # Taste: what sounds like what the person likes comes more often ("Your sound": much more often).
-        # Family mix ("What everyone likes"): everyone's taste counts the same – what everyone likes comes much more often
-        from . import taste
+        for sid, f in feedback.factors(user, today).items():
+            adjust[sid] = adjust.get(sid, 1.0) * f
+        # Taste: what sounds like what the person likes comes more often ("Your sound" and songs new to the account: much
+        # more often). Family mix ("What everyone likes"): everyone's taste counts the same – what everyone likes comes
+        # much more often
         if together:
             sims = [m for m in (taste.matcher(taste.for_person(cfg, base, x, today), plib) for x in tasters) if m]
-            power = 3 / len(sims) if sims else 0
+            full = power = 3 / len(sims) if sims else 0
         else:   # "Your sound": the sound taste (soundtaste.py) counts more too
-            own_sound = options(playlist).get("flavor") == "geschmack" or bool(playlist.get("unheard"))
+            own_sound = opt.get("flavor") == "geschmack" or bool(playlist.get("unheard"))
             sim = taste.matcher(taste.for_person(cfg, base, person, today), plib,
                                 sound=taste.FLAVOR_SOUND if own_sound else 1.0)
-            sims, power = ([sim] if sim else []), (3 if own_sound else 1)
+            sims, full, power = ([sim] if sim else []), 3, (3 if own_sound else 1)
         if sims:
-            for i in pool:
+            for i in both:
                 sid = plib.songs[i]["id"]
                 f = 1.0
                 for sim in sims:
                     f *= taste.factor(sim(i))
                 adjust[sid] = adjust.get(sid, 1.0) * f ** power
+                if i in new:
+                    new[i] *= f ** (full - power)
+    if user and opt.get("avoidRecent"):   # what was in one of the account's mixes lately takes a break, heard or not
+        for sid, f in fresh.rested(user, opt.get("every", "day"), period_start(opt.get("every", "day"), today)).items():
+            adjust[sid] = adjust.get(sid, 1.0) * f
     if playlist.get("radio"):   # radio: songs that sound like the seed bands come more often
-        radio_sound(plib, pool, playlist["radio"].get("seed", []), adjust)
+        radio_sound(plib, both, playlist["radio"].get("seed", []), adjust)
     if playlist.get("daytime") == "morning":   # Good morning: what sounds like the person's mornings comes much more often
-        morning_sound(cfg, base, plib, pool, playlist, today, adjust)
+        morning_sound(cfg, base, plib, both, playlist, today, adjust)
     snd = rules.sound_of(cfg, playlist) or {}
     stil = next((s for s in cfg["stile"] if s["id"] == playlist.get("stil")), None) or {}
     rise = stil.get("arc") == "rise" or playlist.get("daytime") == "morning"
     calm = set(snd.get("moods", [])) & {"schlaf", "ruhig"}
     # smooth transitions – not where an arc sets the order (falling asleep, good morning)
     smoothly = cfg["settings"].get("smoothTransitions", True) and not rise and not calm
-    # the selection written in this period stays – only a song gone missing (converted, deleted), rated 1 star by hand
-    # since or one kid-safe mode takes out leaves it
-    bad = rules.rude(cfg) if rules.kid_safe(cfg, playlist) else None
-    keep = lambda s: not s.get("missing") and s["id"] not in never and not (bad and bad(s))   # noqa: E731
-    order = select(plib, pool, playlist, today, cfg, adjust, arrange=smooth if smoothly else None, keep=keep)
+    order = select(plib, pool, playlist, today, adjust, arrange=smooth if smoothly else None, new=new, share=share)
     if rise:   # Good morning: start calm, then livelier
         from .classify import song_features
         order = calm_down(plib, order, song_features(plib), rise=True)
     elif calm:   # for falling asleep: from a bit livelier to very calm
         from .classify import song_features   # with a fixed length ("Good night"): without vocals at the end
-        order = calm_down(plib, order, song_features(plib), quiet_end=3 if options(playlist).get("minutes") else 0)
-    if keep:
-        remember(cfg, playlist, plib, order, period_start(options(playlist).get("every", "day"), today))
-    if plib is not base:
-        index = base.index_of()
-        order = [index[plib.songs[i]["id"]] for i in order if plib.songs[i]["id"] in index]
-    return order, len(pool)
+        order = calm_down(plib, order, song_features(plib), quiet_end=3 if opt.get("minutes") else 0)
+    return order, len(both), frozenset(i for i in order if i in new)
 
 
 def m3u(lib, order, name, to_root="..", kind="Daily Mix"):

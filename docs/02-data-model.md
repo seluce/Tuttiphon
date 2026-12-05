@@ -995,17 +995,21 @@ lyrics (or with only a `.txt`, if `upgradePlain` is on) is searched again on the
 ### mixes.json
 
 `{playlist-id: {day, key, ids[, albums]}}`: start of the period (`YYYY-MM-DD`), fingerprint of the mix settings
-(`mixer.settings_key()`), the written song IDs and – for whole albums (“Album of the week”, “Next episode”) – how many
-there were to choose from (`mixer.remember(…, albums=n)`), so the preview of a remembered selection reports the right
-pool. As long as period and fingerprint match, the mix delivers
+(`mixer.settings_key()`), the written song IDs and – for whole albums (“Album of the week”, “Next episode”), or where
+songs new to the account joined the pool – how many there were to choose from (`mixer.remember(…, albums=n)`), so the
+preview of a remembered selection reports the right pool. A smart playlist with albums of the week
+([Playlists](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)) has `{day, key, fresh, past}` instead: the
+Monday of the mix week, the fingerprint, the album names of this week and those of up to 8 weeks before. As long as period and fingerprint match, the mix delivers
 exactly this selection. Entries of playlists that are no longer in `config.json` drop out on the next write.
 Without the file, the selection is recomputed; it may then differ slightly.
 
 ### mix_history.json
 
-`{playlist-id: [{day, every, user, ids, done}]}` – per mix, the selection of the last up to 12 periods (of the family's
+`{playlist-id: [{day, every, user, ids, new, done}]}` – per mix, the selection of the last up to 12 periods (of the family's
 mixes also every period of the last 120 days – they are recognized in the live plays, listen._runs()): start of the
-period (`YYYY-MM-DD`), `day`/`week`/`month`, the person's Navidrome account and the song IDs in play order.
+period (`YYYY-MM-DD`), `day`/`week`/`month`, the person's Navidrome account, the song IDs in play order and – only if
+there are any – those that were new to the account (`new`: how they are received sets how many new songs come,
+`fresh.learned()`).
 `feedback.record()` writes the entry every time the `.m3u` is written (not in a dry run); `feedback.learn()` sets `done: true` as soon as the period has been evaluated. `feedback.forget_removed()`
 removes entries of playlists that are no longer in `config.json` before every write. The history is kept even with
 `settings.mixLearn: false`.

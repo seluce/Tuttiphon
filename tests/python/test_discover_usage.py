@@ -18,7 +18,7 @@ class DiscoverTest(unittest.TestCase):
         self.cfg = base_config()
         self.cfg["settings"]["allMinRating"] = 0   # the whole library, whatever the stars
         # 40 bands, every third song was played on this account
-        self.lib = Library([song(f"s{k}", artist=f"Gruppe {k % 40}", album=f"Album {k % 80}", genres=("Pop",), rating=4,
+        self.lib = Library([song(f"s{k}", title=f"Lied {k}", artist=f"Gruppe {k % 40}", album=f"Album {k % 80}", genres=("Pop",), rating=4,
                                  plays=2 if k % 3 == 0 else 0) for k in range(400)])
 
     def test_the_selection_stays_for_its_period(self):
@@ -123,7 +123,7 @@ class CoreSetTest(unittest.TestCase):
     def test_core_first_and_not_counted_against_the_limit(self):
         cfg = base_config()
         cfg["settings"]["allMinRating"] = 0
-        lib = Library([song(f"s{k}", artist=f"Gruppe {k % 40}", album=f"Album {k % 80}", genres=("Pop",), rating=4,
+        lib = Library([song(f"s{k}", title=f"Lied {k}", artist=f"Gruppe {k % 40}", album=f"Album {k % 80}", genres=("Pop",), rating=4,
                             plays=2 if k % 3 == 0 else 0) for k in range(400)]
                       + [song(f"c{k}", artist="Band A" if k % 2 else "Band B", album=f"Kinder {k % 6}", genres=("Children",),
                               rating=4, plays=1) for k in range(60)])

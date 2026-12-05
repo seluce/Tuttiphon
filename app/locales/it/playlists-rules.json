@@ -77,6 +77,8 @@
  "{mix}: {amount}, {caps}, {flavor}": "{mix}: {amount}, {caps}, {flavor}",
  "Rebuilt {every}, the list stays the same in between (ideal for offline in the music app) – never the same band twice in a row": "Ricomposta {every}, nel frattempo l'elenco resta uguale (ideale per l'offline nell'app musicale) – mai la stessa band due volte di fila",
  "Rebuilt {every}, the list stays the same in between (ideal for offline in the music app)": "Ricomposta {every}, nel frattempo l'elenco resta uguale (ideale per l'offline nell'app musicale)",
+ "Always with songs this account has never played, lesser-known ones too": "Sempre con brani che questo account non ha mai ascoltato, anche meno noti",
+ "Every week songs this account has never played join in, lesser-known ones too": "Ogni settimana si aggiungono brani che questo account non ha mai ascoltato, anche meno noti",
  "Learns as you listen: skipped songs come up less often, songs rated 1 star by hand not at all": "Impara dagli ascolti: i brani saltati compaiono meno spesso, quelli valutati a mano con 1 stella per niente",
  "Up to {n} songs, {order}": "Fino a {n} brani, {order}",
  "reshuffled on every load": "rimescolata a ogni caricamento",

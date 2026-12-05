@@ -7,6 +7,17 @@ released.
 
 ## Unreleased
 
+- **Mixes that don't go round in circles:** about every third song of a mix is one you have never played – also
+  lesser-known songs of its bands and songs by similar bands of your library, picked by your taste and spread over the
+  whole mix. If you skip the new ones much more often than the others, fewer come; if less often, more. What was in
+  one of your mixes lately takes a break, even if you didn't listen to it. “Mostly the hits”, “Only the hits” and
+  “Your sound” stay as they are.
+- **Discovered takes the whole library:** not only the better known songs any more – and bands you have never heard
+  come first.
+- **Playlists of a music world grow every week:** songs you have never played from a few albums of their bands join
+  in, whatever their stars; once played, a song leaves again. It stays the same playlist in your music app.
+- **Looking at a mix changes nothing:** trying something in the editor without saving could pick a mix anew in the
+  middle of its week.
 - **Better queue in Symfonium:** the same song is no longer followed by the same one every evening – what you heard in
   the last two weeks comes further down. From one song to the next, tempo, key and energy fit together better, and
   your taste has a say in what comes next. Children's songs are followed by children's songs, Christmas songs by
