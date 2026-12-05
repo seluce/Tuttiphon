@@ -632,6 +632,10 @@ new?” instead of music world and vibe, for `together` instead of the type the 
 everyone likes – whose taste counts?”: the people other than the family, at least two – only on a playlist of the
 family).
 
+Smart playlists: below “Order” and “Max. songs” the switch “Add something new every week” (`weeklyNew`, on by default,
+saved only as `false`) with a hint – only where `/api/preview` reports `canGrow` (inherited minimum rating, random order,
+a person, no hits; [New music](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)).
+
 A user without a person of their own who opens the editor for a new playlist (e.g. from the music world × vibe table)
 gets “Create playlist” all the same; it closes the sheet and leads to the welcome assistant – the server would drop the
 playlist (`needsProfile`).

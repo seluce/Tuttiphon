@@ -1003,9 +1003,11 @@ def preview(cfg, lib, playlist, sample=15, today=None):
                 "topArtists": lib.artist_rows(chosen, 12), "artistCount": len({lib._main_artist(lib.songs[i]) for i in chosen}),
                 "covers": lib.covers(chosen), "color": lib.main_color(chosen),
                 "sample": _with_sound(lib, order if sample >= 25 else order[:sample]), "summary": summary(cfg, playlist, ctx)}
+    from . import fresh
     ids = apply_sound(cfg, lib, playlist, ids)
     picks = random.sample(sorted(ids), min(sample, len(ids)))
     return {"name": nsp["name"], "count": len(ids), "limit": nsp.get("limit"), "nsp": nsp,
+            "canGrow": fresh.can_grow(cfg, playlist),   # the editor offers the switch "Add something new every week"
             "topArtists": lib.artist_rows(ids, 12), "artistCount": len({lib._main_artist(lib.songs[i]) for i in ids}),
             "covers": lib.covers(ids), "color": lib.main_color(ids), "sample": _with_sound(lib, picks),
             "summary": summary(cfg, playlist, ctx)}
@@ -1035,6 +1037,13 @@ def _min_rating(S, playlist, welten, stil):
         base = min(w.get("minRating", 0) or 0 for w in welten) if welten else S.get("allMinRating", 0)
         min_rating = max(base or 0, ((stil or {}).get("filters") or {}).get("minRating") or 0)
     return int(min_rating or 0)
+
+
+def inherited_min_rating(cfg, playlist):
+    """The minimum rating of a playlist without its own: from its music worlds, the "all" setting or its vibe."""
+    welten = [_find(cfg["welten"], w) for w in welt_ids(playlist)]
+    stil = None if playlist.get("stil", ALL) == ALL else _find(cfg["stile"], playlist["stil"])
+    return _min_rating(cfg["settings"], {**playlist, "minRating": None}, welten, stil)
 
 
 def summary(cfg, playlist, ctx=None):
@@ -1177,7 +1186,7 @@ def summary(cfg, playlist, ctx=None):
     else:
         lines.append(_("Up to {n} songs, {order}", n=playlist.get("limit") or S.get("limit", 100),
                        order=sort[playlist["sort"]] if playlist.get("sort") in sort else _("reshuffled on every load")))
-        if fresh.grows(cfg, playlist) and _min_rating(S, playlist, welten, stil) and fresh.knows(cfg, playlist, ctx and ctx.lib):
+        if fresh.grows(cfg, playlist) and fresh.knows(cfg, playlist, ctx and ctx.lib):
             lines.append(_("Every week songs this account has never played join in, lesser-known ones too"))
     person = person_of(cfg, playlist) or {}
     if person.get("clean") or any(x.get("clean") for x in cfg.get("personen", []) if x["id"] in (playlist.get("together") or [])):

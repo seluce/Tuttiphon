@@ -629,7 +629,7 @@ mixer picks from it.
 | `perArtist` | 3 | at most this many songs per band; 0 = no limit |
 | `perAlbum` | 2 | at most this many per album; 0 = no limit |
 | `flavor` | `ausgewogen` | `ausgewogen` (balanced), `hits` (mostly the hits), `entdecken` (mostly unknown songs), `geschmack` (“Your sound”: the person's taste decides – weight factor cubed; the only mix allowed to be “All × Everything”) |
-| `avoidRecent` | 7 | songs played recently (in the last n days) only rarely; 0 = off |
+| `avoidRecent` | 7 | songs played recently (in the last n days) only rarely, and the length of the break below; 0 = off |
 | `every` | `day` | `day`, `week`, `month` (missing/`null` = `day`) |
 | `minutes` | – | fixed length in minutes instead of `size`: `select()` takes songs until the total length is reached (at most 500) |
 | `salt` | – | random addition from “Reshuffle” |
@@ -853,7 +853,9 @@ multiplied by 0.5 … 2 and stays between 15 and 50 % (`LEAST`, `MOST`). Worked 
 
 **A break** (`fresh.rested()`, only with `avoidRecent`): every song in an edition of one of the account's mixes that
 started before this one gets the weight factor 0.08 (`PAUSE`), back to 1 over 12 days for a daily mix, 56 for a weekly
-and 180 for a monthly one (`PAUSE_DAYS`) – counted from the end of that edition; editions of the same day do not count,
+and 180 for a monthly one (`PAUSE_DAYS`) – with `avoidRecent` 7 (`PAUSE_FOR`, the default); the span grows and shrinks
+with it: × 2 for 14 days, × 30/7 for 30, × 3/7 for the 3 days of “Good morning” and “Good night”. Counted from the end of
+that edition; editions of the same day do not count,
 so the order of writing does not matter. A weekly “Discovered” and a daily mix thus do not offer the same songs in the
 same week.
 
@@ -861,9 +863,10 @@ same week.
 rating does not apply (`rules._min_rating()`, only a vibe's filter would), every recording once, and bands the account
 never heard come 4 times as often (`DISCOVER_BAND`).
 
-**Smart playlists** (`fresh.albums()`, `fresh.grows()`): with an inherited minimum rating, random order
-(`sort: random`), a person and without “Only the hits”, radio or the filters above, the rating block gets a third
-option:
+**Smart playlists** (`fresh.albums()`, `fresh.grows()`): with an inherited minimum rating (above 0,
+`rules.inherited_min_rating()`), random order (`sort: random`), a person and without “Only the hits”, radio or the
+filters above (`fresh.can_grow()`), and unless the editor's switch “Add something new every week” is off
+(`weeklyNew: false`), the rating block gets a third option:
 
 ```json
 {"any": [{"gt": {"rating": 2}}, {"is": {"loved": true}},

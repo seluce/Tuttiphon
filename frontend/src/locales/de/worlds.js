@@ -250,6 +250,9 @@ export default {
   'Order': 'Reihenfolge',
   'Max. songs': 'Max. Songs',
   'All year in the music apps, not just in season': 'Das ganze Jahr in den Musik-Apps, nicht nur zur Saison',
+  'Add something new every week': 'Jede Woche Neues dazunehmen',
+  'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
+    'Jede Woche kommen Songs aus ein paar Alben ihrer Bands dazu, die dieses Konto noch nie gespielt hat – egal mit wie vielen Sternen. Einmal gespielt, geht ein Song wieder.',
   'Add or remove individual bands': 'Einzelne Bands dazu oder raus',
   'Also include': 'Zusätzlich aufnehmen',
   'Never in this playlist': 'Nie in dieser Playlist',

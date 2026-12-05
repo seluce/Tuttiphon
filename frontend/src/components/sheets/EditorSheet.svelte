@@ -194,7 +194,7 @@
     const out = fixTogether($state.snapshot(p))
     for (const k of ['addArtists', 'excludeArtists']) if (Array.isArray(out[k]) && !out[k].length) delete out[k]
     if (out.type !== 'mix') delete out.mix
-    else { delete out.sort; delete out.limit; delete out.notPlayedDays }
+    else { delete out.sort; delete out.limit; delete out.notPlayedDays; delete out.weeklyNew }
     snapshot()
     const idx = S.config.playlists.findIndex((x) => x.id === out.id)
     if (idx >= 0 && !isNew) S.config.playlists[idx] = out
@@ -375,6 +375,13 @@
           onchange={(e) => set('limit', e.currentTarget.value ? Number(e.currentTarget.value) : null)} />
       </label>
     </div>
+    {#if prev?.res?.canGrow}
+      <div>
+        <Switch checked={p.weeklyNew !== false} onchange={(v) => { if (v) delete p.weeklyNew; else p.weeklyNew = false }}
+          label={t('Add something new every week')} />
+        <div class="hint mt-1.5">{t('Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.')}</div>
+      </div>
+    {/if}
   {/if}
 
   {#if !raw && findStil(p.stil)?.season && S.config.settings.seasonRest !== false}

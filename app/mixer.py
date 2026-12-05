@@ -751,7 +751,8 @@ def _choose(cfg, base, plib, playlist, pool, never, learns, today):
                 if i in new:
                     new[i] *= f ** (full - power)
     if user and opt.get("avoidRecent"):   # what was in one of the account's mixes lately takes a break, heard or not
-        for sid, f in fresh.rested(user, opt.get("every", "day"), period_start(opt.get("every", "day"), today)).items():
+        for sid, f in fresh.rested(user, opt.get("every", "day"), period_start(opt.get("every", "day"), today),
+                                   opt["avoidRecent"]).items():
             adjust[sid] = adjust.get(sid, 1.0) * f
     if playlist.get("radio"):   # radio: songs that sound like the seed bands come more often
         radio_sound(plib, both, playlist["radio"].get("seed", []), adjust)

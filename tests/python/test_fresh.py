@@ -145,6 +145,19 @@ class BreakTest(FreshCase):
         self.assertFalse({"today", "hers"} & got.keys())
         self.assertLess(fresh.rested("niklas", "week", DAY)["last week"], got["last week"])   # a weekly mix waits longer
 
+    def test_the_break_follows_avoid_recently_played(self):
+        feedback.record("other", "niklas", "day", DAY - dt.timedelta(days=4), ["a"])
+        short, normal, long = (fresh.rested("niklas", "day", DAY, days)["a"] for days in (3, 7, 30))
+        self.assertTrue(fresh.PAUSE < long < normal < short < 1)           # 30 days: longer, 3 days: shorter
+        self.assertEqual(fresh.rested("niklas", "day", DAY, 0), {})        # "no": nothing takes a break
+        again = []
+        for days in (0, 30):
+            self.clean()
+            p = self.mix(mix={"size": 20, "avoidRecent": days})
+            yesterday = self.pick(p, DAY - dt.timedelta(days=1), keep=True)
+            again.append(len(set(yesterday) & set(self.pick(p))))
+        self.assertLess(again[1], again[0])
+
     def test_a_mix_changes_from_day_to_day(self):
         days = [set(self.pick(self.mix(mix={"size": 20}), DAY + dt.timedelta(days=k), keep=True)) for k in range(4)]
         with mock.patch.object(fresh, "rested", lambda *a: {}):
@@ -273,6 +286,16 @@ class AlbumsTest(FreshCase):
         for more in ({"minRating": 3}, {"hits": True}, {"sort": "beliebt"}, {"sort": "neu"}, {"stil": "tophits"}, {"id": None},
                      {"person": None}, {"notPlayedDays": 30}, {"welt": "kinder"}):
             self.assertNotIn("playcount", str(self.build(**more)), more)
+
+    def test_the_switch_turns_it_off(self):
+        self.assertTrue(fresh.can_grow(self.cfg, self.p))
+        self.assertNotIn("playcount", str(self.build(weeklyNew=False)))
+        self.assertTrue(fresh.can_grow(self.cfg, {**self.p, "weeklyNew": False}))   # the editor still offers the switch
+        self.assertIn("playcount", str(self.build(weeklyNew=True)))
+        preview = rules.preview(self.cfg, self.lib, {**self.p, "weeklyNew": False}, today=DAY)
+        self.assertTrue(preview["canGrow"])
+        for more in ({"minRating": 3}, {"sort": "neu"}, {"welt": "kinder"}, {"person": None}):
+            self.assertFalse(rules.preview(self.cfg, self.lib, {**self.p, **more}, today=DAY)["canGrow"], more)
 
     def test_albums_with_a_disliked_song_stay_out(self):
         for s in self.lib.songs:

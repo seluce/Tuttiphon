@@ -427,6 +427,9 @@ export default {
   'Max. songs':
     'Maks. piosenek',
   'All year in the music apps, not just in season': 'Cały rok w aplikacjach muzycznych, nie tylko w sezonie',
+  'Add something new every week': 'Co tydzień dodawaj coś nowego',
+  'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
+    'Co tydzień dochodzą piosenki z kilku albumów jej zespołów, których to konto nigdy nie odtwarzało – bez względu na liczbę gwiazdek. Po odtworzeniu piosenka znowu znika.',
   'Add or remove individual bands':
     'Dodaj lub usuń pojedyncze zespoły',
   'Also include':

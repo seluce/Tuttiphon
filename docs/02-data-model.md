@@ -402,7 +402,7 @@ unchanged (`rules`). The interface's playlist editor removes empty fields instea
 
 In addition, `validate_config()` checks the types (`_validate_types()`): `name`, `file`, `person`, `stil`, `sort`, `icon`,
 `color`, `status`, `source`, `created`, `sortRaw`, `originalName` must be strings, `excludeArtists`, `addArtists`,
-`excludeTitles` lists of strings, `hits` and `yearRound` booleans, `welt` a string or a list of strings, `rules` a list,
+`excludeTitles` lists of strings, `hits`, `yearRound` and `weeklyNew` booleans, `welt` a string or a list of strings, `rules` a list,
 `rulesExtra` and `takeover` objects, `mix.flavor` a string; `name` at most 120 characters, `color` as for people.
 Otherwise a wrong type would make writing all playlists fail. A playlist stored before with a value that can't be
 built is left out when writing (its file stays) and shows `state: "fehler"` – it never stops the others.
@@ -418,6 +418,7 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 |---|---|---|---|---|
 | `limit` | number | `settings.limit` | at most this many songs | 1–100000 |
 | `sort` | string | `random` | `random`, `neu` (newest first), `beliebt` (best rating first), `vergessen` (longest unplayed first) | – |
+| `weeklyNew` | boolean | `true` | “Add something new every week”: `false` = no albums with songs never played join it ([New music](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)); saved only as `false` | boolean |
 
 **Mix** (`type: "mix"` – `type` is either `"mix"` or missing; `validate_config()` rejects other values)
 
@@ -427,7 +428,7 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 | `perArtist` | number | `3` | at most this many per band, `0` = no limit | 0–20 |
 | `perAlbum` | number | `2` | at most this many per album, `0` = no limit | 0–20 |
 | `flavor` | string | `ausgewogen` | blend: `ausgewogen` (balanced), `hits`, `entdecken` (discover) | – |
-| `avoidRecent` | number | `7` | songs played in the last n days come up rarely | 0–365 |
+| `avoidRecent` | number | `7` | songs played in the last n days come up rarely; also how long songs of the last editions take a break (`fresh.rested()`), `0` = neither | 0–365 |
 | `every` | string | `day` | new selection: `day`, `week` (from Monday), `month` (from the 1st) | one of the three values |
 | `minutes` | number | – | fixed length instead of a song count: songs until the time is filled (“Good night”); `size` then doesn't apply | 10–240 |
 | `salt` | string | – | random salt; “Reshuffle” sets a new one | – |

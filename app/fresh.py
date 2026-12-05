@@ -6,9 +6,11 @@ played all of those after a few weeks, while most of its songs never get a turn.
 * Mixes: about every third song is one the account has never played – from all songs of the mix's bands whatever their
   stars, and by similar bands of the library (share(), candidates()). The taste chooses (mixer.pick). Who skips the new
   ones more often than the others gets fewer of them, who skips them less often gets more (learned()).
-* What was in one of the account's mixes lately takes a break, heard or not (rested()).
+* What was in one of the account's mixes lately takes a break, heard or not (rested()) – the longer, the more days
+  “Avoid recently played” is set to.
 * Smart playlists with a minimum rating: every week a few albums of the same bands join in with their songs the account
-  has never played (albums()) – Navidrome leaves out each one once it has been played.
+  has never played (albums()) – Navidrome leaves out each one once it has been played. Their switch "weeklyNew": false
+  turns it off.
 
 Nothing of it where something else decides: only the hits, favorites, rediscovering, falling asleep, or a minimum rating set
 on the playlist itself. Without known plays of the account nothing counts as new.
@@ -30,8 +32,9 @@ SEEDS = 30             # similar bands: to this many bands of the mix, the most 
 NEAR = 25              # … at most this many
 NEW_BAND = 1.5         # a band never heard comes this much more often …
 DISCOVER_BAND = 4.0    # … in "Discovered"
-PAUSE = 0.08           # weight of a song that was in the last edition – back to normal over PAUSE_DAYS
-PAUSE_DAYS = {"day": 12, "week": 56, "month": 180}   # by how often the mix is renewed
+PAUSE = 0.08           # weight of a song that was in the last edition – back to normal over PAUSE_DAYS …
+PAUSE_DAYS = {"day": 12, "week": 56, "month": 180}   # … by how often the mix is renewed …
+PAUSE_FOR = 7          # … for "Avoid recently played: 7 days" – 14 days twice as long, 30 days about four times
 LEARN_DAYS = 56
 ALBUMS_MAX = 60        # smart playlists: at most this many albums a week …
 PAST_WEEKS = 8         # … other ones than in the weeks before
@@ -154,14 +157,14 @@ def _near(cfg, plib, playlist, ctx, ids, played):
     return frozenset(i for i in everything if plib._main_artist(songs[i]) in near)
 
 
-def rested(user, every, day):
+def rested(user, every, day, days=PAUSE_FOR):
     """Song id -> weight factor for what was in one of the account's mixes before this edition (first day `day`): PAUSE
-    right after, back to 1 over PAUSE_DAYS. Editions of the same day do not count – the order of writing must not
-    matter."""
+    right after, back to 1 over PAUSE_DAYS – longer or shorter by the mix's `days` of "Avoid recently played". Editions of
+    the same day do not count – the order of writing must not matter."""
     out = {}
-    if not user:
+    if not user or not days or days <= 0:
         return out
-    span = PAUSE_DAYS.get(every, PAUSE_DAYS["day"])
+    span = PAUSE_DAYS.get(every, PAUSE_DAYS["day"]) * days / PAUSE_FOR
     for entries in feedback.history().values():
         for e in entries if isinstance(entries, list) else ():
             if _account(e) != user.lower():
@@ -234,10 +237,18 @@ def learned(user, today=None):
 
 # ---------------------------------------------------------------------------- Smart playlists
 
-def grows(cfg, playlist):
-    """Do new albums join this smart playlist every week? Only with its inherited minimum rating, in random order."""
+def can_grow(cfg, playlist):
+    """Can new albums join this smart playlist every week (whatever its switch says)? Only with its inherited minimum
+    rating, in random order."""
+    from . import rules
     return bool(playlist.get("id") and playlist.get("type") != "mix" and playlist.get("minRating") is None
-                and (playlist.get("sort") or "random") == "random" and not playlist.get("radio") and _fits(cfg, playlist))
+                and (playlist.get("sort") or "random") == "random" and not playlist.get("radio") and _fits(cfg, playlist)
+                and rules.inherited_min_rating(cfg, playlist) > 0)
+
+
+def grows(cfg, playlist):
+    """Do new albums join this smart playlist every week? Unless its switch is off ("weeklyNew": false)."""
+    return playlist.get("weeklyNew") is not False and can_grow(cfg, playlist)
 
 
 def albums(cfg, playlist, ctx, rules_, min_rating):

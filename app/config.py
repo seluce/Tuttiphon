@@ -811,7 +811,7 @@ def _validate_types(cfg):
                 raise ValueError(_("config: playlist '{id}': {key} must be a list of names", id=p['id'], key=k))
             if long(p.get(k), 300):
                 raise ValueError(_("config: playlist '{id}': {key} is too long", id=p['id'], key=k))
-        for k in ("hits", "yearRound"):
+        for k in ("hits", "yearRound", "weeklyNew"):
             if p.get(k) is not None and not isinstance(p[k], bool):
                 raise ValueError(_("config: playlist '{id}': {key} invalid", id=p['id'], key=k))
         w = p.get("welt")

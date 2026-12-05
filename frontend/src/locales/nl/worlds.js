@@ -435,6 +435,9 @@ export default {
   'Max. songs':
     'Max. nummers',
   'All year in the music apps, not just in season': 'Het hele jaar in de muziek-apps, niet alleen in het seizoen',
+  'Add something new every week': 'Elke week iets nieuws toevoegen',
+  'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
+    'Elke week komen er nummers uit een paar albums van de bands erin bij die dit account nog nooit heeft gespeeld, ongeacht hun sterren. Eenmaal gespeeld, gaat een nummer weer weg.',
   'Add or remove individual bands':
     'Losse bands toevoegen of verwijderen',
   'Also include':

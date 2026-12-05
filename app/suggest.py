@@ -597,7 +597,7 @@ def unused_playlists(cfg, lib, only_persons=None, today=None):
 # What a playlist selects and orders – everything else (name, file, cover, visibility …) does not count when comparing
 CONTENT_FIELDS = ("welt", "stil", "type", "hits", "radio", "fav", "review", "together", "daytime", "unheard",
                   "album", "episodes", "minRating", "minDuration", "notPlayedDays", "addArtists", "excludeArtists", "sound", "mix",
-                  "sort", "sortRaw", "limit", "rulesExtra", "rulesOp", "yearRound")
+                  "sort", "sortRaw", "limit", "rulesExtra", "rulesOp", "yearRound", "weeklyNew")
 
 
 def duplicate_playlists(cfg):

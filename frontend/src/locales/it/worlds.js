@@ -435,6 +435,9 @@ export default {
   'Max. songs':
     'Max. brani',
   'All year in the music apps, not just in season': 'Tutto l\'anno nelle app musicali, non solo di stagione',
+  'Add something new every week': 'Aggiungi qualcosa di nuovo ogni settimana',
+  'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
+    'Ogni settimana si aggiungono brani di alcuni album delle sue band che questo account non ha mai ascoltato, a prescindere dalle stelle. Una volta ascoltato, un brano se ne va di nuovo.',
   'Add or remove individual bands':
     'Aggiungi o togli singole band',
   'Also include':
