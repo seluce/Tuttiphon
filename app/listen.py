@@ -497,7 +497,8 @@ def _family():
                     first = dt.date.fromisoformat(e["day"])
                 except (KeyError, TypeError, ValueError):
                     continue
-                if (e.get("user") or "").lower() == account and e.get("ids"):
+                user = e.get("user")
+                if isinstance(user, str) and user.lower() == account and isinstance(e.get("ids"), list) and e["ids"]:
                     editions.append((pid, first, feedback.period_end(e.get("every", "day"), first),
                                      {sid: i for i, sid in enumerate(e["ids"])}))
     with _lock:

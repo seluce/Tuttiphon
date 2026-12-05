@@ -7,6 +7,8 @@ released.
 
 ## Unreleased
 
+- **A damaged saved selection no longer blocks a mix:** if an entry of the mixes' saved selections was damaged, the
+  mix was no longer written, every day again; now it is simply picked anew.
 - **Mixes that don't go round in circles:** about every third song of a mix is one you have never played – also
   lesser-known songs of its bands and songs by similar bands of your library, picked by your taste and spread over the
   whole mix. If you skip the new ones much more often than the others, fewer come; if less often, more. What was in

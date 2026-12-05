@@ -157,11 +157,12 @@ def settings_key(cfg, playlist):
 
 
 def _load_state():
+    """{playlist id: {"day", "key", …}} – a damaged entry counts as none (chosen anew)."""
     try:
         data = json.loads(read_text(MIX_STATE))
-        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+    return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
 
 
 def remember(cfg, playlist, lib, order, day, albums=None, new=()):
@@ -196,8 +197,10 @@ def kept(cfg, lib, playlist, today, stays):
     if not saved or saved.get("day") != day.isoformat() or saved.get("key") != settings_key(cfg, playlist):
         return None
     index = lib.index_of()
-    order = [index[s] for s in saved.get("ids", []) if s in index and stays(lib.songs[index[s]])]
-    return (order, saved.get("albums")) if order else None
+    ids = saved.get("ids") if isinstance(saved.get("ids"), list) else []
+    order = [index[s] for s in ids if isinstance(s, str) and s in index and stays(lib.songs[index[s]])]
+    albums = saved.get("albums")
+    return (order, albums if isinstance(albums, int) and not isinstance(albums, bool) else None) if order else None
 
 
 NEW_PER_ARTIST = 2   # the songs new to the account: at most this many per band and one per album
@@ -218,8 +221,9 @@ def select(lib, ids, playlist, today=None, adjust=None, arrange=None, new=None, 
     cap_artist = int(opt["perArtist"]) or 10 ** 9   # 0 = no limit
     cap_album = int(opt["perAlbum"]) or 10 ** 9
 
-    def draw(pool, weigh, size, seconds, cap_artist, cap_album):
-        """Efraimidis-Spirakis: weighted random order without replacement – songs until size or seconds are reached."""
+    def draw(pool, weigh, size, seconds, cap_artist, cap_album, longest=None):
+        """Efraimidis-Spirakis: weighted random order without replacement – songs until size or seconds are reached.
+        longest: no song longer than this (seconds)."""
         out, total = [], 0
         if size <= 0 or seconds is not None and seconds <= 0:
             return out, total
@@ -227,6 +231,8 @@ def select(lib, ids, playlist, today=None, adjust=None, arrange=None, new=None, 
                         for i in pool), reverse=True)
         for _, i in keyed:
             s = songs[i]
+            if longest is not None and int(s.get("duration") or 0) > longest:
+                continue
             artist = lib._main_artist(s)
             album = s.get("albumId") or f"?{i}"   # without an album ID no album limit
             if per_artist[artist] >= cap_artist or per_album[album] >= cap_album:
@@ -242,14 +248,18 @@ def select(lib, ids, playlist, today=None, adjust=None, arrange=None, new=None, 
     seconds = int(opt.get("minutes") or 0) * 60 or None   # fixed length ("Good night"): as many songs as fill the time
     if seconds:
         size = 500
+    # fixed length: no new song longer than their share of the time or a quarter of it – a long live recording would
+    # fill it alone
     found, spent = draw(new, new.get, 500 if seconds else round(size * share), seconds and seconds * share,
-                        min(cap_artist, NEW_PER_ARTIST), 1) if new and share else ([], 0)
-    known, more = draw((i for i in ids if i not in set(found)) if found else ids,
+                        min(cap_artist, NEW_PER_ARTIST), 1, seconds and max(seconds * share, seconds / 4)) \
+        if new and share else ([], 0)
+    taken = frozenset(found)
+    known, more = draw((i for i in ids if i not in taken) if found else ids,
                        lambda i: weight(songs[i], opt["flavor"], opt["avoidRecent"], ref), size - len(found),
                        seconds and seconds - spent, cap_artist, cap_album)
     spent += more
     if new and share and (spent < seconds if seconds else len(found) + len(known) < size):   # a small pool
-        taken = set(found) | set(known)
+        taken = taken | set(known)
         found += draw((i for i in new if i not in taken), new.get, size - len(taken), seconds and seconds - spent,
                       cap_artist, cap_album)[0]
     chosen = known + found

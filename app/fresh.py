@@ -71,7 +71,7 @@ def share(cfg, playlist, today=None):
     return max(LEAST, min(MOST, SHARE * learned(rules.person_of(cfg, playlist)["user"], today)))
 
 
-def heard(cfg, playlist, plib):
+def heard(cfg, playlist, plib, today=None):
     """Song ids the playlist's account has played – by Tuttiphon's own count, live and, where the song list is the
     account's own, Navidrome's counters; for the family also its mixes heard on the people's accounts, for "What everyone
     likes" also what its members played."""
@@ -85,14 +85,14 @@ def heard(cfg, playlist, plib):
     if (getattr(plib, "user", None) or "").lower() == user.lower():
         out |= {s["id"] for s in plib.songs if s.get("playCount")}
     if listen.is_family(user):
-        today = dt.date.today()
+        today = today or dt.date.today()
         out |= set(listen.family_summary(today - dt.timedelta(days=listen.KEEP_DAYS), today)[1])
     return out
 
 
-def knows(cfg, playlist):
-    """Is enough known of what the account played to say what is new to it?"""
-    return len(heard(cfg, playlist, None)) >= KNOWN_MIN
+def knows(cfg, playlist, lib=None):
+    """Is enough known of what the account played to say what is new to it? lib: the song list, if at hand."""
+    return len(heard(cfg, playlist, lib)) >= KNOWN_MIN
 
 
 # ---------------------------------------------------------------------------- Mixes
@@ -101,7 +101,7 @@ def candidates(cfg, plib, playlist, today=None):
     """Songs new to the account that may join a mix: {song index: weight} – the mix's own rules without its inherited
     minimum rating, plus similar bands outside its music worlds. Better known ones and bands never heard come more often."""
     from . import rules
-    played = heard(cfg, playlist, plib)
+    played = heard(cfg, playlist, plib, today)
     if len(played) < KNOWN_MIN:
         return {}
     ctx = rules.BuildContext(plib, today)
@@ -164,9 +164,11 @@ def rested(user, every, day):
     span = PAUSE_DAYS.get(every, PAUSE_DAYS["day"])
     for entries in feedback.history().values():
         for e in entries if isinstance(entries, list) else ():
+            if _account(e) != user.lower():
+                continue
             try:
                 start = dt.date.fromisoformat(e["day"])
-                if start >= day or (e.get("user") or "").lower() != user.lower():
+                if start >= day:
                     continue
                 gap = (day - feedback.period_end(e.get("every", "day"), start)).days - 1
                 factor = PAUSE + (1 - PAUSE) * max(0, gap) / span
@@ -178,15 +180,25 @@ def rested(user, every, day):
     return out
 
 
+def _account(e):
+    """The account of a history entry, lower case ("" for a damaged one)."""
+    user = e.get("user") if isinstance(e, dict) else None
+    return user.lower() if isinstance(user, str) else ""
+
+
 def received(user, today):
     """How the songs of the account's mixes were received lately: [(new to the account?, skipped?)] (live plays only)."""
     from . import listen
     editions = []
     for entries in feedback.history().values():
         for e in entries if isinstance(entries, list) else ():
-            if isinstance(e, dict) and e.get("new") and (e.get("user") or "").lower() == user.lower():
+            if _account(e) != user.lower() or not e.get("new"):
+                continue
+            try:
                 start = dt.date.fromisoformat(e["day"])
                 editions.append((start, feedback.period_end(e.get("every", "day"), start), set(e["ids"]), set(e["new"])))
+            except (KeyError, TypeError, ValueError):   # a damaged entry: one edition less to learn from
+                continue
     out = []
     for k in range(1, LEARN_DAYS + 1):
         day = today - dt.timedelta(days=k)
@@ -239,10 +251,10 @@ def albums(cfg, playlist, ctx, rules_, min_rating):
     key = mixer.settings_key(cfg, playlist)
     saved = mixer._load_state().get(playlist["id"]) or {}
     if saved.get("day") == week and saved.get("key") == key and isinstance(saved.get("fresh"), list):
-        return saved["fresh"]
-    past = [x for x in saved.get("past") or [] if isinstance(x, list)]
-    if saved.get("day") != week and saved.get("fresh"):
-        past = (past + [saved["fresh"]])[-PAST_WEEKS:]
+        return _names(saved["fresh"])
+    past = [_names(x) for x in saved.get("past") if isinstance(x, list)] if isinstance(saved.get("past"), list) else []
+    if saved.get("day") != week and _names(saved.get("fresh")):
+        past = (past + [_names(saved["fresh"])])[-PAST_WEEKS:]
     from .ml import lib_key
     memo = (playlist["id"], week, key, lib_key(ctx.lib), json.dumps(rules_, sort_keys=True, default=str), min_rating)
     with _lock:
@@ -257,22 +269,32 @@ def albums(cfg, playlist, ctx, rules_, min_rating):
     return names
 
 
+def _names(x):
+    """Album names as stored – a damaged entry gives none."""
+    return [n for n in x if isinstance(n, str) and n] if isinstance(x, list) else []
+
+
 def _choose(cfg, playlist, ctx, rules_, min_rating, week, past):
     from . import mixer, rules, taste
     plib = mixer.person_lib(cfg, playlist, ctx.lib)
-    played = heard(cfg, playlist, plib)
+    played = heard(cfg, playlist, plib, ctx.today)
     if len(played) < KNOWN_MIN:
         return []
     songs = plib.songs
     ids = plib.ids({"all": rules_}) if rules_ else frozenset(range(len(songs)))
     inside = plib.ids({"any": [{"gt": {"rating": min_rating - 1}}, {"is": {"loved": True}}]})
     person = rules.person_of(cfg, playlist)
-    never = feedback.manual_dislikes(plib, person["user"])   # Navidrome cannot tell them from the automatic stars
+    # 1 star by hand – Navidrome cannot tell them from the automatic stars; kid-safe mode and missing files: Navidrome
+    # leaves those songs out anyway
+    never = mixer._never(ctx.lib, plib, [person["user"]])
+    bad = rules.rude(cfg) if rules.kid_safe(cfg, playlist) else None
     disliked = {songs[i].get("album") for i in ids if songs[i]["id"] in never} if never else ()
     by_name = {}
     for i in ids - inside:
-        if songs[i]["id"] not in played and songs[i].get("album") and songs[i]["album"] not in disliked:
-            by_name.setdefault(songs[i]["album"], []).append(i)
+        s = songs[i]
+        if s["id"] in played or not s.get("album") or s["album"] in disliked or s.get("missing") or (bad and bad(s)):
+            continue
+        by_name.setdefault(s["album"], []).append(i)
     sim = taste.matcher(taste.for_person(cfg, ctx.lib, person, ctx.today), plib) \
         if cfg["settings"].get("mixLearn", True) else None
     seed = f"{week}|{playlist['id']}"

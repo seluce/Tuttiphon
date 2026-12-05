@@ -666,8 +666,9 @@ at midnight – otherwise all mixes would be “changed” at night. With `daily
 3. **Weighted order** following Efraimidis–Spirakis: key `log(u) / weight`, sorted in descending order.
 4. **Songs new to the account** ([New music](#new-music-in-mixes-and-playlists-appfreshpy)): first a share of the
    selection (`fresh.share()`, usually 30 %) from them – at most 2 per band (`NEW_PER_ARTIST`) and 1 per album; with
-   `minutes`, the same share of the time. Then the rest from the pool; if the pool is too small for the size, more of
-   the new ones fill it up.
+   `minutes`, the same share of the time, and no new song longer than that share or a quarter of the length (a long
+   live recording would otherwise fill the mix alone). Then the rest from the pool; if the pool is too small for the
+   size, more of the new ones fill it up.
 5. **Limits.** Take songs in order as long as the band (`_main_artist()`: album artist, for compilations the
    track artist) and the album have not reached their limit, until `size` is reached.
 6. **Order.** With `settings.smoothTransitions` (default on) and without an arc (see below), `smooth()` orders the
@@ -871,8 +872,8 @@ option:
 
 Navidrome evaluates `playcount` with the owner's account – a song drops out once it was played (checked against
 Navidrome 0.64.2). The albums: those with songs of the playlist (without its rating) below the rating that the account
-never played, without albums with a song rated 1 star by hand (`feedback.manual_dislikes()` – Navidrome cannot tell
-those from the automatic stars), by weighted random choice (fixed for week and playlist; weight = never played songs,
+never played, without albums with a song rated 1 star by hand (`mixer._never()` – Navidrome cannot tell those from the
+automatic stars) and without songs Navidrome leaves out anyway (missing files, kid-safe mode), by weighted random choice (fixed for week and playlist; weight = never played songs,
 at most 10, × taste cubed) until they bring about half as many songs as the playlist has above the rating – so about
 every third song – at most 60 albums (`ALBUMS_MAX`); albums of the 8 weeks before (`PAST_WEEKS`) only when nothing else
 is left. The choice changes with the mix week (Monday, at the time of the daily refresh) and stays for the week:
@@ -882,7 +883,11 @@ album twice in four weeks.
 
 `summary()` says it: “Always with songs this account has never played, lesser-known ones too” (mixes) and “Every week
 songs this account has never played join in, lesser-known ones too” (smart playlists) – both only once 20 songs of the
-account are known (`fresh.knows()`).
+account are known (`fresh.knows()`, with the song list of the detail view also Navidrome's counters).
+
+A damaged entry in `state/mixes.json` (not an object, a list that is not one of names) or in the mix history (no valid
+day, no `ids`) counts as none: the mix or playlist is chosen anew, nothing is left out (`mixer._load_state()`,
+`fresh._names()`, `fresh._account()`).
 
 Measured with a simulation over 90 days (15 songs a day on 5 of 7 days, the real song list, without taste): of a daily
 mix of 50 songs, the share that was in it in the week before fell from 78/71/40 % to 49/37/11 % (worlds of 15, 11 and

@@ -4,10 +4,12 @@ from tests.python import env  # noqa: F401  (before app.*)
 
 import copy
 import datetime as dt
+import json
 import unittest
 from unittest import mock
 
 from app import classify, feedback, fresh, listen, mixer, nextsong, playlists, rules, sonic, taste
+from app.config import write_atomic
 from app.rules import BuildContext, Library
 from tests.python.factory import base_config, song
 
@@ -114,6 +116,14 @@ class MixTest(FreshCase):
         self.assertLess(total, 3600 + 2 * 200)
         self.assertTrue(4 <= sum(self.lib.songs[i]["userRating"] == 2 for i in order) <= 8)
 
+    def test_a_long_new_song_does_not_fill_a_fixed_length_mix(self):
+        for s in self.lib.songs:
+            if s["userRating"] == 2:
+                s["duration"] = 2400                                       # 40 minutes each
+        order = self.pick(self.mix(mix={"minutes": 30}))
+        self.assertGreater(len(order), 5)
+        self.assertTrue(all(self.lib.songs[i]["userRating"] == 4 for i in order))
+
     def test_discovered_takes_the_whole_library_and_new_bands_first(self):
         p = self.mix(welt="*", unheard=True, mix={"size": 10, "perArtist": 2, "perAlbum": 1})
         self.assertNotIn("rating", str(rules.build_nsp(self.cfg, p, BuildContext(self.lib, DAY))))
@@ -144,6 +154,36 @@ class BreakTest(FreshCase):
         def same(x):
             return sum(len(a & b) for a, b in zip(x, x[1:]))
         self.assertLess(same(days), same(plain))
+
+
+class DamagedTest(FreshCase):
+    """A damaged entry in the mix history or in state/mixes.json: chosen anew, never a mix or playlist left out."""
+    def test_damaged_history(self):
+        good = {"day": (DAY - dt.timedelta(days=1)).isoformat(), "every": "day", "user": "niklas", "ids": ["r0-9"],
+                "new": ["r0-9"]}
+        for bad in (None, 5, ["x"], {**good, "day": None}, {**good, "day": "x"}, {**good, "ids": None}, {**good, "new": 5},
+                    {k: v for k, v in good.items() if k != "ids"}, {**good, "user": 5}, {**good, "every": 5}):
+            write_atomic(feedback.HISTORY, json.dumps({"m": [bad, good]}))
+            feedback._cache.clear()
+            fresh._learned.clear()
+            mixer._looks.clear()
+            self.assertEqual(len(self.pick(self.mix(mix={"size": 20}))), 20, bad)
+            self.assertEqual(fresh.rested("niklas", "day", DAY), {"r0-9": fresh.PAUSE}, bad)
+
+    def test_damaged_state(self):
+        p = {"id": "s", "person": "niklas", "welt": "rock", "stil": "*"}
+        self.cfg["playlists"] = [p, self.mix()]
+        week = mixer.period_start("week", DAY).isoformat()
+        key = mixer.settings_key(self.cfg, p)
+        for bad in (["x"], 5, "x", {"day": week, "key": key, "fresh": [5, None, {"a": 1}]}, {"past": 5},
+                    {"past": [["a", {"x": 1}]]}, {"day": "2026-11-30", "fresh": "abc"}, {"day": "2026-11-30", "fresh": 5},
+                    {"day": DAY.isoformat(), "key": mixer.settings_key(self.cfg, self.mix()), "ids": 5, "albums": "x"}):
+            write_atomic(mixer.MIX_STATE, json.dumps({"s": bad, "m": bad}))
+            fresh._memo.clear()
+            mixer._looks.clear()
+            rule = json.dumps(rules.build_nsp(self.cfg, p, BuildContext(self.lib, DAY)))
+            self.assertNotRegex(rule, r'"album": (\d|null|\{)', bad)
+            self.assertEqual(len(self.pick(self.mix())), 30, bad)
 
 
 class LookingTest(FreshCase):
@@ -243,6 +283,13 @@ class AlbumsTest(FreshCase):
         self.assertTrue(self.ctx.fresh["s"]["fresh"])
         self.assertFalse(set(self.ctx.fresh["s"]["fresh"]) & names)
 
+    def test_missing_files_bring_no_album(self):
+        for s in self.lib.songs:
+            if s["userRating"] == 2 and s["artist"] != "Rock 5":
+                s["missing"] = True
+        self.build()
+        self.assertEqual({a[:6] for a in self.ctx.fresh["s"]["fresh"]}, {"Rock 5"})
+
     def test_kid_safe_mode_covers_them(self):
         self.cfg["personen"][2]["clean"] = True
         bad = copy.copy(next(s for s in self.lib.songs if s["id"] == "r3-9"))
@@ -255,6 +302,10 @@ class AlbumsTest(FreshCase):
             self.assertIn("Every week songs this account has never played", text)
             text = "\n".join(rules.summary(self.cfg, self.mix(), BuildContext(self.lib, DAY)))
             self.assertIn("Always with songs this account has never played", text)
+        text = "\n".join(rules.summary(self.cfg, self.mix(), BuildContext(self.lib, DAY)))
+        self.assertIn("Always with", text)                                 # Navidrome's counters of the account count too
+        for s in self.lib.songs:
+            s["playCount"] = 0
         text = "\n".join(rules.summary(self.cfg, self.mix(), BuildContext(self.lib, DAY)))
         self.assertNotIn("Always with", text)                              # nothing known about the account yet
 

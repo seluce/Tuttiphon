@@ -1170,14 +1170,14 @@ def summary(cfg, playlist, ctx=None):
         else:
             lines.append(_("Rebuilt {every}, the list stays the same in between (ideal for offline in the music app)",
                            every=every, Every=every.capitalize()))
-        if fresh.share(cfg, playlist) and fresh.knows(cfg, playlist):
+        if fresh.share(cfg, playlist) and fresh.knows(cfg, playlist, ctx and ctx.lib):
             lines.append(_("Always with songs this account has never played, lesser-known ones too"))
         if S.get("mixLearn", True):
             lines.append(_("Learns as you listen: skipped songs come up less often, songs rated 1 star by hand not at all"))
     else:
         lines.append(_("Up to {n} songs, {order}", n=playlist.get("limit") or S.get("limit", 100),
                        order=sort[playlist["sort"]] if playlist.get("sort") in sort else _("reshuffled on every load")))
-        if fresh.grows(cfg, playlist) and _min_rating(S, playlist, welten, stil) and fresh.knows(cfg, playlist):
+        if fresh.grows(cfg, playlist) and _min_rating(S, playlist, welten, stil) and fresh.knows(cfg, playlist, ctx and ctx.lib):
             lines.append(_("Every week songs this account has never played join in, lesser-known ones too"))
     person = person_of(cfg, playlist) or {}
     if person.get("clean") or any(x.get("clean") for x in cfg.get("personen", []) if x["id"] in (playlist.get("together") or [])):
