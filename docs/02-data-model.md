@@ -87,7 +87,8 @@ The template for a fresh start is `app/default_config.json`: `version: 13`, all 
 no people – every person belongs to a Navidrome account and comes from the welcome assistant of that account or from
 People → “Add person”, the family from People → “Set up the family” (`POST /api/family`) –, no music worlds
 (they are created automatically from the scene catalog), 40 vibes with English names (groups Genre, Thema, Jahreszeit,
-Zeitreise, Spezial, Klang – the group names are data) and no playlists. The German names come from
+Zeitreise, Spezial, Klang – the group names are data; the keywords of topic and season vibes are in all eight
+languages, e.g. “Berceuse”, “Ninna nanna” and “Kołysank” for Sleep & Dream) and no playlists. The German names come from
 `app/locales/de/defaults.json` when the server language is German (`localize_defaults()`).
 
 ### settings
@@ -132,7 +133,7 @@ without a choice, the browser language applies.
 | `minDuration` | number (s) 0–3600 | `120` | songs must be longer; a music world can override this (also 0–3600) |
 | `allMinRating` | number 0–5 | `3` | minimum rating for playlists without a music world |
 | `hitsShare` | number 0–1 | `0.3` | share for “Only the hits” (interface: 0.2–0.5) |
-| `excludeTitles` | list | live, unplugged, instrumental, karaoke and playback markers | title keywords that are left out of every playlist (list of strings) |
+| `excludeTitles` | list | live (also “(En vivo”, “(Ao vivo”, “(Dal vivo”, “(En direct”, “(En concert”, “(Na żywo”), unplugged, instrumental, karaoke and playback markers | title keywords that are left out of every playlist (list of strings) |
 | `mixLearn` | boolean | `true` | mixes learn from listening (Settings → Playlists, “Mixes that learn”): skipped songs come up less often, songs rated 1 star by hand not at all anymore ([Playlists](04-playlists.md#mixes-that-learn-appfeedbackpy)). The mix history is kept even with `false` |
 | `smoothTransitions` | boolean | `true` | mixes in an order where one song leads into the next: similar sound, close tempo, compatible key, similar energy (`mixer.smooth()`, [Intelligence](06-intelligence.md#smooth-transitions-in-mixes)). Needs the AI sound analysis; without sound vectors or keys, and in mixes with an arc (falling asleep, good morning), the order stays as before. A change applies from the next mix period |
 

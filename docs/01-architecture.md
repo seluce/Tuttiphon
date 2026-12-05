@@ -415,7 +415,7 @@ Whatever is set with a value in the environment takes precedence. Of the keys th
 
 | Variable | Value | Purpose |
 |---|---|---|
-| `TZ` | `Europe/Berlin` | local time for `dailyAt`, logs and mixes (`tzdata` is installed) |
+| `TZ` | `Etc/UTC` (the template `docker-compose.yaml`: your own) | local time for `dailyAt`, logs and mixes (`tzdata` is installed) |
 | `HOME` | `/tmp` | writable home directory for any UID from `user:` |
 | `PYTHONDONTWRITEBYTECODE` | `1` | no `.pyc` files |
 | `PYTHONUNBUFFERED` | `1` | output appears immediately in the container log |

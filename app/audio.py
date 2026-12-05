@@ -272,7 +272,7 @@ def analyse_file(path, duration=None, depth="standard", track=None):
 
 
 def derive(raw):
-    """Raw measurements -> features 0–1. Calibrated on our own library (lullabies ≈ 0.2 energy, metal ≈ 0.9)."""
+    """Raw measurements -> features 0–1. Calibrated on a mixed library (lullabies ≈ 0.2 energy, metal ≈ 0.9)."""
     if not raw or raw.get("error"):
         return None
     bpm, beat = raw.get("bpm"), raw.get("beat") or 0

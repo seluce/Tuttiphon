@@ -481,7 +481,7 @@ Left out:
   `children` in particular never rose above 0.05, not even on 71 children's songs (its ranking separates children's
   songs from the rest no better than chance, AUC 0.54) – children's music stays a matter of the music world.
 
-**Measured** on 367 songs of our library (60 s from the middle, as with the depth “standard”): one random song of each of
+**Measured** on 367 songs of a mixed test library (60 s from the middle, as with the depth “standard”): one random song of each of
 243 bands, 70 songs from 40 Christmas albums of 22 bands and 48 children's songs of 16 bands. The thresholds are set so that each theme takes a
 few percent of the library (last column: share of the 243 songs, one per band); storing only the strongest six costs
 little at these thresholds (the stored values miss at most three of the 367 songs). The ten strongest hits per
@@ -864,10 +864,17 @@ band; after `GIVE_UP` (5) in a row Last.fm is left out for the rest of the run. 
 
 ## Scenes
 
-`app/scenes.json` is a catalog of 30 scenes – the music worlds Tuttiphon knows – with the typical bands and
+`app/scenes.json` is a catalog of 46 scenes – the music worlds Tuttiphon knows – with the typical bands and
 identifying features of a music genre (`id`, `name`, `icon`, `description`, `genres`, `bands`, `keys`, where needed
 `lang`, `era`, `decade`, `broad`, `separate`, `niche`; see below). `scenes.members()` finds a scene's bands in the library; for this, names are
 normalized (`norm()`: upper/lower case, apostrophe and hyphen variants, punctuation, leading “The”).
+
+The catalog covers the languages of the interface alike: next to the international scenes (rock, metal, pop,
+hip-hop, electro, K-pop & J-pop, Afrobeats …) there are pop and rap scenes per language – German, French, Italian,
+Spanish, Dutch, Polish, Portuguese – plus local genres such as Schlager or Disco polo. A scene with `lang` only takes
+bands singing in that language. Keywords for kids' music, audio plays and classical music are in every language.
+Typical bands are only a head start: bands not in the catalog land in a scene by their genres, tags, AI styles and
+language.
 
 A music world with `scene` and `autoScene` automatically takes in the existing bands of its scene (except
 `excludedArtists`) – the typical ones and the detected ones, see below and [04-playlists.md](04-playlists.md). The scene
@@ -884,13 +891,13 @@ the scenes of the catalog. If a scene yields enough, it becomes a music world.
 | Genres | genres of the files, share of the band's songs. Very common genres such as Rock or Pop count less (`_specificity()`: from 25% of all bands × 0.15, from 12% × 0.5 – only from 10 bands on) |
 | Tags | the band's tags (`bandinfo.artist()`: MusicBrainz, Last.fm), weight 0–1 |
 | Music styles | AI sound analysis (`ml.artist_styles()`), only in the Docker image |
-| Language | `de`/`en` from the lyrics (`liedtext.languages()`, detected per song when indexing), otherwise from song and album titles – by frequent short words |
+| Language | `de`, `en`, `fr`, `es`, `it`, `pt`, `nl`, `pl` from the lyrics (`liedtext.languages()`, detected per song when indexing), otherwise from song and album titles – by frequent short words of each language (`liedtext.LANG_WORDS`; words common to two languages are left out): the language with one and a half times as many hits as the next one |
 | Era | `era` = early quarter of the release years, `mid` = middle; plus decade tags (“80s”) – so reissues and best-ofs barely shift a band's era |
 
 **Score** (`score()`): typical band of the catalog = 1. Otherwise the strongest of genres (full match when half of the
 songs carry a matching genre), tags and AI styles, plus a quarter of the other two, at most 0.99.
-`lang`: wrong language × 0.15, unknown × 0.5. `era`: period as a condition (Rock classics, Oldies & disco). `broad`
-(Pop & charts, German pop): × 0.8. Decade worlds (`decade`: The 80s, The 90s) count only the era: 0.8 with a
+`lang`: wrong language × 0.15, unknown × 0.5 (e.g. Swedish lyrics). `era`: period as a condition (Rock classics, Oldies & disco). `broad`
+(Pop & charts and the pop scenes of the languages): × 0.8. Decade worlds (`decade`: The 80s, The 90s) count only the era: 0.8 with a
 matching decade tag, 0.65 if `era` lies in the decade and `mid` at most six years after it.
 
 **Assignment** (`assign()`): Each band belongs to its best world from 0.45 (main world). Decade worlds additionally get
@@ -910,8 +917,8 @@ that does not yet know a world created in the meantime, the world stays (`config
 gone if its scene is in `dismissed`. “To review” reports new worlds for 14 days (several in one entry), the
 `autoAssigned` notification names them.
 
-On a new installation, all worlds thus arise from the collection – depending on the music, e.g. Medieval rock & folk,
-Kids' music, The 90s, Pop & charts, Eurodance & 90s dance or German rap & hip-hop. For users, the
+On a new installation, all worlds thus arise from the collection – depending on the music, e.g. Rock classics,
+Kids' music, The 90s, French rap, Thrash, death & modern metal or K-pop & J-pop. For users, the
 music worlds page and the assistants sort the worlds by their own listening ([09](09-interface.md#music-worlds-sorted-by-listening)).
 
 ## Classifying new bands
@@ -1146,7 +1153,7 @@ reference data (two personal accounts, 25,000 songs) the habit shows from the pl
 | Sources | `.lrc`, otherwise `.txt` next to the music file (one directory listing per folder) – without timestamps and header lines such as `[ar: …]` (`plain()`); plus lyrics embedded in the file, which `library.real_paths()` reads along from Navidrome's own API (`embedded_text()`) |
 | Updating | `update(lib)`: only new and changed entries (modification time of the file or fingerprint of the embedded text), what has disappeared is dropped. If a folder or file is momentarily unreadable (NAS), the previous entry stays; only what is really missing is forgotten. Only real files up to 512 KB in the music folder, no symlinks. The very first indexing starts in the background (`update_soon()`); with about 18,000 lyrics it takes a few minutes; after that in the `scan` step. The database runs in WAL mode (searches keep reading while indexing runs); creating the tables happens under a lock |
 | Search | `search(q)`: all words must occur, the last one also as a prefix; only from two words or one word with at least five letters. Ranking by `bm25`, literal matches first; per song the line with the most words |
-| Explicit lyrics | `rude()`: one word from `STRONG` (sexual terms, harsh swear words, insults, German and English) or at least two from `MILD` (such as “Scheiß…”, “Arschloch”, “shit”) – each at the start of a word, so “Marsch” does not count. The result is stored per song in the index (`files.rude`) |
+| Explicit lyrics | `rude()`: one word from `STRONG` (sexual terms, harsh swear words, insults – in all eight languages of the interface) or at least two from `MILD` (such as “Scheiß…”, “shit”, “merde”, “mierda”) – each at the start of a word, so “Marsch” does not count; an entry ending in `!` only as a whole word (Dutch “kut” – not “Kutsche”). Every list is checked on every text, so no entry may begin an ordinary word of another language. The result is stored per song in the index (`files.rude`, language in `files.lang`); when the word lists or the language detection change (`MARKS`, kept as `PRAGMA user_version`), the next `update()` marks every song again from the stored text (`_remark()`) |
 | Kid-safe mode | `derb(allow)`: all explicit songs except the allowed ones (`settings.kinderschutz.allow`), cached until the next change of the index; if the database is briefly locked, the last result applies. `rules.clean_rules()` removes them from the playlists of people with `clean` – together with songs marked as “explicit” in the file ([04](04-playlists.md#playlists-from-listening)) |
 
 Limits: The detection knows only words, not context – a song about a “Hure” (whore) in a ballad counts

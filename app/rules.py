@@ -1212,16 +1212,17 @@ def _title_filters_text(titles):
     low = [t.lower() for t in titles]
 
     def hit(key, t):   # "live" as a word of its own – "Olive" is not a live recording
-        return re.search(rf"(?<![a-zäöüß]){key}(?![a-zäöüß])", t) is not None   # i18n-ignore: matches titles
+        return re.search(rf"(?<![^\W\d_]){key}(?![^\W\d_])", t) is not None   # i18n-ignore: matches titles
 
     has = lambda *keys: any(hit(k, t) for t in low for k in keys)   # noqa: E731
-    known = ("live", "unplugged", "instrumental", "karaoke", "playback")
+    live = ("live", "en vivo", "ao vivo", "dal vivo", "en direct", "en directo", "en concert", "na żywo")   # i18n-ignore
+    known = live + ("unplugged", "instrumental", "karaoke", "playback")
     other = [t for t in titles if not any(hit(k, t.lower()) for k in known)]
     words = []
     if other:
         words.append(_("titles with {words}", words=", ".join(_("“{word}”", word=t) for t in other[:3])
                        + (" …" if len(other) > 3 else "")))
-    if has("live"):
+    if has(*live):
         words.append(_("live recordings"))
     versions = tuple(v for v, keys in (("Unplugged", ("unplugged",)), ("Instrumental", ("instrumental",)),
                                        ("Karaoke", ("karaoke", "playback"))) if has(*keys))

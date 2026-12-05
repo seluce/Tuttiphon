@@ -186,7 +186,8 @@ class MusicBrainz:
             self._next = time.monotonic() + 1.1
         from .version import VERSION
         req = urllib.request.Request(f"https://musicbrainz.org/ws/2/recording/{mbid}?inc=isrcs&fmt=json",
-                                     headers={"User-Agent": f"Tuttiphon/{VERSION} (Navidrome-Helfer)", "Accept": "application/json"})
+                                     headers={"User-Agent": f"Tuttiphon/{VERSION} ( https://github.com/seluce/tuttiphon )",
+                                              "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 return [x for x in (json.loads(resp.read().decode("utf-8")).get("isrcs") or []) if isinstance(x, str)][:3]

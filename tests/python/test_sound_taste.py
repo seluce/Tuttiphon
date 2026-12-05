@@ -360,7 +360,7 @@ class TestTime(SoundTasteTest):
         started = time.perf_counter()
         score = st.for_lib(lib)
         scored = time.perf_counter() - started
-        # on the development PC (Ryzen 5 5600H) about 0.1 s + 0.06 s – an Intel N100 needs about twice as long
+        # on a current laptop about 0.1 s + 0.06 s – a small NAS (Intel N100) needs about twice as long
         self.assertLess(built + scored, 2.0, (built, scored))
         self.assertTrue(2 <= len(st.like) <= soundtaste.LIKE_K)
         self.assertEqual(len(score), 25000)

@@ -7,6 +7,19 @@ released.
 
 ## Unreleased
 
+- **Docker without `TZ` now runs on UTC:** the image no longer assumes German time. If your `docker-compose.yaml` sets
+  no `TZ`, add your time zone (the template has the line) – otherwise the daily run and the night analysis move.
+- **Music worlds for every language:** next to the German scenes, Tuttiphon now knows pop and rap from France, Italy,
+  Spain and Latin America, the Netherlands, Poland, Brazil and Portugal, plus Disco polo, thrash, death & modern metal,
+  K-pop & J-pop and Afrobeats. The language of lyrics and titles is recognized in all eight languages of the interface,
+  so a French rap band gets its own world instead of none. Kids' music, audio plays and classical music are recognized
+  by their tags in every language.
+- **Kid-safe mode in every language:** explicit lyrics are also recognized in French, Spanish, Italian, Portuguese,
+  Dutch and Polish. At the next lyrics update, every song is checked again.
+- **Vibes for every language (new installations):** the delivered topic and season vibes find lullabies, summer,
+  spring, autumn, winter and Christmas songs by their names in all eight languages, and live recordings such as
+  “(En vivo)” or “(Ao vivo)” are left out like “(Live)”.
+
 - **A damaged saved selection no longer blocks a mix:** if an entry of the mixes' saved selections was damaged, the
   mix was no longer written, every day again; now it is simply picked anew.
 - **Mixes that don't go round in circles:** about every third song of a mix is one you have never played – also

@@ -293,8 +293,8 @@ export default {
     'Suggerimenti pronti in base alle preferenze della famiglia e alla stagione – un clic e sono creati.',
   'Music worlds':
     'Mondi musicali',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.':
-    'Chi suona: rock per bambini, medievale, … Tuttiphon riconosce da solo le band tipiche.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.':
+    'Chi suona: rock per bambini, jazz, … Tuttiphon riconosce da solo le band tipiche.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Per chi sono le playlist: una persona per ogni account Navidrome, con mondi preferiti e «Non mi piace» – e, se vuoi, la famiglia, le cui playlist sono per tutti. Sul telefono in «Altro».',
   'Statistics & recap':
@@ -325,8 +325,8 @@ export default {
     'Le tue playlist e quelle della famiglia. Tocca per ascoltarle, cambiare la copertina o adattarle.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.':
     'Suggerimenti pronti in base ai tuoi gusti e alla stagione. «Crea» li crea per te, ✕ li nasconde.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.':
-    'La tua musica ordinata per tipo, ad esempio canzoni per bambini o medievale. Qui vedi quali band ne fanno parte e puoi farne una playlist.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.':
+    'La tua musica ordinata per tipo, ad esempio canzoni per bambini o jazz. Qui vedi quali band ne fanno parte e puoi farne una playlist.',
   'My statistics':
     'Le mie statistiche',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.':

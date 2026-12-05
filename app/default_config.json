@@ -24,7 +24,13 @@
       "Unplugged",
       "Instrumental",
       "Karaoke",
-      "Playback"
+      "Playback",
+      "(En vivo",
+      "(Ao vivo",
+      "(Dal vivo",
+      "(En direct",
+      "(En concert",
+      "(Na żywo"
     ],
     "hitsShare": 0.3,
     "autoApply": true,
@@ -522,14 +528,35 @@
         "Disco",
         "Fitness",
         "Dance",
-        "Move"
+        "Move",
+        "Danse",
+        "Fête",
+        "Bailar",
+        "Bailando",
+        "Fiesta",
+        "Ballare",
+        "Ballando",
+        "Dança",
+        "Dansen",
+        "Feest",
+        "Taniec",
+        "Tańcz"
       ],
       "titles": [
         "Tanz",
         "Hüpf",
         "Party",
         "Dance",
-        "Jump"
+        "Jump",
+        "Danse",
+        "Bailar",
+        "Bailando",
+        "Ballare",
+        "Ballando",
+        "Dança",
+        "Dansen",
+        "Taniec",
+        "Tańcz"
       ],
       "excludeElsewhere": {
         "albums": [],
@@ -552,7 +579,14 @@
         "zum Entspannen",
         "Lullab",
         "Sleep",
-        "Bedtime"
+        "Bedtime",
+        "Berceuse",
+        "Canciones de cuna",
+        "Ninna nanna",
+        "Ninne nanne",
+        "Slaapliedjes",
+        "Canções de ninar",
+        "Kołysank"
       ],
       "titles": [
         "Schlaflied",
@@ -563,13 +597,31 @@
         "Sleep",
         "Bedtime",
         "Goodnight",
-        "Good Night"
+        "Good Night",
+        "Berceuse",
+        "Bonne nuit",
+        "Canción de cuna",
+        "Buenas noches",
+        "Ninna nanna",
+        "Buonanotte",
+        "Slaapliedje",
+        "Welterusten",
+        "Canção de ninar",
+        "Boa noite",
+        "Kołysank",
+        "Dobranoc"
       ],
       "excludeElsewhere": {
         "albums": [
           "Schlaflieder",
           "zum Entspannen",
-          "Lullabies"
+          "Lullabies",
+          "Berceuses",
+          "Canciones de cuna",
+          "Ninne nanne",
+          "Slaapliedjes",
+          "Canções de ninar",
+          "Kołysanki"
         ],
         "titles": [],
         "genres": []
@@ -587,7 +639,18 @@
       "artists": [],
       "albums": [
         "Sommer",
-        "Summer"
+        "Summer",
+        "l'été",
+        "l’été",
+        "d'été",
+        "d’été",
+        "Verano",
+        "l'estate",
+        "un'estate",
+        "d'estate",
+        "Zomer",
+        "Verão",
+        "Wakacje"
       ],
       "titles": [
         "Sommer",
@@ -596,7 +659,29 @@
         "Strand",
         "Urlaub",
         "Ferien",
-        "Beach"
+        "Beach",
+        "l'été",
+        "l’été",
+        "d'été",
+        "d’été",
+        "Soleil",
+        "Plage",
+        "Vacances",
+        "Verano",
+        "Playa",
+        "Vacaciones",
+        "l'estate",
+        "un'estate",
+        "d'estate",
+        "Spiaggia",
+        "Vacanze",
+        "Zomer",
+        "Vakantie",
+        "Verão",
+        "Praia",
+        "Férias",
+        "Wakacje",
+        "Plaża"
       ],
       "excludeElsewhere": {
         "albums": [],
@@ -621,7 +706,16 @@
         "Frühlingslieder",
         "Osterlieder",
         "Spring",
-        "Easter"
+        "Easter",
+        "Printemps",
+        "Pâques",
+        "Primavera",
+        "Pascua",
+        "Pasqua",
+        "Páscoa",
+        "Pasen",
+        "Wiosna",
+        "Wielkanoc"
       ],
       "titles": [
         "Frühling",
@@ -629,7 +723,17 @@
         "Osterhase",
         "Osterei",
         "Spring",
-        "Easter"
+        "Easter",
+        "Printemps",
+        "Pâques",
+        "Primavera",
+        "Pascua",
+        "Pasqua",
+        "Páscoa",
+        "Pasen",
+        "Wiosna",
+        "Wielkanoc",
+        "Paashaas"
       ],
       "excludeElsewhere": {
         "albums": [
@@ -638,7 +742,12 @@
         ],
         "titles": [
           "Osterhase",
-          "Osterei"
+          "Osterei",
+          "Paashaas",
+          "Lapin de Pâques",
+          "Conejo de Pascua",
+          "Coniglio pasquale",
+          "Coelho da Páscoa"
         ],
         "genres": []
       },
@@ -660,7 +769,15 @@
         "Laterne",
         "Herbstlieder",
         "Autumn",
-        "Lantern"
+        "Lantern",
+        "Automne",
+        "Otoño",
+        "Autunno",
+        "Outono",
+        "Herfst",
+        "Jesień",
+        "Sint-Maarten",
+        "Lampion"
       ],
       "titles": [
         "Laterne",
@@ -668,7 +785,16 @@
         "St. Martin",
         "Herbst",
         "Autumn",
-        "Lantern"
+        "Lantern",
+        "Automne",
+        "Otoño",
+        "Autunno",
+        "Outono",
+        "Herfst",
+        "Jesień",
+        "Sint-Maarten",
+        "Sint Maarten",
+        "Lampion"
       ],
       "excludeElsewhere": {
         "albums": [
@@ -677,7 +803,10 @@
         "titles": [
           "Laterne",
           "Sankt Martin",
-          "St. Martin"
+          "St. Martin",
+          "Sint-Maarten",
+          "Sint Maarten",
+          "Lampionnetje"
         ],
         "genres": []
       },
@@ -703,7 +832,10 @@
         "Gespenst",
         "Grusel",
         "Ghost",
-        "Spooky"
+        "Spooky",
+        "Fantôme",
+        "Fantasma",
+        "Spook"
       ],
       "excludeElsewhere": {
         "albums": [
@@ -728,12 +860,30 @@
       "artists": [],
       "albums": [
         "Winter",
-        "Snow"
+        "Snow",
+        "l'hiver",
+        "l’hiver",
+        "d'hiver",
+        "d’hiver",
+        "Invierno",
+        "Inverno",
+        "Zima"
       ],
       "titles": [
         "Winter",
         "Schnee",
-        "Snow"
+        "Snow",
+        "l'hiver",
+        "l’hiver",
+        "d'hiver",
+        "d’hiver",
+        "Neige",
+        "Invierno",
+        "Nieve",
+        "Inverno",
+        "Sneeuw",
+        "Zima",
+        "Śnieg"
       ],
       "excludeElsewhere": {
         "albums": [],
@@ -761,7 +911,17 @@
         "Christmas",
         "Xmas",
         "Noël",
-        "Carols"
+        "Carols",
+        "Navidad",
+        "Natale",
+        "de Natal",
+        "do Natal",
+        "Feliz Natal",
+        "Kerstmis",
+        "Kerstliedjes",
+        "Kerstmuziek",
+        "Kolęd",
+        "Świąteczn"
       ],
       "titles": [
         "Weihnacht",
@@ -772,7 +932,20 @@
         "Christkind",
         "Tannenbaum",
         "Rudolph",
-        "Stille Nacht"
+        "Stille Nacht",
+        "Noël",
+        "Papá Noel",
+        "Navidad",
+        "Natale",
+        "Feliz Natal",
+        "Kerstmis",
+        "Kerstlied",
+        "Sinterklaas",
+        "Kolęd",
+        "Douce nuit",
+        "Noche de paz",
+        "Noite Feliz",
+        "Cicha noc"
       ],
       "excludeElsewhere": {
         "albums": [
@@ -780,7 +953,17 @@
           "Christmas",
           "Xmas",
           "Noël",
-          "Carols"
+          "Carols",
+          "Navidad",
+          "Natale",
+          "de Natal",
+          "do Natal",
+          "Feliz Natal",
+          "Kerstmis",
+          "Kerstliedjes",
+          "Kerstmuziek",
+          "Kolęd",
+          "Świąteczn"
         ],
         "titles": [
           "Weihnacht",
@@ -789,7 +972,19 @@
           "Jingle Bell",
           "Nikolaus",
           "Christkind",
-          "Tannenbaum"
+          "Tannenbaum",
+          "Noël",
+          "Navidad",
+          "Natale",
+          "Feliz Natal",
+          "Kerstmis",
+          "Kerstlied",
+          "Sinterklaas",
+          "Kolęd",
+          "Douce nuit",
+          "Noche de paz",
+          "Noite Feliz",
+          "Cicha noc"
         ],
         "genres": [
           "Christmas"

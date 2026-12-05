@@ -39,7 +39,7 @@ export const USER_FAQ = translated(() => [
   [t('Can I change the family playlists?'), t('Yes, unless only administrators may – then “Copy for me” gives you your own version that you can adjust as you like.')],
   [t('Can others see my playlists?'), t('No – your playlists are only yours; the family playlists are for everyone. Apart from you, only the administrator sees your statistics and your profile.')],
   [t('My statistics are empty.'), t('Then Tuttiphon doesn’t have your password: turn on “Statistics & stars” under Settings → My account. Or you haven’t listened to anything since. Your music app has to report plays to the server (“Scrobbling”); that’s normally on.')],
-  [t('Where do the music worlds come from?'), t('Tuttiphon detects them itself from your library – such as 80s hits, Eurodance or German rap – and sorts new bands in by itself. The worlds you listen to are at the very front.')],
+  [t('Where do the music worlds come from?'), t('Tuttiphon detects them itself from your library – such as 80s hits, rock classics or hip-hop – and sorts new bands in by itself. The worlds you listen to are at the very front.')],
   [t('A band is missing or in the wrong place.'), t('The administrator looks after the music worlds for everyone – just let them know. For yourself, you can mark a band as “Favorite” or “never” in the band window.')],
   [t('Can I undo something?'), t('Yes: “Undo” in the message at the bottom. Deleted playlists stay in the trash for 30 days and can be restored until then.')],
   [t('I only know one line of the song.'), t('Type it into the search field at the top, such as “hands up in the air” – under “In the lyrics” you find the song.')],
@@ -50,7 +50,7 @@ export const USER_FAQ = translated(() => [
 
 /** [term, explanation, administrators only (technical)] */
 export const GLOSSAR = translated(() => [
-  [t('Music world'), t('Who plays: a group of similar bands, e.g. kids’ rock or medieval.')],
+  [t('Music world'), t('Who plays: a group of similar bands, e.g. kids’ rock or jazz.')],
   [t('Vibe'), t('What plays: mood, occasion, decade, season.')],
   [t('Scene'), t('A list of typical bands of a genre that Tuttiphon uses to fill music worlds automatically.'), true],
   [t('Smart playlist'), t('Rule-based playlist that Navidrome reshuffles every time it is loaded.')],

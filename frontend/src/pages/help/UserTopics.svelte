@@ -92,7 +92,7 @@
 {#snippet suche()}
   <p>{t('The search field at the top finds bands, songs, playlists and music worlds – and understands moods:')}</p>
   <Bullets>
-    <li>{@html t('<b>“calm kids’ songs”</b> or <b>“medieval party”</b> – if something matches, <b>Create as mix</b> appears at the top.')}</li>
+    <li>{@html t('<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.')}</li>
     <li>{@html t('<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.')}</li>
     <li>{@html t('<b>A line of the lyrics</b>, such as “hands up in the air” – finds the song by its words.')}</li>
   </Bullets>
@@ -171,7 +171,7 @@
 {/snippet}
 
 {#snippet welten()}
-  <p>{@html t('A <b>music world</b> groups similar bands, such as “Medieval” with Saltatio Mortis and In Extremo. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.')}</p>
+  <p>{@html t('A <b>music world</b> groups similar bands, such as “Rock classics” with Queen and AC/DC. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.')}</p>
   <Bullets>
     <li>{@render rich(t('<Ui icon="dice">Daily Mix</Ui> – a mix from this world with one tap, new every day.'))}</li>
     <li>{@render rich(t('<Ui icon="heart">Like</Ui> – saves the world as a favorite world in your profile.'))}</li>

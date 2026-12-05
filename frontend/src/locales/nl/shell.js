@@ -293,8 +293,8 @@ export default {
     'Kant-en-klare suggesties die passen bij je voorkeuren en het seizoen – één klik maakt ze aan.',
   'Music worlds':
     'Muziek­werelden',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.':
-    'Wie speelt wat: kinderrock, middeleeuws, … Typische bands herkent Tuttiphon zelf.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.':
+    'Wie speelt wat: kinderrock, jazz, … Typische bands herkent Tuttiphon zelf.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Voor wie de playlists zijn: één persoon per Navidrome-account, met favoriete werelden en “Liever niet” – en als je wilt het gezin, waarvan de playlists voor iedereen zijn. Op de telefoon onder “Meer”.',
   'Statistics & recap':
@@ -325,8 +325,8 @@ export default {
     'Je playlists en de gezinsplaylists. Tik erop: even luisteren, de cover wijzigen of aanpassen.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.':
     'Kant-en-klare suggesties die passen bij je smaak en het seizoen. “Maken” voegt ze toe, ✕ verbergt ze.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.':
-    'Je muziek gesorteerd op soort, bijvoorbeeld kinderliedjes of middeleeuws. Hier zie je welke bands erbij horen en kun je er een playlist van maken.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.':
+    'Je muziek gesorteerd op soort, bijvoorbeeld kinderliedjes of jazz. Hier zie je welke bands erbij horen en kun je er een playlist van maken.',
   'My statistics':
     'Mijn statistieken',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.':

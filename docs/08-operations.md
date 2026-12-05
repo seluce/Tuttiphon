@@ -145,7 +145,7 @@ The image is built in two stages:
 
 | Entry | Value |
 |---|---|
-| Environment | `TUTTIPHON_DOCKER=1`, `TUTTIPHON_DATA=/config`, `TUTTIPHON_BASE=/nas`, `TUTTIPHON_MODELS=/app/models`, `TZ=Europe/Berlin`, `HOME=/tmp`, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1` |
+| Environment | `TUTTIPHON_DOCKER=1`, `TUTTIPHON_DATA=/config`, `TUTTIPHON_BASE=/nas`, `TUTTIPHON_MODELS=/app/models`, `TZ=Etc/UTC`, `HOME=/tmp`, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1` |
 | Folders | `/config`, `/music`, `/archive` and `/backup` are created; `/config` is writable for everyone in the image (`chmod 777`); `/app/models` with the AI models |
 | `USER` | `1000:1000` – the image doesn't run as root by default; `user:` in `docker-compose.yaml` overrides it |
 | `VOLUME` | `/config` (music folder, archive and backups are mounted via `docker-compose.yaml`) |
@@ -315,7 +315,7 @@ For each of the three folders: **environment > settings > default**.
 | Archive | `ARCHIVE_DIR` | `settings.paths.archive` | `Archiv` | the folder above the music folder |
 
 ```json
-"paths": { "music": "/volume1/Musik", "playlists": "00_SmartPlaylists", "archive": "Musik-Archiv" }
+"paths": { "music": "/volume1/music", "playlists": "00_SmartPlaylists", "archive": "music-archive" }
 ```
 
 Empty values (`""`) mean “not set”. The settings validation rejects relative paths containing `..`.

@@ -39,10 +39,6 @@ RADIO_SOUND_MIN = 0.4    # radio: bands that sound like the seed band from here 
 SOUND_WEIGHT = 0.15      # share of the sound similarity in the match rate of the classification
 
 
-def _norm(s):
-    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
-
-
 def _tags(name):
     a = bandinfo.artist(name)
     return {t: c for t, c in (a or {}).get("tags", []) if t not in NOISE and c >= 5}

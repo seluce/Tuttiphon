@@ -165,7 +165,7 @@ export default {
   'Discover': 'Entdecken',
   'Ready-made suggestions matching your preferences and the season – one click creates them.': 'Fertige Vorschläge passend zu euren Vorlieben und zur Jahreszeit – ein Klick legt sie an.',
   'Music worlds': 'Musikwelten',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.': 'Wer spielt: Kinder-Rock, Mittelalter, … Typische Bands erkennt Tuttiphon selbst.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.': 'Wer spielt: Kinder-Rock, Jazz, … Typische Bands erkennt Tuttiphon selbst.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Für wen die Playlists sind: eine Person je Navidrome-Konto, mit Lieblingswelten und „Mag nicht“ – und auf Wunsch die Familie, deren Playlists für alle sind. Am Handy unter „Mehr“.',
   'Statistics & recap': 'Statistik & Rückblick',
@@ -183,7 +183,7 @@ export default {
   'Your playlists and the family playlists. Tap: listen in, change the cover or adjust.':
     'Deine Playlists und die Familien-Playlists. Antippen: reinhören, Cover ändern oder anpassen.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.': 'Fertige Vorschläge passend zu deinem Geschmack und zur Jahreszeit. „Anlegen“ legt sie für dich an, ✕ blendet sie aus.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.': 'Eure Musik nach Art sortiert, zum Beispiel Kinderlieder oder Mittelalter. Hier siehst du, welche Bands dazugehören, und kannst daraus eine Playlist machen.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.': 'Eure Musik nach Art sortiert, zum Beispiel Kinderlieder oder Jazz. Hier siehst du, welche Bands dazugehören, und kannst daraus eine Playlist machen.',
   'My statistics': 'Meine Statistik',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.': 'Was du am meisten hörst – mit Rückblick auf diese Woche, die letzten 30 Tage und das Jahr. Am Handy unter „Mehr“.',
   'My profile': 'Mein Profil',

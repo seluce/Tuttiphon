@@ -133,7 +133,7 @@ export default {
   'My statistics are empty.': 'Meine Statistik ist leer.',
   'Then Tuttiphon doesn’t have your password: turn on “Statistics & stars” under Settings → My account. Or you haven’t listened to anything since. Your music app has to report plays to the server (“Scrobbling”); that’s normally on.':
     'Dann fehlt Tuttiphon dein Passwort: unter Einstellungen → Mein Konto „Statistik & Sterne“ einschalten. Oder du hast seitdem noch nichts gehört. Deine Musik-App muss Wiedergaben an den Server melden („Scrobbling“); das ist normalerweise an.',
-  'Tuttiphon detects them itself from your library – such as 80s hits, Eurodance or German rap – and sorts new bands in by itself. The worlds you listen to are at the very front.': 'Tuttiphon erkennt sie selbst aus eurer Bibliothek – etwa 80er-Hits, Eurodance oder Deutschrap – und ordnet neue Bands von selbst ein. Die Welten, die du hörst, stehen ganz vorne.',
+  'Tuttiphon detects them itself from your library – such as 80s hits, rock classics or hip-hop – and sorts new bands in by itself. The worlds you listen to are at the very front.': 'Tuttiphon erkennt sie selbst aus eurer Bibliothek – etwa 80er-Hits, Rock-Klassiker oder Hip-Hop – und ordnet neue Bands von selbst ein. Die Welten, die du hörst, stehen ganz vorne.',
   'A band is missing or in the wrong place.': 'Eine Band fehlt oder ist falsch einsortiert.',
   'The administrator looks after the music worlds for everyone – just let them know. For yourself, you can mark a band as “Favorite” or “never” in the band window.': 'Musikwelten pflegt der Administrator für alle – sag ihm einfach Bescheid. Für dich selbst kannst du eine Band im Band-Fenster als „Liebling“ oder „nie“ markieren.',
   'Yes: “Undo” in the message at the bottom. Deleted playlists stay in the trash for 30 days and can be restored until then.': 'Ja: „Rückgängig“ in der Meldung unten. Gelöschte Playlists liegen 30 Tage im Papierkorb und lassen sich so lange wiederherstellen.',
@@ -142,7 +142,7 @@ export default {
   'Why is a song missing from my child’s playlists?': 'Warum fehlt ein Song in den Playlists meines Kindes?',
   'If kid-safe mode is on in the profile, songs with explicit lyrics stay out. The administrator can allow individual songs.': 'Ist im Profil der Kinderschutz an, bleiben Songs mit derben Texten draußen. Der Administrator kann einzelne Songs erlauben.',
   'Music world': 'Musikwelt',
-  'Who plays: a group of similar bands, e.g. kids’ rock or medieval.': 'Wer spielt: eine Gruppe ähnlicher Bands, z. B. Kinder-Rock oder Mittelalter.',
+  'Who plays: a group of similar bands, e.g. kids’ rock or jazz.': 'Wer spielt: eine Gruppe ähnlicher Bands, z. B. Kinder-Rock oder Jazz.',
   'Vibe': 'Richtung',
   'What plays: mood, occasion, decade, season.': 'Was läuft: Stimmung, Anlass, Jahrzehnt, Jahreszeit.',
   'Scene': 'Szene',
@@ -232,8 +232,8 @@ export default {
     '<b>Autofahrt</b> und <b>Was alle mögen</b> – für die Familie: Musik, die allen gefällt.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Ganz unten zeigt „Könnte dir auch gefallen“ Bands, die noch nicht in eurer Bibliothek sind – gefällt dir eine, sag dem Administrator Bescheid.',
-  '<b>“calm kids’ songs”</b> or <b>“medieval party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
-    '<b>„ruhige Kinderlieder“</b> oder <b>„Party Mittelalter“</b> – passt etwas, steht oben <b>Als Mix anlegen</b>.',
+  '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
+    '<b>„ruhige Kinderlieder“</b> oder <b>„Party Rock“</b> – passt etwas, steht oben <b>Als Mix anlegen</b>.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':
     '<b>„zum Einschlafen“</b>, <b>„ohne Gesang“</b> oder <b>„ruhige Klaviermusik“</b> – findet Songs nach ihrem Klang.',
   '<b>A line of the lyrics</b>, such as “hands up in the air” – finds the song by its words.':
@@ -254,8 +254,8 @@ export default {
     '<b>Hören zählt:</b> Was du in deiner Musik-App hörst, prägt deine Statistik, deinen Geschmack und deine Mixe.',
   '<b>Radio and smart queue by sound:</b> when your music app asks Navidrome for similar songs – Instant Mix, song radio –, the next songs come from Tuttiphon: picked for you and with variety between bands. In Symfonium, turn on “Use similar tracks for Radio Mix” for the server (Manage media providers) and choose “Sonic Analysis” for the smart queue in the player.':
     '<b>Radio und intelligente Warteschlange nach Klang:</b> Fragt deine Musik-App Navidrome nach ähnlichen Songs – Instant Mix, Song-Radio –, kommen die nächsten Songs von Tuttiphon: passend für dich und mit Abwechslung zwischen den Bands. In Symfonium dafür für den Server „Ähnliche Titel für Radio-Mix verwenden“ einschalten (Medienquellen verwalten) und im Player bei der intelligenten Warteschlange „Basierend auf Sonic Analysis“ wählen.',
-  'A <b>music world</b> groups similar bands, such as “Medieval” with Saltatio Mortis and In Extremo. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.':
-    'Eine <b>Musikwelt</b> fasst ähnliche Bands zusammen, etwa „Mittelalter“ mit Saltatio Mortis und In Extremo. Unter <a class="link" href="#/welten">Musikwelten</a> stehen die, die du hörst, vorne.',
+  'A <b>music world</b> groups similar bands, such as “Rock classics” with Queen and AC/DC. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.':
+    'Eine <b>Musikwelt</b> fasst ähnliche Bands zusammen, etwa „Rock-Klassiker“ mit Queen und AC/DC. Unter <a class="link" href="#/welten">Musikwelten</a> stehen die, die du hörst, vorne.',
   '<b>Tap a band</b> – albums, similar bands and <Ui icon="radio">Start radio</Ui>.':
     '<b>Band antippen</b> – Alben, ähnliche Bands und <Ui icon="radio">Radio starten</Ui>.',
   '<a class="link" href="#/statistik">My statistics</a> shows your most played bands, songs and albums – and <b>forgotten favorites</b> you haven’t heard in a long time, as a playlist with one tap.':

@@ -101,8 +101,8 @@ export default {
   'Tuttiphon loads similar bands and tags for at most this long, per source. The first pass can take an hour or longer – the night analysis does it on the side.':
     'So lange lädt Tuttiphon höchstens ähnliche Bands und Tags, je Quelle. Der erste Durchgang kann eine Stunde oder länger dauern – die Nachtanalyse erledigt ihn nebenbei.',
   'Music worlds': 'Musikwelten',
-  'From genres, tags, AI music style, language and decade, Tuttiphon recognizes which music worlds your library offers – such as 80s hits, Eurodance, German rap or Schlager & party – and classifies every band. New bands go into their world on their own.':
-    'Tuttiphon erkennt aus Genres, Tags, KI-Musikstil, Sprache und Jahrzehnt, welche Musikwelten eure Bibliothek hergibt – etwa 80er-Hits, Eurodance, Deutschrap oder Schlager & Party – und ordnet jede Band ein. Neue Bands kommen von selbst in ihre Welt.',
+  'From genres, tags, AI music style, language and decade, Tuttiphon recognizes which music worlds your library offers – such as 80s hits, rock classics, hip-hop or kids’ music – and classifies every band. New bands go into their world on their own.':
+    'Tuttiphon erkennt aus Genres, Tags, KI-Musikstil, Sprache und Jahrzehnt, welche Musikwelten eure Bibliothek hergibt – etwa 80er-Hits, Rock-Klassiker, Hip-Hop oder Kindermusik – und ordnet jede Band ein. Neue Bands kommen von selbst in ihre Welt.',
   'Create music worlds automatically': 'Musikwelten von selbst anlegen',
   'From 4 bands and 60 songs, or from just 2 bands if someone listens to them a lot. Deleted worlds don’t come back.': 'Ab 4 Bands und 60 Songs, oder schon ab 2 Bands, wenn jemand sie viel hört. Gelöschte Welten kommen nicht wieder.',
   'Classify new bands': 'Neue Bands einordnen',

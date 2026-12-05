@@ -20,7 +20,8 @@ the [technical handbook](README.md).
 A playlist is **music world × vibe × person** – for example *The 90s × Good mood for the family*.
 
 - **Music worlds** form on their own from your library: genres, tags, the AI's music styles, the language of
-  the lyrics and the decade. A catalog of 30 scenes knows their typical bands, so new albums join automatically.
+  the lyrics and the decade. A catalog of 46 scenes – international ones plus pop and rap in each language of the
+  interface – knows their typical bands, so new albums join automatically.
 - **Vibes** narrow it down: genres, topics, seasons, decades – or the sound itself (calm, danceable, falling asleep,
   in the background …).
 - **Smart playlists** are written as Navidrome `.nsp` files; Navidrome re-evaluates them whenever they are loaded.
@@ -73,8 +74,8 @@ as soon as a synced version turns up, a `.txt` next to an `.lrc` with real synce
 weren't found are retried later, staggered.
 
 The lyrics are also **analyzed**: a search across all lyrics finds a song by a line, the language of the lyrics helps
-to form music worlds such as *German rap*, and the **kid-safe mode** keeps songs with explicit words out of
-children's playlists (with a list to allow single songs again).
+to form music worlds such as *French rap* or *Polish pop & rock*, and the **kid-safe mode** keeps songs with explicit
+words in any of the eight languages out of children's playlists (with a list to allow single songs again).
 
 ## Understanding the music
 
@@ -156,11 +157,11 @@ choice below – the most accurate model is not always the right one if it needs
 | Search by description | music worlds, moods, styles, themes and instruments the AI already found | **CLAP** text-to-music models – measured on a real library: about half of the top 10 fit, the text side only understands English, and the image would grow by 0.6–2 GB |
 
 One embedding pass of Discogs-EffNet feeds all AI classifiers at once, so each additional property costs almost
-nothing. On the reference NAS the first full pass over a large library takes about a week of nights; after that only
+nothing. On a small NAS (Intel N100) the first full pass over a large library takes about a week of nights; after that only
 new songs are analyzed. The AI runs as a separate, low-priority process limited to a few cores and frees its memory
 when it is done.
 
 Search by description ("calm guitar by the campfire") was tested with MTG's current CLAP model on 300 songs from a
-real library. It would run on the N100 (about 1.6 s per song with ONNX Runtime), but it was only reliable for what
+real library. It would run on such a NAS (about 1.6 s per song with ONNX Runtime), but it was only reliable for what
 Tuttiphon already covers – children's songs, Eurodance, workout music – and weak on the new things it was meant for,
 such as choirs, bagpipes or growling vocals. It may come back as an option when the models get better.

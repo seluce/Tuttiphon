@@ -14,8 +14,8 @@ export default {
     'Muziekwereld',
   'Who’s playing?':
     'Wie speelt er?',
-  'Kids’ rock, medieval, rock …':
-    'Kinderrock, middeleeuws, rock …',
+  'Kids’ rock, jazz, metal …':
+    'Kinderrock, jazz, metal …',
   'Vibe':
     'Sfeer',
   'What’s on?':
@@ -30,8 +30,8 @@ export default {
     'Gezin, Alex, Mia …',
   'Which music?':
     'Welke muziek?',
-  'Kids’ songs, medieval, rock …':
-    'Kinderliedjes, middeleeuws, rock …',
+  'Kids’ songs, jazz, rock …':
+    'Kinderliedjes, jazz, rock …',
   'Which mood?':
     'Welke stemming?',
   'Party, calm, Christmas …':
@@ -122,8 +122,8 @@ export default {
     'De makkelijkste weg is de assistent onder <a class="link" href="#/neu">Nieuwe playlist</a>. Die vraagt stap voor stap – “Voor wie?” alleen als er meerdere personen zijn:',
   '<b>For whom?</b> – a person’s playlist is only theirs, and the stars of their account count; a family playlist is for everyone.':
     '<b>Voor wie?</b> – de playlist van een persoon is alleen van die persoon, en de sterren van diens account tellen; een gezinsplaylist is voor iedereen.',
-  '<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Medieval” or several together. “All” takes the whole library.':
-    '<b>Muziekwereld</b> – wie er speelt: bijv. “Kinderrock”, “Middeleeuws” of meerdere samen. “Alle” neemt de hele bibliotheek.',
+  '<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Jazz” or several together. “All” takes the whole library.':
+    '<b>Muziekwereld</b> – wie er speelt: bijv. “Kinderrock”, “Jazz” of meerdere samen. “Alle” neemt de hele bibliotheek.',
   '<b>Vibe</b> – what’s on: e.g. “Party”, “Calm”, “Christmas”. The numbers show how many songs fit.':
     '<b>Sfeer</b> – wat er speelt: bijv. “Feest”, “Rustig”, “Kerst”. De cijfers laten zien hoeveel nummers passen.',
   '<b>Finishing touches</b> – name, <b>smart playlist or mix</b>, hits only or everything, add or remove single bands. On the right you see right away what comes out.':
@@ -298,14 +298,14 @@ export default {
     'Op de pagina van de playlist “…” → “Cover”: een <b>mozaïek</b> van albumcovers, een <b>bandfoto</b>, een <b>kleurverloop</b> of de <b>albumcover</b> – of <b>je eigen afbeelding</b>.',
   'Designed covers renew themselves when the playlist changes; formats such as discovered or album of the week bring a cover of their own. A picture set in Navidrome itself stays, “Navidrome default” removes the cover.':
     'Ontworpen covers vernieuwen zich als de playlist verandert; formats zoals Ontdekt of Album van de week hebben een eigen cover. Een afbeelding die in Navidrome zelf is ingesteld, blijft; “Navidrome-standaard” haalt de cover weg.',
-  '<b>Combined:</b> “calm kids’ songs” or “party medieval” – <b>Create as mix</b> appears at the top.':
-    '<b>Gecombineerd:</b> “rustige kinderliedjes” of “feest middeleeuws” – <b>Als mix maken</b> verschijnt bovenaan.',
+  '<b>Combined:</b> “calm kids’ songs” or “party rock” – <b>Create as mix</b> appears at the top.':
+    '<b>Gecombineerd:</b> “rustige kinderliedjes” of “feest rock” – <b>Als mix maken</b> verschijnt bovenaan.',
   '<b>By sound:</b> “for falling asleep”, “without vocals” or “calm piano music”.':
     '<b>Op klank:</b> “om in slaap te vallen”, “zonder zang” of “rustige pianomuziek”.',
   '<b>In the lyrics:</b> one line is enough, such as “hands up in the air”.':
     '<b>In de songtekst:</b> één regel is genoeg, zoals “handen in de lucht”.',
-  'A music world groups bands, such as “Medieval” with Saltatio Mortis and In Extremo. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.':
-    'Een muziekwereld brengt bands samen, zoals “Middeleeuws” met Saltatio Mortis en In Extremo. <b>Muziekwerelden ontstaan vanzelf:</b> op basis van genres, ListenBrainz, AI en taal herkent Tuttiphon wat je bibliotheek biedt – en zet nieuwe bands in hun wereld.',
+  'A music world groups bands, such as “Rock classics” with Queen and AC/DC. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.':
+    'Een muziekwereld brengt bands samen, zoals “Rockklassiekers” met Queen en AC/DC. <b>Muziekwerelden ontstaan vanzelf:</b> op basis van genres, ListenBrainz, AI en taal herkent Tuttiphon wat je bibliotheek biedt – en zet nieuwe bands in hun wereld.',
   'Worlds Tuttiphon created carry the {auto} badge; rename or delete them – a deleted one won’t come back.':
     'Werelden die Tuttiphon heeft gemaakt, hebben het label {auto}; hernoem of verwijder ze – een verwijderde komt niet terug.',
   '{new} creates a world of your own; {rebuild} puts a changed world together from its scene again.':

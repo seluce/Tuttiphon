@@ -7,7 +7,7 @@ All lyrics of the library are in a full-text index (SQLite FTS5, state/liedtexte
   after every lyrics run, at the daily refresh and at the first search (then in the background)
 * search(q): songs whose text contains all words, with the matching line
 * derb(): songs with rude lyrics (kid-safe mode) – detected by a word list; what the administrator allows does not count
-* languages(): language per song (German/English) – for the automatic music worlds (autowelten.py)
+* languages(): language per song (the eight of the interface) – for the automatic music worlds (autowelten.py)
 """
 import hashlib
 import json
@@ -22,6 +22,7 @@ from .config import STATE_DIR, read_text
 from .i18n import _s
 
 DB_FILE = STATE_DIR / "liedtexte.db"
+MARKS = 2                 # version of the word lists and the language detection – a new one marks every song again
 MAX_BYTES = 512 * 1024    # larger files are not lyrics
 RETRY_SECONDS = 6 * 3600  # start reading in on its own at most every 6 hours
 _lock = threading.Lock()
@@ -30,22 +31,73 @@ _state = {"running": False, "error": None, "soon": 0, "gen": 0}
 _derb_cache = {"stamp": None, "ids": frozenset()}
 
 # Rude words: one from STRONG is enough, from MILD only two hits or more. Searched at the start of a word – "Scheißegal"
-# counts, "Marsch" does not. Word lists and patterns are data (they match German and English lyrics).
+# counts, "Marsch" does not; a trailing "!" means the whole word only ("kut!" – not "Kutsche"). Every list is checked
+# on every text, so no entry may start an ordinary word of another language. Word lists and patterns are data.
 # i18n-ignore-start
-STRONG = ("fick", "gefickt", "fotze", "hurensohn", "hure", "nutte", "schlampe", "wichs", "arschfick", "schwuchtel",
-          "missgeburt", "titten", "muschi", "porno", "fuck", "motherfuck", "cunt", "bitch", "whore", "slut", "nigga",
-          "nigger", "faggot")
-MILD = ("scheiß", "scheiss", "arschloch", "shit", "bullshit", "asshole", "bastard", "verpiss", "pisser", "wixer")
-_STRONG_RE = re.compile(r"(?<![a-zäöüß])(?:" + "|".join(STRONG) + r")", re.I)
-_MILD_RE = re.compile(r"(?<![a-zäöüß])(?:" + "|".join(MILD) + r")", re.I)
-_WORD_RE = re.compile(r"(?<![a-zäöüß])(?:" + "|".join(STRONG + MILD) + r")[a-zäöüß]*", re.I)   # whole word for showing
+STRONG = (
+    # German
+    "fick", "gefickt", "fotze", "hurensohn", "hure", "nutte", "schlampe", "wichs", "arschfick", "schwuchtel",
+    "missgeburt", "titten", "muschi", "porno",
+    # English
+    "fuck", "motherfuck", "cunt", "bitch", "whore", "slut", "nigga", "nigger", "faggot",
+    # French
+    "putain", "putes", "fils de pute", "sale pute", "salope", "encul", "niqu", "pédé",
+    # Spanish
+    "puta", "joder", "jodid", "coño", "cabrón", "cabron", "maricón", "maricon", "chinga",
+    # Italian
+    "cazz", "fott", "vaffancul", "fancul", "puttan", "minchi", "frocio", "froci",
+    # Portuguese
+    "caralh", "foder", "fodid", "foda", "buceta", "viado", "arrombad",
+    # Dutch
+    "kut!", "kutwijf", "kutzooi", "neuk", "geneukt", "hoer!", "hoeren", "slet!", "sletje", "kankerlijer",
+    "teringlijer", "flikker!", "kutje",
+    # Polish
+    "kurw", "skurw", "pierdol", "spierdal", "wypierdal", "zapierdal", "odpierdal", "rozpierdal", "jeba", "jebi",
+    "jebn", "zajeb", "wyjeb", "pojeb", "odjeb", "chuj", "pizd", "dziwk",
+)
+MILD = (
+    "scheiß", "scheiss", "arschloch", "verpiss", "pisser", "wixer",          # German
+    "shit", "bullshit", "asshole", "bastard",                                # English
+    "merde", "connard", "connasse", "foutre", "salaud", "bordel",            # French
+    "mierda", "gilipoll", "pendej", "cojon", "cojón", "carajo",              # Spanish ("hostia" is in hymns too)
+    "merda", "stronz", "coglion",                                            # Italian
+    "porra", "bosta",                                                        # Portuguese
+    "klootzak", "godverdomme", "verdomme", "tyfus", "kolere",                # Dutch
+    "gówno", "gowno", "dupa", "dupek", "dupy", "sukinsyn",                   # Polish
+)
+
+
+def _words(words):
+    return "|".join(re.escape(w[:-1]) + r"(?![^\W\d_])" if w.endswith("!") else re.escape(w) for w in words)
+
+
+_START = r"(?<![^\W\d_])"   # not right after a letter (of any language)
+_STRONG_RE = re.compile(_START + "(?:" + _words(STRONG) + ")", re.I)
+_MILD_RE = re.compile(_START + "(?:" + _words(MILD) + ")", re.I)
+_WORD_RE = re.compile(_START + "(?:" + _words(STRONG + MILD) + r")[^\W\d_]*", re.I)   # whole word for showing
 _LRC_TIME = re.compile(r"\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]|<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>")
 _LRC_TAG = re.compile(r"^\s*\[[a-z]{2,8}:[^\]]*\]\s*$", re.I)
-# frequent short words – if the German ones clearly outweigh the others, the text is German (and vice versa)
-DE_WORDS = frozenset("und der die das ich nicht ist ein eine du wir mit auf für im dem den zu sich mein dein wie was wenn noch "
-                     "nur auch schon mal kein ja nein bin bist sind hab habe hat zum vom über unter".split())
-EN_WORDS = frozenset("the and you i is not a to of in my your me we it on for be with that this love all no do don t can "
-                     "will just are what so oh".split())
+# Frequent short words per language – the language whose words clearly outweigh the others is the text's. Words that
+# are common in two of the languages ("de", "que", "il", "nie", "ja" …) are left out.
+LANG_WORDS = {
+    "de": frozenset("und der die das ich nicht ist ein eine du wir mit auf für im dem den zu sich mein dein wie was wenn "
+                    "noch nur auch schon mal kein ja nein bin bist sind hab habe hat zum vom über unter".split()),
+    "en": frozenset("the and you i is not a to of in my your me we it on for be with that this love all no do don t can "
+                    "will just are what so oh".split()),
+    "fr": frozenset("je elle nous vous une dans pour avec suis moi toi mon ton pas est c'est j'ai quand comme tout rien "
+                    "jamais toujours être très".split()),
+    "es": frozenset("el los las y pero muy eres estoy quiero soy siempre cuando ella ahora contigo tengo también qué "
+                    "mí".split()),
+    "it": frozenset("che sono gli della nel anche perché questo più io voglio niente ancora così mio tuo di ti amore "
+                    "cuore sto stai".split()),
+    "pt": frozenset("não eu você meu minha uma os em ao sou estou tudo quero nós vou tão então isso pra seu sua ela "
+                    "agora coração também".split()),
+    "nl": frozenset("het een ik jij niet van dat op voor maar mijn zijn ook naar hij wij heb niks nooit altijd jou jouw "
+                    "weet wil".split()),
+    "pl": frozenset("się że jest jak mnie ty tak ale już mój moja tylko kiedy ciebie będzie gdy czy dla jestem mam bo "
+                    "co".split()),
+}
+_TOKEN = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")   # words of every language ("c'est" stays one)
 # i18n-ignore-end
 _lang_cache = {"stamp": None, "langs": {}}
 _schema_lock = threading.Lock()
@@ -86,14 +138,30 @@ def _set_aside(e):
     events.say(_s("⚠ Lyrics index damaged ({error}) – set aside as {name}, it is built anew.", error=e, name=broken.name))
 
 
+def lang_counts(text):
+    """Language -> how many of its frequent words the text has."""
+    from collections import Counter
+    out = Counter()
+    for w in _TOKEN.findall((text or "").lower()):
+        for lang, words in LANG_WORDS.items():
+            if w in words:
+                out[lang] += 1
+    return out
+
+
 def lang_of(text):
-    """'de', 'en' or None (too little text or mixed) – by the most frequent short words."""
-    words = re.findall(r"[a-zäöüß']+", (text or "").lower())   # i18n-ignore
-    de = sum(w in DE_WORDS for w in words)
-    en = sum(w in EN_WORDS for w in words)
-    if de + en < 6:
+    """'de', 'en', 'fr', 'es', 'it', 'pt', 'nl', 'pl' or None (too little text or mixed) – by the most frequent short
+    words."""
+    return pick_lang(lang_counts(text), 6)
+
+
+def pick_lang(counts, least, top_least=1):
+    """The language that clearly leads (one and a half times the next one) – with at least `least` words in all and
+    `top_least` of its own."""
+    if sum(counts.values()) < least:
         return None
-    return "de" if de > 1.5 * en else "en" if en > 1.5 * de else None
+    (top, n), (_, m) = (counts.most_common(2) + [(None, 0), (None, 0)])[:2]
+    return top if n >= max(1, top_least) and n > 1.5 * m else None
 
 
 def plain(raw):
@@ -237,6 +305,26 @@ def update(lib, cfg=None, log=lambda *_: None, stop=None):
             _state["running"] = False
 
 
+def _remark(con):
+    """Word lists or language detection changed (MARKS): mark every song of the index again, from the text kept there.
+    -> number of songs."""
+    if con.execute("PRAGMA user_version").fetchone()[0] >= MARKS:
+        return 0
+    n, last = 0, 0
+    while True:
+        rows = con.execute("SELECT rowid, song, text FROM texts WHERE rowid > ? ORDER BY rowid LIMIT 500", (last,)).fetchall()
+        if not rows:
+            break
+        for last, sid, text in rows:
+            con.execute("UPDATE files SET rude = ?, lang = ? WHERE song = ?",
+                        (int(bool(text) and rude(text)), lang_of(text[:800]) if text else None, sid))
+        n += len(rows)
+        con.commit()
+    con.execute(f"PRAGMA user_version = {MARKS}")
+    con.commit()
+    return n
+
+
 def _update(lib, root, log, stop):
     embedded = getattr(lib, "embedded_lyrics", lambda: {})()
     listing = {}
@@ -255,6 +343,8 @@ def _update(lib, root, log, stop):
 
     con = _connect()
     try:
+        if _remark(con):
+            _state["gen"] += 1
         known = {song: (src, stamp) for song, src, stamp in con.execute("SELECT song, src, stamp FROM files")}
         seen, changed, t0 = set(), 0, time.time()
         for i, s in enumerate(lib.songs):
@@ -434,7 +524,7 @@ def derb(allow=()):
 
 
 def languages():
-    """Song ID -> 'de'/'en' for all songs with a recognizable language. Cached until the index changes."""
+    """Song ID -> language code for all songs with a recognizable language. Cached until the index changes."""
     if not DB_FILE.exists():
         return {}
     try:

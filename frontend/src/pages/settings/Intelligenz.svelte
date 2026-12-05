@@ -294,7 +294,7 @@
   </Card>
 
   <Card title={t('Music worlds')} icon="globe">
-    <p class="muted small">{t('From genres, tags, AI music style, language and decade, Tuttiphon recognizes which music worlds your library offers – such as 80s hits, Eurodance, German rap or Schlager & party – and classifies every band. New bands go into their world on their own.')}</p>
+    <p class="muted small">{t('From genres, tags, AI music style, language and decade, Tuttiphon recognizes which music worlds your library offers – such as 80s hits, rock classics, hip-hop or kids’ music – and classifies every band. New bands go into their world on their own.')}</p>
     <Row label={t('Create music worlds automatically')} hint={t('From 4 bands and 60 songs, or from just 2 bands if someone listens to them a lot. Deleted worlds don’t come back.')}>
       <Toggle label={t('Create music worlds automatically')} obj={wl} key="auto" />
     </Row>

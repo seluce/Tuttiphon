@@ -292,8 +292,8 @@ export default {
     'Gotowe propozycje pasujące do twoich preferencji i pory roku – jedno kliknięcie je tworzy.',
   'Music worlds':
     'Światy muzyczne',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.':
-    'Kto gra co: rock dla dzieci, średniowiecze, … Tuttiphon sam rozpoznaje typowe zespoły.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.':
+    'Kto gra co: rock dla dzieci, jazz, … Tuttiphon sam rozpoznaje typowe zespoły.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Dla kogo są playlisty: jedna osoba na konto Navidrome, z ulubionymi światami i listą „Nie lubię” – a jeśli chcesz, także rodzina, której playlisty są dla wszystkich. Na telefonie w „Więcej”.',
   'Statistics & recap':
@@ -324,8 +324,8 @@ export default {
     'Twoje playlisty i playlisty rodziny. Dotknij: posłuchaj, zmień okładkę albo dostosuj.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.':
     'Gotowe propozycje pasujące do twojego gustu i pory roku. „Utwórz” je dodaje, ✕ ukrywa.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.':
-    'Twoja muzyka posortowana według rodzaju, np. piosenki dla dzieci albo średniowiecze. Tutaj widzisz, które zespoły do niej należą, i możesz zrobić z niej playlistę.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.':
+    'Twoja muzyka posortowana według rodzaju, np. piosenki dla dzieci albo jazz. Tutaj widzisz, które zespoły do niej należą, i możesz zrobić z niej playlistę.',
   'My statistics':
     'Moje statystyki',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.':

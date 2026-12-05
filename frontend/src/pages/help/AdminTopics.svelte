@@ -57,7 +57,7 @@
   <p>{@html t('The easiest way is the assistant under <a class="link" href="#/neu">New playlist</a>. It asks step by step – “For whom?” only when there are several people:')}</p>
   <Steps>
     <li><span>{@html t('<b>For whom?</b> – a person’s playlist is only theirs, and the stars of their account count; a family playlist is for everyone.')}</span></li>
-    <li><span>{@html t('<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Medieval” or several together. “All” takes the whole library.')}</span></li>
+    <li><span>{@html t('<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Jazz” or several together. “All” takes the whole library.')}</span></li>
     <li><span>{@html t('<b>Vibe</b> – what’s on: e.g. “Party”, “Calm”, “Christmas”. The numbers show how many songs fit.')}</span></li>
     <li><span>{@html t('<b>Finishing touches</b> – name, <b>smart playlist or mix</b>, hits only or everything, add or remove single bands. On the right you see right away what comes out.')}</span></li>
   </Steps>
@@ -122,7 +122,7 @@
 {#snippet suche()}
   <p>{t('The search field at the top finds bands, songs, playlists, music worlds and people – and understands moods:')}</p>
   <Bullets>
-    <li>{@html t('<b>Combined:</b> “calm kids’ songs” or “party medieval” – <b>Create as mix</b> appears at the top.')}</li>
+    <li>{@html t('<b>Combined:</b> “calm kids’ songs” or “party rock” – <b>Create as mix</b> appears at the top.')}</li>
     <li>{@html t('<b>By sound:</b> “for falling asleep”, “without vocals” or “calm piano music”.')}</li>
     <li>{@html t('<b>In the lyrics:</b> one line is enough, such as “hands up in the air”.')}</li>
   </Bullets>
@@ -130,7 +130,7 @@
 {/snippet}
 
 {#snippet welten()}
-  <p>{@html t('A music world groups bands, such as “Medieval” with Saltatio Mortis and In Extremo. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.')}</p>
+  <p>{@html t('A music world groups bands, such as “Rock classics” with Queen and AC/DC. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.')}</p>
   <Bullets>
     <li>{@render withUi(t('Worlds Tuttiphon created carry the {auto} badge; rename or delete them – a deleted one won’t come back.'), { auto: ['sparkles', t('created by Tuttiphon')] })}</li>
     <li>{@html t('Kids and audio dramas become <b>separate worlds</b>: they are left out of playlists made from “All”.')}</li>

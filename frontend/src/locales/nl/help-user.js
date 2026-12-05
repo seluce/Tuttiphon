@@ -224,8 +224,8 @@ export default {
     'Mijn statistieken zijn leeg.',
   'Then Tuttiphon doesn’t have your password: turn on “Statistics & stars” under Settings → My account. Or you haven’t listened to anything since. Your music app has to report plays to the server (“Scrobbling”); that’s normally on.':
     'Dan heeft Tuttiphon je wachtwoord niet: schakel “Statistieken & sterren” in onder Instellingen → Mijn account. Of je hebt sindsdien nog nergens naar geluisterd. Je muziek-app moet afspeelbeurten aan de server doorgeven (“Scrobbling”); dat staat normaal gesproken aan.',
-  'Tuttiphon detects them itself from your library – such as 80s hits, Eurodance or German rap – and sorts new bands in by itself. The worlds you listen to are at the very front.':
-    'Tuttiphon herkent ze zelf uit je bibliotheek – zoals hits uit de jaren 80, Eurodance of Duitse rap – en deelt nieuwe bands zelf in. De werelden waar je naar luistert, staan helemaal vooraan.',
+  'Tuttiphon detects them itself from your library – such as 80s hits, rock classics or hip-hop – and sorts new bands in by itself. The worlds you listen to are at the very front.':
+    'Tuttiphon herkent ze zelf uit je bibliotheek – zoals hits uit de jaren 80, rockklassiekers of hiphop – en deelt nieuwe bands zelf in. De werelden waar je naar luistert, staan helemaal vooraan.',
   'A band is missing or in the wrong place.':
     'Er ontbreekt een band of hij staat op de verkeerde plek.',
   'The administrator looks after the music worlds for everyone – just let them know. For yourself, you can mark a band as “Favorite” or “never” in the band window.':
@@ -242,8 +242,8 @@ export default {
     'Als de kindveilige modus in het profiel aan staat, blijven nummers met grove teksten eruit. De beheerder kan losse nummers toestaan.',
   'Music world':
     'Muziekwereld',
-  'Who plays: a group of similar bands, e.g. kids’ rock or medieval.':
-    'Wie speelt er: een groep vergelijkbare bands, bijv. kinderrock of middeleeuws.',
+  'Who plays: a group of similar bands, e.g. kids’ rock or jazz.':
+    'Wie speelt er: een groep vergelijkbare bands, bijv. kinderrock of jazz.',
   'Vibe':
     'Sfeer',
   'What plays: mood, occasion, decade, season.':
@@ -370,8 +370,8 @@ export default {
     '<b>Autorit</b> en <b>Wat iedereen leuk vindt</b> – voor het gezin: muziek waar iedereen van geniet.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Helemaal onderaan toont “Misschien ook iets voor jou” bands die nog niet in de bibliotheek staan – vind je er een leuk, laat het de beheerder weten.',
-  '<b>“calm kids’ songs”</b> or <b>“medieval party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
-    '<b>“rustige kinderliedjes”</b> of <b>“middeleeuws feest”</b> – als er iets past, verschijnt <b>Als mix maken</b> bovenaan.',
+  '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
+    '<b>“rustige kinderliedjes”</b> of <b>“rockfeest”</b> – als er iets past, verschijnt <b>Als mix maken</b> bovenaan.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':
     '<b>“om in slaap te vallen”</b>, <b>“zonder zang”</b> of <b>“rustige pianomuziek”</b> – vindt nummers op klank.',
   '<b>A line of the lyrics</b>, such as “hands up in the air” – finds the song by its words.':
@@ -392,8 +392,8 @@ export default {
     '<b>Luisteren telt:</b> wat je in je muziek-app afspeelt, bepaalt je statistieken, smaak en mixen.',
   '<b>Radio and smart queue by sound:</b> when your music app asks Navidrome for similar songs – Instant Mix, song radio –, the next songs come from Tuttiphon: picked for you and with variety between bands. In Symfonium, turn on “Use similar tracks for Radio Mix” for the server (Manage media providers) and choose “Sonic Analysis” for the smart queue in the player.':
     '<b>Radio en slimme wachtrij op klank:</b> vraagt je muziek-app Navidrome om vergelijkbare nummers – Instant Mix, nummerradio –, dan komen de volgende nummers van Tuttiphon: voor jou gekozen en met afwisseling tussen bands. Schakel daarvoor in Symfonium “Use similar tracks for Radio Mix” in voor de server (“Manage media providers”) en kies in de speler “Sonic Analysis” voor de slimme wachtrij.',
-  'A <b>music world</b> groups similar bands, such as “Medieval” with Saltatio Mortis and In Extremo. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.':
-    'Een <b>muziekwereld</b> brengt vergelijkbare bands samen, zoals “Middeleeuws” met Saltatio Mortis en In Extremo. Onder <a class="link" href="#/welten">Muziekwerelden</a> staan de werelden waar je naar luistert vooraan.',
+  'A <b>music world</b> groups similar bands, such as “Rock classics” with Queen and AC/DC. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.':
+    'Een <b>muziekwereld</b> brengt vergelijkbare bands samen, zoals “Rockklassiekers” met Queen en AC/DC. Onder <a class="link" href="#/welten">Muziekwerelden</a> staan de werelden waar je naar luistert vooraan.',
   '<b>Tap a band</b> – albums, similar bands and <Ui icon="radio">Start radio</Ui>.':
     '<b>Tik op een band</b> – albums, vergelijkbare bands en <Ui icon="radio">Radio starten</Ui>.',
   '<a class="link" href="#/statistik">My statistics</a> shows your most played bands, songs and albums – and <b>forgotten favorites</b> you haven’t heard in a long time, as a playlist with one tap.':

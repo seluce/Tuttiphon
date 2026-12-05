@@ -1,7 +1,7 @@
-"""Detect several Tuttiphon instances (PC and Docker container) and lock runs against each other.
+"""Detect several Tuttiphon instances (e.g. on a computer and in a Docker container) and lock runs against each other.
 
-PC and container do not necessarily share the data folder (PC: data/, container: /config) – but they surely share
-the playlist folder on the NAS share that Navidrome reads. So the announcement and the lock live in a hidden
+Two instances do not necessarily share the data folder (computer: data/, container: /config) – but they surely share
+the playlist folder that Navidrome reads. So the announcement and the lock live in a hidden
 subfolder there: <playlist folder>/.tuttiphon/ (Navidrome skips hidden folders).
 
 * Every instance writes its own file instance-<id>.json every minute with a timestamp and “is a run going on?”.

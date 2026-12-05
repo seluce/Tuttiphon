@@ -34,7 +34,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TUTTIPHON_BASE=/nas \
     TUTTIPHON_MODELS=/app/models \
     HOME=/tmp \
-    TZ=Europe/Berlin
+    TZ=Etc/UTC
 
 WORKDIR /app
 # AI models (30 MB, with checksums) – their own layer so updates do not download them again. From essentia.upf.edu,

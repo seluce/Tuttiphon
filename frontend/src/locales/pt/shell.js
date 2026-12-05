@@ -293,8 +293,8 @@ export default {
     'Sugestões prontas de acordo com as suas preferências e a época do ano – um clique cria-as.',
   'Music worlds':
     'Mundos musicais',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.':
-    'Quem toca o quê: rock infantil, medieval, … O Tuttiphon reconhece sozinho as bandas típicas.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.':
+    'Quem toca o quê: rock infantil, jazz, … O Tuttiphon reconhece sozinho as bandas típicas.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Para quem são as playlists: uma pessoa por conta do Navidrome, com mundos favoritos e aquilo de que não gosta – e, se quiser, a família, cujas playlists são para todos. No telemóvel em «Mais».',
   'Statistics & recap':
@@ -325,8 +325,8 @@ export default {
     'As suas playlists e as playlists da família. Um toque: ouvir um pouco, mudar a capa ou ajustar.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.':
     'Sugestões prontas de acordo com o seu gosto e a época do ano. «Criar» adiciona-as, ✕ oculta-as.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.':
-    'A sua música organizada por tipo, por exemplo canções infantis ou medieval. Aqui vê que bandas lhe pertencem e pode fazer uma playlist a partir dela.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.':
+    'A sua música organizada por tipo, por exemplo canções infantis ou jazz. Aqui vê que bandas lhe pertencem e pode fazer uma playlist a partir dela.',
   'My statistics':
     'As minhas estatísticas',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.':

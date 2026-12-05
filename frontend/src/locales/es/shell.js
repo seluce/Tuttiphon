@@ -293,8 +293,8 @@ export default {
     'Sugerencias listas según tus preferencias y la temporada – un clic las crea.',
   'Music worlds':
     'Mundos musicales',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.':
-    'Quién toca qué: rock infantil, medieval, … Tuttiphon reconoce por su cuenta las bandas típicas.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.':
+    'Quién toca qué: rock infantil, jazz, … Tuttiphon reconoce por su cuenta las bandas típicas.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Para quién son las playlists: una persona por cuenta de Navidrome, con mundos favoritos y «No me gusta» – y, si quieres, la familia, cuyas playlists son para todos. En el teléfono, en «Más».',
   'Statistics & recap':
@@ -325,8 +325,8 @@ export default {
     'Tus playlists y las playlists de la familia. Toca para escuchar, cambiar la portada o ajustar.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.':
     'Sugerencias listas según tu gusto y la temporada. «Crear» las añade, ✕ las oculta.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.':
-    'Tu música ordenada por tipo, por ejemplo canciones infantiles o medieval. Aquí ves qué bandas forman parte y puedes hacer una playlist con ellas.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.':
+    'Tu música ordenada por tipo, por ejemplo canciones infantiles o jazz. Aquí ves qué bandas forman parte y puedes hacer una playlist con ellas.',
   'My statistics':
     'Mis estadísticas',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.':

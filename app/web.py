@@ -2516,8 +2516,8 @@ DAILY_FILE = STATE_DIR / "daily.json"
 
 
 # ---------------------------------------------------------------------------- several instances
-# Tuttiphon can run on the PC and in the Docker container on the NAS. Both write into the same playlist folder –
-# so every instance reports there every minute (app/instances.py), and the other one sees it.
+# Tuttiphon can run twice at once – e.g. on a computer and in a Docker container – writing into the same playlist
+# folder. So every instance reports there every minute (app/instances.py), and the other one sees it.
 heartbeat = instances.heartbeat
 other_instances = instances.others
 IN_DOCKER = instances.IN_DOCKER
@@ -2665,9 +2665,9 @@ def daily_loop():
             _safe(_tidy_daily)   # own logs and caches – even when the container is otherwise in charge
             _safe(stats.purge)   # do not keep song lists of other accounts in memory permanently
             if not IN_DOCKER and any(o["docker"] for o in other_instances()):
-                continue   # the container on the NAS is in charge
+                continue   # the container is in charge
             _safe(_plays_snapshot_daily)
-            _safe(_backup_daily)   # only the instance in charge (not on the PC while a container is running)
+            _safe(_backup_daily)   # only the instance in charge (not on a computer while a container is running)
             _safe(lambda: watch.check(RUNNER))   # folder watch (only when turned on)
             _safe(_night_analysis)
             st = load_config()["settings"]

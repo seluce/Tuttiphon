@@ -6,8 +6,8 @@
   let { admin } = $props()
 
   const cards = $derived(admin
-    ? [['globe', t('Music world'), t('Who’s playing?'), t('Kids’ rock, medieval, rock …')], ['sliders', t('Vibe'), t('What’s on?'), t('Party, calm, Christmas, 80s …')], ['user', t('Person'), t('Who is it for?'), t('Family, Alex, Mia …')]]
-    : [['globe', t('Music world'), t('Which music?'), t('Kids’ songs, medieval, rock …')], ['sliders', t('Vibe'), t('Which mood?'), t('Party, calm, Christmas …')], ['heart', t('Your taste'), t('What do you like?'), t('Favorite bands, dislikes')]])
+    ? [['globe', t('Music world'), t('Who’s playing?'), t('Kids’ rock, jazz, metal …')], ['sliders', t('Vibe'), t('What’s on?'), t('Party, calm, Christmas, 80s …')], ['user', t('Person'), t('Who is it for?'), t('Family, Alex, Mia …')]]
+    : [['globe', t('Music world'), t('Which music?'), t('Kids’ songs, jazz, rock …')], ['sliders', t('Vibe'), t('Which mood?'), t('Party, calm, Christmas …')], ['heart', t('Your taste'), t('What do you like?'), t('Favorite bands, dislikes')]])
 </script>
 
 {#snippet op(sign)}<div class="text-[1.4rem] font-extrabold text-muted max-mobile:hidden">{sign}</div>{/snippet}

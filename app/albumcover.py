@@ -34,7 +34,7 @@ _lock = threading.Lock()
 
 def _ua():
     from .version import VERSION
-    return f"Tuttiphon/{VERSION} (Musikverwaltung fuer Navidrome)"   # sent as it is (HTTP header)
+    return f"Tuttiphon/{VERSION} ( https://github.com/seluce/tuttiphon )"   # sent as it is (HTTP header)
 
 
 def load_state():

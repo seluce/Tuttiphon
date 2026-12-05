@@ -20,7 +20,7 @@ services:
       - /path/to/music-archive:/archive        # CHANGE: originals after converting
       - ./backups:/backup
     environment:
-      TZ: Europe/Berlin                        # CHANGE
+      TZ: Europe/Berlin                        # CHANGE: your time zone
       NAV_URL: "http://192.168.1.10:4533"      # CHANGE: Navidrome as seen from the container
       MUSIC_DIR: /music
       ARCHIVE_DIR: /archive

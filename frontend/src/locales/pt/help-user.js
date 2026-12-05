@@ -224,8 +224,8 @@ export default {
     'As minhas estatísticas estão vazias.',
   'Then Tuttiphon doesn’t have your password: turn on “Statistics & stars” under Settings → My account. Or you haven’t listened to anything since. Your music app has to report plays to the server (“Scrobbling”); that’s normally on.':
     'Nesse caso, falta ao Tuttiphon a sua palavra-passe: ative «Estatísticas e estrelas» em Definições → A minha conta. Ou ainda não ouviu nada desde então. A sua app de música tem de comunicar as reproduções ao servidor («Scrobbling»); normalmente isso está ativo.',
-  'Tuttiphon detects them itself from your library – such as 80s hits, Eurodance or German rap – and sorts new bands in by itself. The worlds you listen to are at the very front.':
-    'O Tuttiphon deteta-os sozinho a partir da sua biblioteca – como êxitos dos anos 80, Eurodance ou rap alemão – e arruma sozinho as bandas novas. Os mundos que ouve aparecem logo à frente.',
+  'Tuttiphon detects them itself from your library – such as 80s hits, rock classics or hip-hop – and sorts new bands in by itself. The worlds you listen to are at the very front.':
+    'O Tuttiphon deteta-os sozinho a partir da sua biblioteca – como êxitos dos anos 80, clássicos do rock ou hip-hop – e arruma sozinho as bandas novas. Os mundos que ouve aparecem logo à frente.',
   'A band is missing or in the wrong place.':
     'Falta uma banda ou está no sítio errado.',
   'The administrator looks after the music worlds for everyone – just let them know. For yourself, you can mark a band as “Favorite” or “never” in the band window.':
@@ -242,8 +242,8 @@ export default {
     'Se o modo seguro para crianças estiver ativo no perfil, as músicas com letras explícitas ficam de fora. O administrador pode permitir músicas individuais.',
   'Music world':
     'Mundo musical',
-  'Who plays: a group of similar bands, e.g. kids’ rock or medieval.':
-    'Quem toca: um grupo de bandas semelhantes, p. ex. rock infantil ou medieval.',
+  'Who plays: a group of similar bands, e.g. kids’ rock or jazz.':
+    'Quem toca: um grupo de bandas semelhantes, p. ex. rock infantil ou jazz.',
   'Vibe':
     'Ambiente',
   'What plays: mood, occasion, decade, season.':
@@ -370,8 +370,8 @@ export default {
     '<b>Viagem de carro</b> e <b>Do que todos gostam</b> – para a família: música de que todos gostam.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Mesmo no fundo, «Também pode gostar» mostra bandas que ainda não estão na biblioteca – se gostar de alguma, avise o administrador.',
-  '<b>“calm kids’ songs”</b> or <b>“medieval party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
-    '<b>«canções infantis calmas»</b> ou <b>«festa medieval»</b> – se algo corresponder, aparece <b>Criar como mix</b> no topo.',
+  '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
+    '<b>«canções infantis calmas»</b> ou <b>«festa rock»</b> – se algo corresponder, aparece <b>Criar como mix</b> no topo.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':
     '<b>«para adormecer»</b>, <b>«sem voz»</b> ou <b>«piano calmo»</b> – encontra músicas pelo som.',
   '<b>A line of the lyrics</b>, such as “hands up in the air” – finds the song by its words.':
@@ -392,8 +392,8 @@ export default {
     '<b>O que ouve conta:</b> o que ouve na sua app de música molda as suas estatísticas, o seu gosto e os seus mixes.',
   '<b>Radio and smart queue by sound:</b> when your music app asks Navidrome for similar songs – Instant Mix, song radio –, the next songs come from Tuttiphon: picked for you and with variety between bands. In Symfonium, turn on “Use similar tracks for Radio Mix” for the server (Manage media providers) and choose “Sonic Analysis” for the smart queue in the player.':
     '<b>Rádio e fila inteligente pelo som:</b> quando a sua app de música pede ao Navidrome músicas semelhantes – Instant Mix, rádio de música –, as músicas seguintes vêm do Tuttiphon: escolhidas para si e com variedade entre bandas. No Symfonium, ative para isso «Use similar tracks for Radio Mix» para o servidor («Manage media providers») e escolha «Sonic Analysis» para a fila inteligente no leitor.',
-  'A <b>music world</b> groups similar bands, such as “Medieval” with Saltatio Mortis and In Extremo. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.':
-    'Um <b>mundo musical</b> agrupa bandas semelhantes, como «Medieval» com Saltatio Mortis e In Extremo. Em <a class="link" href="#/welten">Mundos musicais</a>, os que ouve aparecem primeiro.',
+  'A <b>music world</b> groups similar bands, such as “Rock classics” with Queen and AC/DC. Under <a class="link" href="#/welten">Music worlds</a>, the ones you listen to come first.':
+    'Um <b>mundo musical</b> agrupa bandas semelhantes, como «Clássicos do rock» com Queen e AC/DC. Em <a class="link" href="#/welten">Mundos musicais</a>, os que ouve aparecem primeiro.',
   '<b>Tap a band</b> – albums, similar bands and <Ui icon="radio">Start radio</Ui>.':
     '<b>Toque numa banda</b> – álbuns, bandas semelhantes e <Ui icon="radio">Iniciar rádio</Ui>.',
   '<a class="link" href="#/statistik">My statistics</a> shows your most played bands, songs and albums – and <b>forgotten favorites</b> you haven’t heard in a long time, as a playlist with one tap.':

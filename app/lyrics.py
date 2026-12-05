@@ -26,9 +26,10 @@ from pathlib import Path
 from . import progress
 from .config import STATE_DIR, read_bytes, read_text, write_atomic
 from .i18n import N_, _, _s, _sn
+from .version import VERSION
 from .opus import SKIP_DIRS, music_dir
 
-USER_AGENT = "Tuttiphon/1.0 (Navidrome-Helfer; wie lrcget)"   # sent as it is (HTTP header)
+USER_AGENT = f"Tuttiphon/{VERSION} ( https://github.com/seluce/tuttiphon )"   # LRCLIB asks for name, version and project page (HTTP header)
 STATE_FILE = STATE_DIR / "lyrics.json"
 INSTRUMENTAL = "[au: instrumental]\n"
 PROVIDERS = {

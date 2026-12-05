@@ -14,8 +14,8 @@ export default {
     'Mundo musical',
   'Who’s playing?':
     '¿Quién toca?',
-  'Kids’ rock, medieval, rock …':
-    'Rock infantil, medieval, rock …',
+  'Kids’ rock, jazz, metal …':
+    'Rock infantil, jazz, metal …',
   'Vibe':
     'Ambiente',
   'What’s on?':
@@ -30,8 +30,8 @@ export default {
     'Familia, Alex, Mia …',
   'Which music?':
     '¿Qué música?',
-  'Kids’ songs, medieval, rock …':
-    'Canciones infantiles, medieval, rock …',
+  'Kids’ songs, jazz, rock …':
+    'Canciones infantiles, jazz, rock …',
   'Which mood?':
     '¿Qué estado de ánimo?',
   'Party, calm, Christmas …':
@@ -122,8 +122,8 @@ export default {
     'Lo más fácil es el asistente de <a class="link" href="#/neu">Nueva playlist</a>. Pregunta paso a paso – «¿Para quién?» solo cuando hay varias personas:',
   '<b>For whom?</b> – a person’s playlist is only theirs, and the stars of their account count; a family playlist is for everyone.':
     '<b>¿Para quién?</b> – la playlist de una persona es solo suya y cuentan las estrellas de su cuenta; una playlist de la familia es para todos.',
-  '<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Medieval” or several together. “All” takes the whole library.':
-    '<b>Mundo musical</b> – quién toca: p. ej. «Rock infantil», «Medieval» o varios juntos. «Todos» toma toda la biblioteca.',
+  '<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Jazz” or several together. “All” takes the whole library.':
+    '<b>Mundo musical</b> – quién toca: p. ej. «Rock infantil», «Jazz» o varios juntos. «Todos» toma toda la biblioteca.',
   '<b>Vibe</b> – what’s on: e.g. “Party”, “Calm”, “Christmas”. The numbers show how many songs fit.':
     '<b>Ambiente</b> – qué suena: p. ej. «Fiesta», «Tranquilo», «Navidad». Los números indican cuántas canciones encajan.',
   '<b>Finishing touches</b> – name, <b>smart playlist or mix</b>, hits only or everything, add or remove single bands. On the right you see right away what comes out.':
@@ -298,14 +298,14 @@ export default {
     'En la página de la playlist, «…» → «Portada»: un <b>mosaico</b> de portadas de álbumes, una <b>foto de la banda</b>, un <b>degradado</b> o la <b>portada del álbum</b> – o <b>una imagen propia</b>.',
   'Designed covers renew themselves when the playlist changes; formats such as discovered or album of the week bring a cover of their own. A picture set in Navidrome itself stays, “Navidrome default” removes the cover.':
     'Las portadas diseñadas se renuevan cuando cambia la playlist; formatos como Descubierto o Álbum de la semana traen su propia portada. Una imagen puesta en el propio Navidrome se queda; «Predeterminada de Navidrome» quita la portada.',
-  '<b>Combined:</b> “calm kids’ songs” or “party medieval” – <b>Create as mix</b> appears at the top.':
-    '<b>Combinado:</b> «canciones infantiles tranquilas» o «fiesta medieval» – arriba aparece <b>Crear como mix</b>.',
+  '<b>Combined:</b> “calm kids’ songs” or “party rock” – <b>Create as mix</b> appears at the top.':
+    '<b>Combinado:</b> «canciones infantiles tranquilas» o «fiesta rock» – arriba aparece <b>Crear como mix</b>.',
   '<b>By sound:</b> “for falling asleep”, “without vocals” or “calm piano music”.':
     '<b>Por sonido:</b> «para dormir», «sin voz» o «música de piano tranquila».',
   '<b>In the lyrics:</b> one line is enough, such as “hands up in the air”.':
     '<b>En la letra:</b> basta con un verso, como «manos arriba».',
-  'A music world groups bands, such as “Medieval” with Saltatio Mortis and In Extremo. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.':
-    'Un mundo musical agrupa bandas, como «Medieval» con Saltatio Mortis e In Extremo. <b>Los mundos musicales aparecen por sí solos:</b> a partir de géneros, ListenBrainz, IA e idioma, Tuttiphon reconoce lo que ofrece tu biblioteca – y coloca las bandas nuevas en su mundo.',
+  'A music world groups bands, such as “Rock classics” with Queen and AC/DC. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.':
+    'Un mundo musical agrupa bandas, como «Clásicos del rock» con Queen y AC/DC. <b>Los mundos musicales aparecen por sí solos:</b> a partir de géneros, ListenBrainz, IA e idioma, Tuttiphon reconoce lo que ofrece tu biblioteca – y coloca las bandas nuevas en su mundo.',
   'Worlds Tuttiphon created carry the {auto} badge; rename or delete them – a deleted one won’t come back.':
     'Los mundos creados por Tuttiphon llevan la etiqueta {auto}; puedes renombrarlos o eliminarlos – uno eliminado no vuelve.',
   '{new} creates a world of your own; {rebuild} puts a changed world together from its scene again.':

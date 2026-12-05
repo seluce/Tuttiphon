@@ -170,8 +170,8 @@ export default {
     'Tuttiphon laadt hoogstens zo lang vergelijkbare bands en tags, per bron. De eerste ronde kan een uur of langer duren – de nachtanalyse doet dat ernaast.',
   'Music worlds':
     'Muziek­werelden',
-  'From genres, tags, AI music style, language and decade, Tuttiphon recognizes which music worlds your library offers – such as 80s hits, Eurodance, German rap or Schlager & party – and classifies every band. New bands go into their world on their own.':
-    'Op basis van genres, tags, AI-muziekstijl, taal en decennium herkent Tuttiphon welke muziekwerelden je bibliotheek biedt – zoals hits uit de jaren 80, Eurodance, Duitse rap of Schlager & feest – en deelt elke band in. Nieuwe bands gaan vanzelf naar hun wereld.',
+  'From genres, tags, AI music style, language and decade, Tuttiphon recognizes which music worlds your library offers – such as 80s hits, rock classics, hip-hop or kids’ music – and classifies every band. New bands go into their world on their own.':
+    'Op basis van genres, tags, AI-muziekstijl, taal en decennium herkent Tuttiphon welke muziekwerelden je bibliotheek biedt – zoals hits uit de jaren 80, rockklassiekers, hiphop of kindermuziek – en deelt elke band in. Nieuwe bands gaan vanzelf naar hun wereld.',
   'Create music worlds automatically':
     'Muziekwerelden automatisch maken',
   'From 4 bands and 60 songs, or from just 2 bands if someone listens to them a lot. Deleted worlds don’t come back.':

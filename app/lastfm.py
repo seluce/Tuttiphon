@@ -19,12 +19,13 @@ import urllib.request
 from . import progress
 from .config import STATE_DIR, load_env, read_text, write_atomic
 from .i18n import _, _s, _sn
+from .version import VERSION
 
 API = "https://ws.audioscrobbler.com/2.0/"
 STATE_FILE = STATE_DIR / "lastfm.json"
 TTL = 30 * 86400
 GIVE_UP = 5   # this many errors in a row: Last.fm is left out for the rest of the run
-USER_AGENT = "Tuttiphon/1.0 (Navidrome-Helfer)"   # sent as it is (HTTP header)
+USER_AGENT = f"Tuttiphon/{VERSION} ( https://github.com/seluce/tuttiphon )"   # sent as it is (HTTP header)
 _lock = threading.Lock()
 _mem = {"stamp": None, "data": None}
 

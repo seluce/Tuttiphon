@@ -98,5 +98,59 @@ class AutoWorldsTest(unittest.TestCase):
         self.assertEqual(found["deutschrap"]["heard"], ["Jonas"])
 
 
+class LanguagesTest(unittest.TestCase):
+    """Worlds for every language of the interface – not only German and English."""
+
+    def setUp(self):
+        env.reset_caches()
+        autowelten._memo.clear()
+        lastfm._mem.update(stamp=None, data=None)
+        lastfm.STATE_FILE.write_text(json.dumps({"artists": {
+            "Thrash One": {"tags": [["thrash metal", 100]]},
+            "Seoul Girls": {"tags": [["k-pop", 100], ["pop", 60]]},
+        }}))
+        self.addCleanup(lastfm.STATE_FILE.unlink, missing_ok=True)
+        p = mock.patch.object(taste, "profile", return_value=None)
+        p.start()
+        self.addCleanup(p.stop)
+        songs = (band("Chanteuse", 12, ["Pop"], titles="Je suis toujours avec toi dans la nuit")
+                 + band("Rappeur", 12, ["Hip Hop"], titles="Je suis pas comme toi, c'est tout")
+                 + band("Cantante", 12, ["Pop"], titles="Io voglio stare con te perché sei il mio amore")
+                 + band("Rapero", 12, ["Hip Hop"], titles="Yo soy así, siempre contigo cuando estoy")
+                 + band("Zanger", 12, ["Pop"], titles="Ik weet het niet, jij bent altijd voor mijn hart")
+                 + band("Raper", 12, ["Hip Hop"], titles="Tylko ciebie, kiedy jestem już tak jak ty")
+                 + band("Cantora", 12, ["Samba"], titles="Eu não sei, você é meu coração, estou aqui")
+                 + band("Thrash One", 12, ["Metal"], titles="Kill the light")
+                 + band("Seoul Girls", 12, ["K-Pop"], titles="사랑해 Love Shot")
+                 + band("Rapper One", 12, ["Hip Hop"], titles="I love you and the night"))
+        self.lib = Library(songs)
+
+    def test_language_of_titles(self):
+        prof = autowelten.profiles(self.lib)
+        self.assertEqual({a: prof[a]["lang"] for a in ("Chanteuse", "Cantante", "Rapero", "Zanger", "Raper", "Cantora")},
+                         {"Chanteuse": "fr", "Cantante": "it", "Rapero": "es", "Zanger": "nl", "Raper": "pl",
+                          "Cantora": "pt"})
+
+    def test_each_language_finds_its_world(self):
+        primary = {a: w for a, (w, _) in autowelten.assign(self.lib)["primary"].items()}
+        self.assertEqual(primary["Chanteuse"], "fr-chanson")
+        self.assertEqual(primary["Rappeur"], "fr-rap")
+        self.assertEqual(primary["Cantante"], "it-pop")
+        self.assertEqual(primary["Rapero"], "es-rap")
+        self.assertEqual(primary["Zanger"], "nl-pop")
+        self.assertEqual(primary["Raper"], "pl-rap")
+        self.assertEqual(primary["Cantora"], "pt-mpb")
+        self.assertEqual(primary["Thrash One"], "metal-modern")
+        self.assertEqual(primary["Seoul Girls"], "asia-pop")
+        self.assertEqual(primary["Rapper One"], "hiphop")        # English rap stays where it was
+
+    def test_every_scene_is_translated(self):
+        from app import scenes
+        for lang in ("de", "fr", "nl", "es", "it", "pt", "pl"):
+            words = json.loads((config.ROOT / "app" / "locales" / lang / "scenes.json").read_text(encoding="utf-8"))
+            for sc in scenes._raw():
+                self.assertIn(sc["name"], words, lang)
+                self.assertIn(sc["description"], words, lang)
+
 if __name__ == "__main__":
     unittest.main()

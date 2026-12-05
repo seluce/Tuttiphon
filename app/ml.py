@@ -135,7 +135,7 @@ INSTRUMENT_PHRASES = {"e-gitarre": "egitarre", "e-piano": "epiano", "acoustic gu
 # powerful, fast, heavy, upbeat, happy, positive, fun, funny, uplifting, hopeful, inspiring, motivational, sad,
 # melancholic, emotional, party, groovy, background), vague ones (cool, deep, melodic, dream, sexy, retro, commercial,
 # corporate, advertising, drama, dramatic, soundscape) and those the model hardly ever recognizes – measured on 367
-# songs of our library they never or almost never reach the stored six, and the few hits look random (children,
+# songs of a mixed test library they never or almost never reach the stored six, and the few hits look random (children,
 # holiday, movie, travel, game, nature, documentary, trailer, sport, adventure, action).
 THEMES = {
     "christmas": N_("Christmas"), "film": N_("film music"), "epic": N_("epic"), "dark": N_("dark"),
@@ -374,7 +374,7 @@ def themes():
 def scores():
     """Song id -> {"approachable": 0–1, "engaging": 0–1} – only songs analyzed with VERSION 3 or later.
     approachable: high = mainstream, easy to get into; low = demanding, experimental. engaging: high = asks for close
-    listening (in our library loud, lively songs score high as well), low = background music."""
+    listening (loud, lively songs score high as well), low = background music."""
     _refresh()
     return _cache["scores"]
 

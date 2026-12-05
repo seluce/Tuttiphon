@@ -293,8 +293,8 @@ export default {
     'Des suggestions toutes prêtes selon vos préférences et la saison – un clic les crée.',
   'Music worlds':
     'Univers musicaux',
-  'Who plays what: kids’ rock, medieval, … Tuttiphon recognizes typical bands by itself.':
-    'Qui joue quoi : rock pour enfants, médiéval, … Tuttiphon reconnaît lui-même les groupes typiques.',
+  'Who plays what: kids’ rock, jazz, … Tuttiphon recognizes typical bands by itself.':
+    'Qui joue quoi : rock pour enfants, jazz, … Tuttiphon reconnaît lui-même les groupes typiques.',
   'Who the playlists are for: one person per Navidrome account, with favorite worlds and dislikes – and if you like the family, whose playlists are for everyone. On the phone under “More”.':
     'Pour qui sont les playlists : une personne par compte Navidrome, avec ses univers favoris et « Je n’aime pas » – et, si vous le souhaitez, la famille, dont les playlists sont pour tout le monde. Sur le téléphone, sous « Plus ».',
   'Statistics & recap':
@@ -325,8 +325,8 @@ export default {
     'Vos playlists et les playlists de la famille. Appuyez sur l’une d’elles pour en écouter un extrait, changer sa pochette ou l’ajuster.',
   'Ready-made suggestions matching your taste and the season. “Create” adds them, ✕ hides them.':
     'Des suggestions toutes prêtes selon vos goûts et la saison. « Créer » les ajoute, ✕ les masque.',
-  'Your music sorted by kind, for example children’s songs or medieval. Here you see which bands belong to it and can make a playlist from it.':
-    'Votre musique triée par genre, par exemple chansons pour enfants ou médiéval. Ici, vous voyez quels groupes en font partie et pouvez en faire une playlist.',
+  'Your music sorted by kind, for example children’s songs or jazz. Here you see which bands belong to it and can make a playlist from it.':
+    'Votre musique triée par genre, par exemple chansons pour enfants ou jazz. Ici, vous voyez quels groupes en font partie et pouvez en faire une playlist.',
   'My statistics':
     'Mes statistiques',
   'What you listen to most – with a recap of this week, the last 30 days and the year. On the phone under “More”.':

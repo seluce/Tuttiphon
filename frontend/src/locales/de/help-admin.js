@@ -10,7 +10,7 @@ export default {
   // Idea.svelte
   'Music world': 'Musikwelt',
   'Who’s playing?': 'Wer spielt?',
-  'Kids’ rock, medieval, rock …': 'Kinder-Rock, Mittelalter, Rock …',
+  'Kids’ rock, jazz, metal …': 'Kinder-Rock, Jazz, Metal …',
   'Vibe': 'Richtung',
   'What’s on?': 'Was läuft?',
   'Party, calm, Christmas, 80s …': 'Party, Ruhig, Weihnachten, 80er …',
@@ -18,7 +18,7 @@ export default {
   'Who is it for?': 'Für wen?',
   'Family, Alex, Mia …': 'Familie, Alex, Mia …',
   'Which music?': 'Welche Musik?',
-  'Kids’ songs, medieval, rock …': 'Kinderlieder, Mittelalter, Rock …',
+  'Kids’ songs, jazz, rock …': 'Kinderlieder, Jazz, Rock …',
   'Which mood?': 'Welche Stimmung?',
   'Party, calm, Christmas …': 'Party, Ruhig, Weihnachten …',
   'Your taste': 'Dein Geschmack',
@@ -67,7 +67,7 @@ export default {
   'The easiest way is the assistant under <a class="link" href="#/neu">New playlist</a>. It asks step by step – “For whom?” only when there are several people:': 'Am einfachsten über den Assistenten unter <a class="link" href="#/neu">Neue Playlist</a>. Er fragt Schritt für Schritt – „Für wen?“ nur, wenn es mehrere Personen gibt:',
   '<b>For whom?</b> – a person’s playlist is only theirs, and the stars of their account count; a family playlist is for everyone.':
     '<b>Für wen?</b> – die Playlist einer Person gehört nur ihr, und die Sterne ihres Kontos zählen; eine Familien-Playlist ist für alle.',
-  '<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Medieval” or several together. “All” takes the whole library.': '<b>Musikwelt</b> – wer spielt: z. B. „Kinder-Rock“, „Mittelalter“ oder mehrere zusammen. „Alle“ nimmt die ganze Bibliothek.',
+  '<b>Music world</b> – who’s playing: e.g. “Kids’ rock”, “Jazz” or several together. “All” takes the whole library.': '<b>Musikwelt</b> – wer spielt: z. B. „Kinder-Rock“, „Jazz“ oder mehrere zusammen. „Alle“ nimmt die ganze Bibliothek.',
   '<b>Vibe</b> – what’s on: e.g. “Party”, “Calm”, “Christmas”. The numbers show how many songs fit.': '<b>Richtung</b> – was läuft: z. B. „Party“, „Ruhig“, „Weihnachten“. Die Zahlen zeigen, wie viele Songs passen.',
   '<b>Finishing touches</b> – name, <b>smart playlist or mix</b>, hits only or everything, add or remove single bands. On the right you see right away what comes out.': '<b>Feinschliff</b> – Name, <b>Smart-Playlist oder Mix</b>, nur Hits oder alles, einzelne Bands dazu oder raus. Rechts siehst du sofort, was herauskommt.',
   'After “Create playlist” it shows up in Navidrome automatically within a few seconds, and in the music apps at the next sync.':
@@ -184,14 +184,14 @@ export default {
     'Auf der Playlist-Seite „…“ → „Cover“: ein <b>Mosaik</b> aus Album-Covern, ein <b>Bandfoto</b>, ein <b>Farbverlauf</b> oder das <b>Album-Cover</b> – oder ein <b>eigenes Bild</b>.',
   'Designed covers renew themselves when the playlist changes; formats such as discovered or album of the week bring a cover of their own. A picture set in Navidrome itself stays, “Navidrome default” removes the cover.':
     'Gestaltete Cover erneuern sich, wenn sich die Playlist ändert; Formate wie Entdeckt oder Album der Woche bringen ein eigenes Cover mit. Ein Bild, das in Navidrome selbst gesetzt wurde, bleibt, „Navidrome-Standard“ nimmt das Cover weg.',
-  '<b>Combined:</b> “calm kids’ songs” or “party medieval” – <b>Create as mix</b> appears at the top.':
-    '<b>Kombiniert:</b> „ruhige Kinderlieder“ oder „Party Mittelalter“ – oben erscheint <b>Als Mix anlegen</b>.',
+  '<b>Combined:</b> “calm kids’ songs” or “party rock” – <b>Create as mix</b> appears at the top.':
+    '<b>Kombiniert:</b> „ruhige Kinderlieder“ oder „Party Rock“ – oben erscheint <b>Als Mix anlegen</b>.',
   '<b>By sound:</b> “for falling asleep”, “without vocals” or “calm piano music”.':
     '<b>Nach Klang:</b> „zum Einschlafen“, „ohne Gesang“ oder „ruhige Klaviermusik“.',
   '<b>In the lyrics:</b> one line is enough, such as “hands up in the air”.':
     '<b>Im Liedtext:</b> Eine Zeile genügt, etwa „hoch die Hände“.',
-  'A music world groups bands, such as “Medieval” with Saltatio Mortis and In Extremo. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.':
-    'Eine Musikwelt fasst Bands zusammen, etwa „Mittelalter“ mit Saltatio Mortis und In Extremo. <b>Musikwelten entstehen von selbst:</b> Aus Genres, ListenBrainz, KI und Sprache erkennt Tuttiphon, was eure Bibliothek hergibt – und sortiert neue Bands in ihre Welt.',
+  'A music world groups bands, such as “Rock classics” with Queen and AC/DC. <b>Music worlds appear on their own:</b> from genres, ListenBrainz, AI and language Tuttiphon recognizes what your library offers – and puts new bands into their world.':
+    'Eine Musikwelt fasst Bands zusammen, etwa „Rock-Klassiker“ mit Queen und AC/DC. <b>Musikwelten entstehen von selbst:</b> Aus Genres, ListenBrainz, KI und Sprache erkennt Tuttiphon, was eure Bibliothek hergibt – und sortiert neue Bands in ihre Welt.',
   'Worlds Tuttiphon created carry the {auto} badge; rename or delete them – a deleted one won’t come back.':
     'Von Tuttiphon angelegte Welten tragen das Zeichen {auto}; du kannst sie umbenennen oder löschen – eine gelöschte kommt nicht wieder.',
   '{new} creates a world of your own; {rebuild} puts a changed world together from its scene again.':

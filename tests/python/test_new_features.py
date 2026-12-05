@@ -45,6 +45,45 @@ class LyricsTest(unittest.TestCase):
         self.assertTrue(liedtext.rude("what the fuck"))
         self.assertFalse(liedtext.rude("Wir marschieren im Marsch"))   # only at the start of a word
 
+    def test_rude_in_every_language(self):
+        for text in ("Putain, ferme-la", "¡Joder, qué día!", "Che cazzo vuoi", "Vai tomar no caralho", "Kut, alweer",
+                     "O kurwa", "merde et encore merde", "mierda, pura mierda", "dupa i dupa"):
+            self.assertTrue(liedtext.rude(text), text)
+        self.assertEqual(liedtext.rude_words("Putain de merde, putain"), [["putain", 2], ["merde", 1]])
+
+    def test_no_false_alarm_from_other_languages(self):
+        for text in ("Die Kutsche fährt zum Fischkutter", "Die Pute im Stall", "Hoera, hoera, hoera", "Alles zal vergaan",
+                     "Jebediah sings", "Il pleut sur la ville", "Una canzone d'amore", "Na żywo i na zawsze"):
+            self.assertFalse(liedtext.rude(text), text)
+
+    def test_language_of_every_interface_language(self):
+        texts = {"de": "Ich bin nicht der, der du denkst, und wir sind noch hier",
+                 "en": "I love you and the night is just for me and you",
+                 "fr": "Je suis toujours avec toi, c'est la vie, pour nous deux dans la nuit",
+                 "es": "Te quiero, eres mi vida, siempre contigo cuando estoy",
+                 "it": "Io voglio stare con te, perché sei il mio amore, non ho niente",
+                 "pt": "Eu não sei, você é meu coração, estou aqui pra ver tudo",
+                 "nl": "Ik weet het niet, jij bent mijn liefde, altijd voor jou",
+                 "pl": "Nie wiem, czy ty jesteś moja, tylko ciebie, kiedy jest noc"}
+        self.assertEqual({k: liedtext.lang_of(v) for k, v in texts.items()}, {k: k for k in texts})
+        self.assertIsNone(liedtext.lang_of("la la la"))                                  # too little
+        self.assertIsNone(liedtext.lang_of("Ich bin nicht hier und du bist da, I love you and the night"))   # mixed
+
+    def test_new_word_lists_mark_the_index_again(self):
+        folder = env.MUSIC / "Band A" / "Album"
+        (folder / "s3.txt").write_text("Je suis avec toi, putain, toujours avec toi dans la nuit\n", encoding="utf-8")
+        liedtext.update(self.lib, base_config())
+        self.assertIn("s3", liedtext.derb())
+        con = liedtext._connect()   # as an index from before: other marks, older version
+        con.execute("UPDATE files SET rude = 0, lang = NULL WHERE song = 's3'")
+        con.execute("PRAGMA user_version = 1")
+        con.commit()
+        con.close()
+        self.assertNotIn("s3", liedtext.derb())
+        liedtext.update(self.lib, base_config())
+        self.assertIn("s3", liedtext.derb())
+        self.assertEqual(liedtext.languages()["s3"], "fr")
+
     def test_update_search_and_rude(self):
         changed, gone = liedtext.update(self.lib, base_config())
         self.assertEqual((changed, gone), (4, 0))

@@ -37,7 +37,7 @@ _lock = threading.Lock()
 
 
 def _norm(text):
-    return re.sub(r"[^0-9a-zäöüß&'+]+", " ", (text or "").lower()).strip()   # i18n-ignore
+    return re.sub(r"[^\w&'+]+|_", " ", (text or "").lower()).strip()   # letters of every language ("música" stays)
 
 
 def _stamps():
@@ -72,11 +72,7 @@ def profiles(lib):
         decades = {int(m.group(1)) + 1900 for t in tags for m in [re.fullmatch(r"(?:19)?([5-9]0)s", t)] if m}
         # language: recognized lyrics, otherwise the titles
         known = Counter(langs[s["id"]] for s in ss if s["id"] in langs)
-        if sum(known.values()) >= 3:
-            de, en = known["de"], known["en"]
-        else:
-            de, en = _title_lang(ss)
-        lang = "de" if de > 1.5 * en and de >= 2 else "en" if en > 1.5 * de and en >= 2 else None
+        lang = liedtext.pick_lang(known if sum(known.values()) >= 3 else _title_lang(ss), 2, 2)
         out[artist] = {"n": len(ss), "genres": {k: v / len(ss) for k, v in g.items()}, "tags": tags,
                        "styles": {_norm(k): v for k, v in (styles.get(artist) or {}).items()}, "lang": lang,
                        "era": years[len(years) // 4] if years else None, "mid": years[len(years) // 2] if years else None,
@@ -85,13 +81,12 @@ def profiles(lib):
 
 
 def _title_lang(songs):
-    from .liedtext import DE_WORDS, EN_WORDS
-    de = en = 0
+    """Language -> frequent words of that language in the titles and album names."""
+    from .liedtext import lang_counts
+    out = Counter()
     for s in songs:
-        words = re.findall(r"[a-zäöüß']+", f"{s.get('title') or ''} {s.get('album') or ''}".lower())   # i18n-ignore
-        de += sum(w in DE_WORDS for w in words)
-        en += sum(w in EN_WORDS for w in words)
-    return de, en
+        out.update(lang_counts(f"{s.get('title') or ''} {s.get('album') or ''}"))
+    return out
 
 
 def _specificity(profs):
