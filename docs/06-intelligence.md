@@ -871,8 +871,10 @@ normalized (`norm()`: upper/lower case, apostrophe and hyphen variants, punctuat
 
 The catalog covers the languages of the interface alike: next to the international scenes (rock, metal, pop,
 hip-hop, electro, K-pop & J-pop, Afrobeats …) there are pop and rap scenes per language – German, French, Italian,
-Spanish, Dutch, Polish, Portuguese – plus local genres such as Schlager or Disco polo. A scene with `lang` only takes
-bands singing in that language. Keywords for kids' music, audio plays and classical music are in every language.
+Spanish, Dutch, Polish, Portuguese – plus local genres such as Schlager or Disco polo. A scene with `lang` prefers
+bands singing in that language; the English ones (Pop & charts, Hip-hop & R&B, Indie, Punk) are the international
+scenes and also take bands of other or unknown languages. Keywords for kids' music, audio plays and classical music
+are in every language.
 Typical bands are only a head start: bands not in the catalog land in a scene by their genres, tags, AI styles and
 language.
 
@@ -891,13 +893,18 @@ the scenes of the catalog. If a scene yields enough, it becomes a music world.
 | Genres | genres of the files, share of the band's songs. Very common genres such as Rock or Pop count less (`_specificity()`: from 25% of all bands × 0.15, from 12% × 0.5 – only from 10 bands on) |
 | Tags | the band's tags (`bandinfo.artist()`: MusicBrainz, Last.fm), weight 0–1 |
 | Music styles | AI sound analysis (`ml.artist_styles()`), only in the Docker image |
-| Language | `de`, `en`, `fr`, `es`, `it`, `pt`, `nl`, `pl` from the lyrics (`liedtext.languages()`, detected per song when indexing), otherwise from song and album titles – by frequent short words of each language (`liedtext.LANG_WORDS`; words common to two languages are left out): the language with one and a half times as many hits as the next one |
+| Language | `de`, `en`, `fr`, `es`, `it`, `pt`, `nl`, `pl` from the lyrics (`liedtext.languages()`, detected per song when indexing), otherwise from song and album titles (an album name counts once) – by frequent short words of each language (`liedtext.LANG_WORDS`; words common to two languages such as “die”, “in”, “want” are left out, Latin words such as “et”, “est” of masses and medieval titles only take votes away): the language with one and a half times as many hits as the next one |
 | Era | `era` = early quarter of the release years, `mid` = middle; plus decade tags (“80s”) – so reissues and best-ofs barely shift a band's era |
 
 **Score** (`score()`): typical band of the catalog = 1. Otherwise the strongest of genres (full match when half of the
 songs carry a matching genre), tags and AI styles, plus a quarter of the other two, at most 0.99.
-`lang`: wrong language × 0.15, unknown × 0.5 (e.g. Swedish lyrics). `era`: period as a condition (Rock classics, Oldies & disco). `broad`
-(Pop & charts and the pop scenes of the languages): × 0.8. Decade worlds (`decade`: The 80s, The 90s) count only the era: 0.8 with a
+`lang`: wrong language × 0.15, unknown × 0.5 (e.g. Swedish lyrics) – and then only with the scene's own keywords,
+which no scene of another language or without one has (`_own_keys()`: “deutschrap”, not “hip hop”), so a band of
+unknown language lands in the international scene instead of the first language scene with the same genre. The
+international scenes (`lang` `en`, `INTERNATIONAL`) count every other language × 0.5: French indie rock lands in
+Indie & alternative rock, German rap still in German rap (1 against 0.5). `era`: period as a condition (Rock classics,
+Oldies & disco). `broad` (Pop & charts and the pop scenes of German, French, Italian, Dutch, Polish and Brazilian &
+Portuguese music – Spanish pop is not, so it wins the tie over Reggae, ska & Latin for “latin pop”): × 0.8. Decade worlds (`decade`: The 80s, The 90s) count only the era: 0.8 with a
 matching decade tag, 0.65 if `era` lies in the decade and `mid` at most six years after it.
 
 **Assignment** (`assign()`): Each band belongs to its best world from 0.45 (main world). Decade worlds additionally get

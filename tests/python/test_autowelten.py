@@ -108,6 +108,7 @@ class LanguagesTest(unittest.TestCase):
         lastfm.STATE_FILE.write_text(json.dumps({"artists": {
             "Thrash One": {"tags": [["thrash metal", 100]]},
             "Seoul Girls": {"tags": [["k-pop", 100], ["pop", 60]]},
+            "Mystery Rap": {"tags": [["deutschrap", 100]]},
         }}))
         self.addCleanup(lastfm.STATE_FILE.unlink, missing_ok=True)
         p = mock.patch.object(taste, "profile", return_value=None)
@@ -122,7 +123,13 @@ class LanguagesTest(unittest.TestCase):
                  + band("Cantora", 12, ["Samba"], titles="Eu não sei, você é meu coração, estou aqui")
                  + band("Thrash One", 12, ["Metal"], titles="Kill the light")
                  + band("Seoul Girls", 12, ["K-Pop"], titles="사랑해 Love Shot")
-                 + band("Rapper One", 12, ["Hip Hop"], titles="I love you and the night"))
+                 + band("Rapper One", 12, ["Hip Hop"], titles="I love you and the night")
+                 + band("Nameless Rap", 12, ["Hip Hop"], titles="Track")        # no lyrics, titles say nothing
+                 + band("Nameless Pop", 12, ["Pop"], titles="Track")
+                 + band("Mystery Rap", 12, [], titles="Track")
+                 + band("Groupe Indé", 12, ["Indie Rock"], titles="Je suis toujours avec toi dans la nuit")
+                 + band("Indieband", 12, ["Indie Rock"], titles="Ich bin nicht der und die")
+                 + band("Bossa", 12, ["Bossa Nova"], titles="Eu não sei, você é meu coração, estou aqui"))
         self.lib = Library(songs)
 
     def test_language_of_titles(self):
@@ -130,6 +137,10 @@ class LanguagesTest(unittest.TestCase):
         self.assertEqual({a: prof[a]["lang"] for a in ("Chanteuse", "Cantante", "Rapero", "Zanger", "Raper", "Cantora")},
                          {"Chanteuse": "fr", "Cantante": "it", "Rapero": "es", "Zanger": "nl", "Raper": "pl",
                           "Cantora": "pt"})
+
+    def test_an_album_name_counts_once(self):
+        songs = band("Liedermacher", 12, titles="Ich bin da", album="Com com com com com")   # "com": Portuguese
+        self.assertEqual(autowelten.profiles(Library(songs))["Liedermacher"]["lang"], "de")
 
     def test_each_language_finds_its_world(self):
         primary = {a: w for a, (w, _) in autowelten.assign(self.lib)["primary"].items()}
@@ -143,6 +154,19 @@ class LanguagesTest(unittest.TestCase):
         self.assertEqual(primary["Thrash One"], "metal-modern")
         self.assertEqual(primary["Seoul Girls"], "asia-pop")
         self.assertEqual(primary["Rapper One"], "hiphop")        # English rap stays where it was
+        self.assertEqual(primary["Bossa"], "pt-mpb")
+
+    def test_unknown_language_goes_to_the_international_worlds(self):
+        primary = {a: w for a, (w, _) in autowelten.assign(self.lib)["primary"].items()}
+        self.assertEqual(primary["Nameless Rap"], "hiphop")     # not the German, French … rap world that comes first
+        self.assertNotIn("Nameless Pop", primary)                # not Spanish pop: "pop" alone is too broad
+        self.assertEqual(primary["Mystery Rap"], "deutschrap")  # what marks a language's world still counts
+
+    def test_international_worlds_take_every_language(self):
+        primary = {a: w for a, (w, _) in autowelten.assign(self.lib)["primary"].items()}
+        self.assertEqual(primary["Groupe Indé"], "indie-rock")   # no French indie world – the international one
+        self.assertEqual(primary["Indieband"], "deutsch-indie")  # a world of the band's language comes first
+        self.assertEqual(primary["Rappeur"], "fr-rap")
 
     def test_every_scene_is_translated(self):
         from app import scenes

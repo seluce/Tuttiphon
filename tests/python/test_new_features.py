@@ -60,7 +60,7 @@ class LyricsTest(unittest.TestCase):
         texts = {"de": "Ich bin nicht der, der du denkst, und wir sind noch hier",
                  "en": "I love you and the night is just for me and you",
                  "fr": "Je suis toujours avec toi, c'est la vie, pour nous deux dans la nuit",
-                 "es": "Te quiero, eres mi vida, siempre contigo cuando estoy",
+                 "es": "Te quiero, eres mi vida, siempre contigo cuando estoy, yo soy tuyo",
                  "it": "Io voglio stare con te, perché sei il mio amore, non ho niente",
                  "pt": "Eu não sei, você é meu coração, estou aqui pra ver tudo",
                  "nl": "Ik weet het niet, jij bent mijn liefde, altijd voor jou",
@@ -68,6 +68,24 @@ class LyricsTest(unittest.TestCase):
         self.assertEqual({k: liedtext.lang_of(v) for k, v in texts.items()}, {k: k for k in texts})
         self.assertIsNone(liedtext.lang_of("la la la"))                                  # too little
         self.assertIsNone(liedtext.lang_of("Ich bin nicht hier und du bist da, I love you and the night"))   # mixed
+
+    def test_words_of_two_languages_count_for_none(self):
+        langs = list(liedtext.LANG_WORDS)
+        for i, a in enumerate(langs):
+            for b in langs[i + 1:]:
+                self.assertFalse(liedtext.LANG_WORDS[a] & liedtext.LANG_WORDS[b], (a, b))
+        # "die", "in", "is", "was", "de", "want" … are frequent in Dutch as well as in German, English or French
+        self.assertEqual(liedtext.lang_of("Ik loop door de nacht, ik heb het koud, maar jij bent er niet, want ik "
+                                          "ben alleen"), "nl")
+        self.assertEqual(liedtext.lang_of("Come on, come on, I don’t know, I can’t stay, you’re the one, tonight"),
+                         "en")                                                            # ’ counts like '
+        self.assertIsNone(liedtext.lang_of("Oh baby, oh baby, yeah yeah, oh oh oh"))       # sung in every language
+        self.assertEqual(liedtext.lang_of("Ich will nie wieder ohne dich sein, nie mehr allein, nicht mit mir"), "de")
+        self.assertNotIn("pl", liedtext.lang_counts("Nie wieder"))                       # German "nie", not Polish
+        self.assertNotIn("de", liedtext.lang_counts("War of the Worlds"))                # English "war"
+        self.assertIsNone(liedtext.lang_of("Kyrie eleison, Christe eleison, Agnus Dei qui tollis peccata mundi, "
+                                           "miserere nobis, et in terra pax, gloria in excelsis Deo"))   # Latin
+        self.assertEqual(liedtext.lang_counts("Schreib mir an hallo@post.com oder www.example.com"), {"de": 2})
 
     def test_new_word_lists_mark_the_index_again(self):
         folder = env.MUSIC / "Band A" / "Album"

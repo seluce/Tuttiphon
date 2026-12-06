@@ -5,8 +5,15 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
-## Unreleased
+## 2.4.0
 
+- **Music worlds: bands of an unknown language go to the international worlds:** if neither lyrics nor titles tell
+  a band's language, it now lands in Hip-hop & R&B, Pop & charts, Indie or Punk instead of the first language world
+  with the same genre (German rap, Spanish pop …) – a language world still takes it when its tags say so
+  (“deutschrap”). The international worlds also take bands of a language without a world of its own, such as French
+  indie or Polish punk. Language detection no longer counts words that are frequent in two languages (“die”, “in”,
+  “want”) and no longer takes Latin titles for French, so Dutch, Spanish and Italian are recognized more reliably.
+  Bossa nova belongs to Brazilian & Portuguese music instead of Reggae, ska & Latin.
 - **Docker without `TZ` now runs on UTC:** the image no longer assumes German time. If your `docker-compose.yaml` sets
   no `TZ`, add your time zone (the template has the line) – otherwise the daily run and the night analysis move.
 - **Music worlds for every language:** next to the German scenes, Tuttiphon now knows pop and rap from France, Italy,
@@ -19,7 +26,6 @@ released.
 - **Vibes for every language (new installations):** the delivered topic and season vibes find lullabies, summer,
   spring, autumn, winter and Christmas songs by their names in all eight languages, and live recordings such as
   “(En vivo)” or “(Ao vivo)” are left out like “(Live)”.
-
 - **A damaged saved selection no longer blocks a mix:** if an entry of the mixes' saved selections was damaged, the
   mix was no longer written, every day again; now it is simply picked anew.
 - **Mixes that don't go round in circles:** about every third song of a mix is one you have never played – also

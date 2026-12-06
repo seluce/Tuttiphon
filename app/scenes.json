@@ -1696,8 +1696,6 @@
       "c-pop",
       "mandopop",
       "cantopop",
-      "korean",
-      "japanese",
       "visual kei",
       "k-rap",
       "korean pop",
@@ -2222,8 +2220,7 @@
       "dub",
       "roots reggae",
       "world",
-      "latin pop",
-      "bossa nova"
+      "latin pop"
     ],
     "bands": [
       "Bob Marley & The Wailers",
@@ -2302,7 +2299,6 @@
       "ndombolo",
       "desert blues",
       "afro fusion",
-      "south african",
       "nigerian"
     ]
   },

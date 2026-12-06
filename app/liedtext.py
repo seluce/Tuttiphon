@@ -22,7 +22,7 @@ from .config import STATE_DIR, read_text
 from .i18n import _s
 
 DB_FILE = STATE_DIR / "liedtexte.db"
-MARKS = 2                 # version of the word lists and the language detection – a new one marks every song again
+MARKS = 3                 # version of the word lists and the language detection – a new one marks every song again
 MAX_BYTES = 512 * 1024    # larger files are not lyrics
 RETRY_SECONDS = 6 * 3600  # start reading in on its own at most every 6 hours
 _lock = threading.Lock()
@@ -77,27 +77,53 @@ _MILD_RE = re.compile(_START + "(?:" + _words(MILD) + ")", re.I)
 _WORD_RE = re.compile(_START + "(?:" + _words(STRONG + MILD) + r")[^\W\d_]*", re.I)   # whole word for showing
 _LRC_TIME = re.compile(r"\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]|<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>")
 _LRC_TAG = re.compile(r"^\s*\[[a-z]{2,8}:[^\]]*\]\s*$", re.I)
-# Frequent short words per language – the language whose words clearly outweigh the others is the text's. Words that
-# are common in two of the languages ("de", "que", "il", "nie", "ja" …) are left out.
-LANG_WORDS = {
-    "de": frozenset("und der die das ich nicht ist ein eine du wir mit auf für im dem den zu sich mein dein wie was wenn "
-                    "noch nur auch schon mal kein ja nein bin bist sind hab habe hat zum vom über unter".split()),
-    "en": frozenset("the and you i is not a to of in my your me we it on for be with that this love all no do don t can "
-                    "will just are what so oh".split()),
-    "fr": frozenset("je elle nous vous une dans pour avec suis moi toi mon ton pas est c'est j'ai quand comme tout rien "
-                    "jamais toujours être très".split()),
-    "es": frozenset("el los las y pero muy eres estoy quiero soy siempre cuando ella ahora contigo tengo también qué "
-                    "mí".split()),
-    "it": frozenset("che sono gli della nel anche perché questo più io voglio niente ancora così mio tuo di ti amore "
-                    "cuore sto stai".split()),
-    "pt": frozenset("não eu você meu minha uma os em ao sou estou tudo quero nós vou tão então isso pra seu sua ela "
-                    "agora coração também".split()),
-    "nl": frozenset("het een ik jij niet van dat op voor maar mijn zijn ook naar hij wij heb niks nooit altijd jou jouw "
-                    "weet wil".split()),
-    "pl": frozenset("się że jest jak mnie ty tak ale już mój moja tylko kiedy ciebie będzie gdy czy dla jestem mam bo "
-                    "co".split()),
+# Frequent short words per language. A word that is frequent in two of them ("die", "in", "a", "no", "je", "come",
+# "want" …) tells nothing and is left out of both (LANG_WORDS); the language whose words clearly outweigh the others is
+# the text's. Interjections ("oh", "baby", "yeah") are sung in every language and are not counted.
+_FREQ = {
+    "de": "und der die das ich du er sie es wir ihr nicht ist bin bist sind war hab habe hat haben ein eine einen einem "
+          "einer mit auf für im in am als dem den des zu zum zur von vom sich mein meine dein deine wie was wenn noch "
+          "nur auch schon mal kein keine ja nein über unter aus bei nach so doch dich mich mir dir uns euch immer "
+          "wieder alles nichts hier da wo warum weil oder aber dann jetzt heute nacht herz liebe mehr sehr will kann "
+          "muss nie",
+    "en": "the and you i i'm i've i'll is it's not a to of in my your you're me we it on for be with that this love all "
+          "no do don't can't won't ain't can will just are what so know never ever feel heart night want like when "
+          "now go get got there they he she was were been have has am but if out up down tonight come as war",
+    "fr": "je j'ai tu il elle on nous vous ils le la les un une des du de et est suis es sont pas ne plus que qui quoi "
+          "dans pour avec sur sans mon ma mes ton ta tes son sa ses moi toi lui c'est quand comme tout tous rien jamais "
+          "toujours être très mais ou où si y en au aux ce cette amour cœur coeur nuit vie veux peux fait me te se mal",
+    "es": "el la los las un una unos y o que de en con por para sin mi mis tu tus su yo tú él ella me te se le lo no sí "
+          "es son eres soy estoy está estás pero muy más cuando como siempre nunca nada todo ahora aquí contigo tengo "
+          "quiero corazón vida amor noche porque qué también mal hay mucho puedo nosotros hoy eso esto tiempo donde "
+          "dónde hasta nadie tienes voy dime mujer",
+    "it": "il lo la i gli le un una uno e a che di da in con per su non sono sei è siamo io tu lui lei noi voi mi ti si "
+          "ci mio mia tuo tua ma più come quando perché questo questa cosa niente ancora così sempre mai tutto amore "
+          "cuore notte vita voglio sto stai fare della nel nella anche dove oggi hai c'è ogni senza vuoi dei degli "
+          "sulla alla",
+    "pt": "o a os as um uma e que de do da dos das em no na com por para sem eu tu você ele ela nós me te se não sim é "
+          "sou estou está são mas mais quando como sempre nunca nada tudo agora aqui contigo tenho quero coração vida "
+          "amor noite porque também então isso pra meu minha seu sua vou tão muito hoje onde até ninguém nosso nossa "
+          "saudade deixa",
+    "nl": "de het een en van ik je jij hij zij wij we ze niet is ben bent zijn was in op met voor maar mijn jouw jou dat "
+          "die dit wat als nog ook naar er om te zo dan heb hebt kan wil weet niks nooit altijd alles hier daar waar "
+          "waarom liefde hart nacht ja want nu geen mij hem wordt kom gaan ga gaat eens alleen mee toch zou moet "
+          "jullie hoe goed uit bij heel elke",
+    "pl": "i w na z do nie się że to jest jak ja ty on ona my wy mnie cię ciebie mi tak ale już mój moja twój twoja "
+          "tylko kiedy będzie gdy czy dla jestem jesteś mam masz bo co tu tam o po od za przez wszystko nic zawsze "
+          "nigdy teraz serce miłość noc życie chcę",
 }
-_TOKEN = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")   # words of every language ("c'est" stays one)
+_FREQ = {lang: frozenset(words.split()) for lang, words in _FREQ.items()}
+LANG_WORDS = {lang: frozenset(w for w in words if not any(w in other for o, other in _FREQ.items() if o != lang))
+              for lang, words in _FREQ.items()}
+# Latin (masses, medieval and classical titles) shares "et", "est", "non", "qui" with French and Italian. It is counted
+# as well, only to take those votes away: a Latin text has no language of the interface.
+LATIN = "la"
+_LATIN_WORDS = frozenset("et est non cum ad sum sunt qui quod quae nobis tibi mihi mea meus tua tuus deus dei deo "
+                         "domine dominus domini sanctus sancta gloria ave pater noster agnus kyrie christe miserere irae "
+                         "requiem aeternam lux tempus mundi excelsis spiritus caeli coeli virgo mater filius benedictus "
+                         "hosanna magnificat alleluia ecce".split())
+# words of every language ("c'est" stays one) – not the end of a web or mail address ("….com")
+_TOKEN = re.compile(r"(?<![\w.@])[^\W\d_]+(?:'[^\W\d_]+)*")
 # i18n-ignore-end
 _lang_cache = {"stamp": None, "langs": {}}
 _schema_lock = threading.Lock()
@@ -139,13 +165,15 @@ def _set_aside(e):
 
 
 def lang_counts(text):
-    """Language -> how many of its frequent words the text has."""
+    """Language -> how many of its frequent words the text has (LATIN as well – it only takes votes away)."""
     from collections import Counter
     out = Counter()
-    for w in _TOKEN.findall((text or "").lower()):
+    for w in _TOKEN.findall((text or "").lower().replace("\u2019", "'")):
         for lang, words in LANG_WORDS.items():
             if w in words:
                 out[lang] += 1
+        if w in _LATIN_WORDS:
+            out[LATIN] += 1
     return out
 
 
@@ -161,7 +189,7 @@ def pick_lang(counts, least, top_least=1):
     if sum(counts.values()) < least:
         return None
     (top, n), (_, m) = (counts.most_common(2) + [(None, 0), (None, 0)])[:2]
-    return top if n >= max(1, top_least) and n > 1.5 * m else None
+    return top if top != LATIN and n >= max(1, top_least) and n > 1.5 * m else None
 
 
 def plain(raw):

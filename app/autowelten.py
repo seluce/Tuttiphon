@@ -32,6 +32,7 @@ ERA = 0.6                # from this match on a band also belongs to a decade wo
 CREATE = (4, 60)         # new world from this many bands and songs …
 CREATE_ERA = (5, 80)     # … for decade worlds
 HEARD = (2, 20, 0.05)    # … or from 2 bands, 20 songs if someone listens to them at least 5 % of the time
+INTERNATIONAL = "en"     # worlds in this language take bands of every language (pop & charts, hip-hop, indie, punk)
 _memo = weakref.WeakKeyDictionary()   # library -> (state of the sources, result); new with every freshly loaded one
 _lock = threading.Lock()
 
@@ -85,7 +86,9 @@ def _title_lang(songs):
     from .liedtext import lang_counts
     out = Counter()
     for s in songs:
-        out.update(lang_counts(f"{s.get('title') or ''} {s.get('album') or ''}"))
+        out.update(lang_counts(s.get("title")))
+    for album in {s.get("album") or "" for s in songs}:   # an album counts once, not once per song
+        out.update(lang_counts(album))
     return out
 
 
@@ -98,8 +101,9 @@ def _specificity(profs):
 
 # ---------------------------------------------------------------------------- Assigning bands to worlds
 
-def score(prof, entry, spec, typical=False):
-    """How well does a band fit a catalog world? 0–1."""
+def score(prof, entry, spec, typical=False, own=None):
+    """How well does a band fit a catalog world? 0–1. own: the world's own keywords (_own_keys) – for a band whose
+    language is unknown, a world of another language counts only those ("deutschrap", not "hip hop")."""
     era = entry.get("era")
     if entry.get("decade"):   # decade world: only the time counts – the band's, not that of the reissues
         tagged = any(era[0] <= d + 5 <= era[1] for d in prof["decades"])
@@ -107,7 +111,10 @@ def score(prof, entry, spec, typical=False):
         return 0.8 if tagged else 0.65 if heyday else 0.0
     if typical:
         return 1.0
+    lang = entry.get("lang")
     keys = {_norm(k) for k in (entry.get("keys") or [])}
+    if lang and lang != INTERNATIONAL and prof["lang"] is None and own is not None:
+        keys = own
     g = sum(v * spec.get(k, 1.0) for k, v in prof["genres"].items() if k in keys)
     t = max([w * spec.get(k, 1.0) for k, w in prof["tags"].items() if k in keys] or [0])
     st = max([w for k, w in prof["styles"].items() if k in keys] or [0])
@@ -116,12 +123,20 @@ def score(prof, entry, spec, typical=False):
     if era and not (prof["era"] is not None and era[0] <= prof["era"] <= era[1]
                     or any(era[0] <= d + 5 <= era[1] for d in prof["decades"])):
         return 0.0   # period as a condition, e.g. rock classics
-    lang = entry.get("lang")
     if lang and prof["lang"] != lang:
-        s *= 0.5 if prof["lang"] is None else 0.15
+        s *= 0.5 if prof["lang"] is None or lang == INTERNATIONAL else 0.15
     if entry.get("broad"):
         s *= 0.8
     return round(s, 3)
+
+
+def _own_keys(cat):
+    """World -> keywords that no world of another language (or without one) has: "deutschrap", not "hip hop"."""
+    langs = defaultdict(set)
+    for sc in cat:
+        for k in sc.get("keys") or []:
+            langs[_norm(k)].add(sc.get("lang"))
+    return {sc["id"]: {_norm(k) for k in sc.get("keys") or [] if langs[_norm(k)] == {sc.get("lang")}} for sc in cat}
 
 
 def assign(lib):
@@ -135,10 +150,11 @@ def assign(lib):
     spec = _specificity(profs)
     cat = scenes.catalog()
     typical = {sc["id"]: {scenes.norm(b) for b in sc["bands"]} for sc in cat}
+    own = _own_keys(cat)
     primary, members = {}, defaultdict(list)
     for artist, prof in profs.items():
         na = scenes.norm(artist)
-        scored = [(score(prof, sc, spec, na in typical[sc["id"]]), sc) for sc in cat]
+        scored = [(score(prof, sc, spec, na in typical[sc["id"]], own[sc["id"]]), sc) for sc in cat]
         plain = [x for x in scored if not x[1].get("decade")]
         best = max(plain, key=lambda x: x[0]) if plain else (0, None)
         if best[0] >= PRIMARY:
