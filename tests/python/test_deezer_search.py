@@ -31,6 +31,14 @@ class MatchingTest(unittest.TestCase):
         self.assertTrue(deezer.matches(track("Lappi (Remastered)", "Nightwish"), hit("Nightwish", "Lappi - Remastered 2004", 1)))
         self.assertTrue(deezer.matches(track("Hello feat. X", "Band"), hit("Band", "Hello", 1)))
 
+    def test_duets_in_every_language_are_searched_under_the_first_name(self):
+        for credit, first in (("Klaus und Klaus", "Klaus"), ("Simon and Garfunkel", "Simon"),
+                              ("Gente de Zona y Marc Anthony", "Gente de Zona"), ("Ricchi e Poveri", "Ricchi"),
+                              ("Kombi i Skaldowie", "Kombi"), ("Bløf en Typhoon", "Bløf"), ("Lou et Lui", "Lou")):
+            self.assertIn(first, deezer.artist_names(track("Song", credit)), credit)
+        for name in ("E-Type", "Y-Titty", "I Prevail"):                      # a letter of the name, not "and"
+            self.assertEqual(deezer.artist_names(track("Song", name)), [name])
+
     def test_best_rank_takes_the_best_matching_hit(self):
         c = deezer.DeezerClient()
         hits = [hit("Pentatonix", "Bohemian Rhapsody", 431207), hit("Pentatonix", "Bored", 67789),

@@ -243,10 +243,12 @@ def _vibe_songs(cfg, lib):
     hit = _recall("vibes", key)
     if hit is None:
         hit = {}
+        learned = rules.vibe_titles(cfg, lib)   # titles that belong to the vibe without its keywords
         for s in cfg["stile"]:
             ex = s.get("excludeElsewhere") or {}
             block = [{"contains": {field: x}} for field, name in (("album", "albums"), ("title", "titles"), ("genre", "genres"))
                      for x in ex.get(name) or []]
+            block += [{"is": {"title": t}} for t in (learned.get(s["id"], ()) if block else ())]
             if block:
                 hit[s["id"]] = frozenset(lib.ids({"any": block}))
         _remember("vibes", key, hit, keep=2)

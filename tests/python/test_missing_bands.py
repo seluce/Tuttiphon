@@ -28,6 +28,11 @@ class ArtistPartsTest(unittest.TestCase):
         self.assertEqual(classify.artist_parts("Mumford and Sons"), classify.artist_parts("Mumford & Sons"))
         self.assertEqual(classify.artist_parts("Guns N’ Roses"), classify.artist_parts("guns n' roses"))
         self.assertEqual(classify.artist_parts("Defeater"), ["defeater"])   # "feat" only as its own word
+        self.assertEqual(classify.artist_parts("Wisin y Yandel"), ["wisin", "yandel"])     # "and" in every language
+        self.assertEqual(classify.artist_parts("Ricchi e Poveri"), classify.artist_parts("Ricchi & Poveri"))
+        self.assertEqual(classify.artist_parts("E-Type"), ["e type"])                     # not "and"
+        self.assertEqual(classify.artist_parts("Les Rita Mitsouko"), classify.artist_parts("Rita Mitsouko"))
+        self.assertEqual(classify.artist_parts("Il Volo"), ["volo"])
         self.assertEqual(classify.artist_parts(""), [])
 
     def test_in_library(self):

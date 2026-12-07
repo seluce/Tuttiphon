@@ -155,11 +155,71 @@ def welt_negation(welt, ctx=None, keep=()):
 
 # --------------------------------------------------------------------------- vibes
 
-def stil_block(stil):
+def stil_block(stil, titles=()):
+    """The vibe's options (any): genres, artists, keywords in album and title – plus titles that belong to it
+    (vibe_titles())."""
     return ([{"contains": {"genre": g}} for g in stil.get("genres", [])]
             + [{"is": {"artist": a}} for a in stil.get("artists", [])]
             + [{"contains": {"album": k}} for k in stil.get("albums", [])]
-            + [{"contains": {"title": k}} for k in stil.get("titles", [])])
+            + [{"contains": {"title": k}} for k in stil.get("titles", [])]
+            + [{"is": {"title": t}} for t in titles])
+
+
+_vibe_memo = weakref.WeakKeyDictionary()   # library -> {hidden vibes' keywords: vibe_titles()} (the queue's view too)
+_vibe_lock = threading.Lock()
+LEARN_ALBUMS = 2   # a title belongs to a hidden vibe from this many of its albums – and twice as many as other albums
+
+
+def _title_key(title):
+    """Title for comparing: lower case, without accents, additions in brackets and “ - Remastered …”."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (title or "").lower())
+    t = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]|\s+-\s+.*$", "", "".join(c for c in t if not unicodedata.combining(c)))
+    return " ".join(re.sub(r"[\W_]+", " ", t).split())
+
+
+def vibe_titles(cfg, lib):
+    """Vibes hidden everywhere else (excludeElsewhere: Christmas, lullabies …) -> titles of songs their keywords miss
+    but that belong to them: the title is on at least two albums of the vibe and on at least twice as many of them as
+    on other albums – “Silent Night” on Christmas albums, so also the one on a Celtic album. Learned from the library,
+    in every language. A song another hidden vibe's keywords find stays there (a lantern song on Christmas
+    compilations). -> {vibe id: [titles as in the files]} – they join the vibe and are hidden everywhere else."""
+    hidden = [(s["id"], s.get("excludeElsewhere") or {}) for s in cfg["stile"]]
+    hidden = [(i, ex) for i, ex in hidden if any(ex.get(k) for k in ("albums", "titles", "genres"))]
+    if lib is None or not hidden:
+        return {}
+    key = json.dumps(hidden, sort_keys=True, ensure_ascii=False)
+    with _vibe_lock:
+        hit = _vibe_memo.get(lib, {}).get(key)
+        if hit is not None:
+            return hit
+
+    def found(ex, fields):
+        block = [{"contains": {field: x}} for field, name in fields for x in ex.get(name) or []]
+        return set(lib.ids({"any": block})) if block else set()
+
+    everywhere = set().union(*(found(ex, (("album", "albums"), ("title", "titles"), ("genre", "genres")))
+                               for _, ex in hidden))
+    keys = [_title_key(s.get("title")) for s in lib.songs]
+    out = {}
+    for vibe, ex in hidden:
+        on_albums = found(ex, (("album", "albums"), ("genre", "genres")))
+        albums = (defaultdict(set), defaultdict(set))   # title -> albums of the vibe / other albums
+        for n, s in enumerate(lib.songs):
+            if keys[n]:
+                albums[n not in on_albums][keys[n]].add(s.get("albumId") or s.get("album"))
+        learned = {k for k, al in albums[0].items()
+                   if len(al) >= LEARN_ALBUMS and len(al) >= 2 * len(albums[1].get(k, ()))}
+        titles = sorted({s["title"] for n, s in enumerate(lib.songs)
+                         if keys[n] in learned and n not in everywhere and s.get("title")})
+        if titles:
+            out[vibe] = titles
+    with _vibe_lock:
+        memo = _vibe_memo.setdefault(lib, {})
+        if len(memo) >= 4:
+            memo.clear()
+        memo[key] = out
+    return out
 
 
 def filter_rules(filters):
@@ -394,14 +454,15 @@ def build_nsp(cfg, playlist, ctx=None):
 
     # WHAT
     seasonal = []
+    learned = vibe_titles(cfg, ctx.lib)
     if stil:
         if stil.get("kind") == "season":
             seasonal = active_season_stile(cfg, ctx.today)
-            block = [rule for s in seasonal for rule in stil_block(s)]
+            block = [rule for s in seasonal for rule in stil_block(s, learned.get(s["id"], ()))]
             if not block:   # no season active right now -> the playlist stays empty instead of "everything"
                 block = [{"is": {"title": _s("– no season active –")}}]   # matches nothing
         else:
-            block = stil_block(stil)
+            block = stil_block(stil, learned.get(stil["id"], ()))
         if block:
             rules.append({"any": _dedupe(block)})
         rules += filter_rules(stil.get("filters") or {})
@@ -415,6 +476,7 @@ def build_nsp(cfg, playlist, ctx=None):
         rules += [{"notContains": {"album": k}} for k in ex.get("albums", [])]
         rules += [{"notContains": {"title": k}} for k in ex.get("titles", [])]
         rules += [{"notContains": {"genre": k}} for k in ex.get("genres", [])]
+        rules += [{"isNot": {"title": t}} for t in learned.get(s["id"], ())]
 
     # Dislikes of the person and the playlist – in the family mix ("What everyone likes") those of everyone involved
     # (private ones too: protection comes first; only taste needs consent, rules.together_of())

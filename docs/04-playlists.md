@@ -80,7 +80,7 @@ rules.
 | `albums`, `titles` | keywords: `contains album` / `contains title` |
 | `filters` | AND filters, see below |
 | `season` | `["MM-DD", "MM-DD"]` – the period in which the vibe “fits right now”; may span the turn of the year |
-| `excludeElsewhere` | `albums`/`titles`/`genres` that are hidden in **all other** playlists |
+| `excludeElsewhere` | `albums`/`titles`/`genres` that are hidden in **all other** playlists – plus the titles that belong to the vibe without a keyword (`vibe_titles()`, see [Structure of an `.nsp`](#structure-of-an-nsp)) |
 | `sound` | sound filter (sound vibes only), see [Mixes](#sound-filter) |
 
 | Filter (`filters`) | Rule |
@@ -199,8 +199,8 @@ in this order:
 | # | Block | Content |
 |---|---|---|
 | 1 | **Who** | radio: `any` over seed bands + similar bands. Worlds: `any` over all `welt_block()`s. *All*: exclusion of the `separate` worlds. `addArtists` go into the `any` block; with *All* there is none, so `welt_negation()` exempts them from the band exclusion |
-| 2 | **What** | `any` over `stil_block()` (for “Right for the season” over the active seasons) + `filter_rules()` |
-| 3 | **Hide topics** | `excludeElsewhere` of every other vibe as `notContains album/title/genre` |
+| 2 | **What** | `any` over `stil_block()` (for “Right for the season” over the active seasons; with the vibe's learned titles as `is title`) + `filter_rules()` |
+| 3 | **Hide topics** | `excludeElsewhere` of every other vibe as `notContains album/title/genre`, its learned titles as `isNot title` |
 | 4 | **Dislikes** | the person's `dislikes` and the playlist's `excludeArtists` |
 | 5 | **Tidy up** | `settings.excludeTitles` + `excludeTitles` of all selected worlds (`notContains title`), the worlds' `excludeAlbums`, minimum length `gt duration` |
 | 6 | **Rating** | `any: [gt rating (n−1), is loved true]` – plus, for smart playlists, the albums of the week with songs the owner never played ([New music](#new-music-in-mixes-and-playlists-appfreshpy)) |
@@ -213,6 +213,17 @@ Then `sort` and `limit` (`playlist.limit` › `settings.limit` › 100). `_dedup
 seasons in “Right for the season”), its `excludeElsewhere` keywords are added to the playlist as exclusions.
 That way Christmas, lantern or lullaby songs appear all year only in their own vibe or in the
 season collection – also in mixes and radios.
+
+Songs the keywords miss are learned from the library (`rules.vibe_titles()`, cached per song list and keywords): a
+title (compared without case, accents, additions in brackets and “ - Remastered …”) that is on at least two albums of
+the vibe (`LEARN_ALBUMS` – albums its `excludeElsewhere` album or genre keywords find) and on at least twice as many of
+them as on other albums belongs to the vibe – “Silent Night” on Christmas albums, so also the “Silent Night” on a
+Celtic album, in every language without a word list. Its songs elsewhere join the vibe (`is title` in its block) and
+are hidden in all other playlists (`isNot title`), with the title exactly as in the file, as kid-safe mode does it.
+“Hallelujah”, which is on other albums just as often, stays everywhere. A song that another hidden vibe's keywords
+find stays there (a lantern song on Christmas compilations remains a lantern song). The queue keeps such songs
+together as well (`sonic._vibe_songs()`). The AI's Christmas theme is not used for this: it finds only one Christmas
+song in five and takes calm Celtic and orchestral songs for Christmas ([Themes](06-intelligence.md#themes)).
 
 **Live, instrumental & co.** `settings.excludeTitles` (the default includes “(Live”, “Live at”, “Unplugged”,
 “Instrumental”, “Karaoke”, “Playback”) applies in every playlist. With several worlds, the `excludeTitles` and

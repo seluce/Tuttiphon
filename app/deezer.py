@@ -244,7 +244,9 @@ class ListenBrainz:
 _BRACKETS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
 _SUFFIX = re.compile(r"\s+-\s+.*$")                      # "Song - Remastered 2011", "Song - Live"
 _FEAT = re.compile(r"\s+(?:feat\.?|ft\.?|featuring)\s+.*$", re.I)
-_SPLIT = re.compile(r"\s*(?:,|&|\+|/|\bfeat\.?|\bft\.?|\bfeaturing\b|\bund\b|\bx\b|\bvs\.?)\s*", re.I)   # i18n-ignore
+# "and" in the languages of the interface – only between spaces, so "E-Type" or "Y-Titty" stay whole
+_AND = r"\s(?:and|und|et|y|e|en|i)\s"   # i18n-ignore: data
+_SPLIT = re.compile(r"\s*(?:,|&|\+|/|\bfeat\.?|\bft\.?|\bfeaturing\b|" + _AND + r"|\bx\b|\bvs\.?)\s*", re.I)
 
 
 def _fold(text):

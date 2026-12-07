@@ -5,6 +5,17 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
+## Unreleased
+
+- **Christmas songs without “Christmas” in the name:** a vibe hidden from all other playlists (Christmas, lullabies,
+  lantern songs …) now also recognizes its songs by their title: if a title is mostly found on the vibe's albums –
+  “Silent Night” on Christmas albums –, the same title on another album belongs to it too. It then plays in the
+  Christmas playlists and in “Right for the season”, and no longer in the summer mix. This works in every language,
+  without a word list, and for smart playlists too.
+- **Duets in every language:** “A y B”, “A e B”, “A et B”, “A en B” or “A i B” are now searched on Deezer under the
+  first name, as “A und B” and “A & B” were before – more songs get their stars. “You might still be missing” also
+  recognizes such credits and leading articles like “Les”, “Il” or “Los” as bands you already have.
+
 ## 2.4.0
 
 - **Music worlds: bands of an unknown language go to the international worlds:** if neither lyrics nor titles tell

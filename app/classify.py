@@ -369,16 +369,17 @@ def radio_artists(seeds, lib, limit=25, min_match=0.12):
     return [a for a, _ in score.most_common(limit)]
 
 
-# Separators between the artists of a credit ("A & B", "A, B", "A feat. B", "A und B") and leading articles –
-# matched on folded text (lower case, no diacritics); data, not texts
-_CREDIT_SEP = re.compile(r"\s*(?:[,;&]|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|\band\b|\bund\b)\s*")
-_ARTICLE = re.compile(r"^(?:the|die|der)\s+")   # i18n-ignore
+# Separators between the artists of a credit ("A & B", "A, B", "A feat. B", "A und B", "A y B" – "and" in the languages
+# of the interface, only between spaces: "E-Type" stays whole) and leading articles – matched on folded text (lower
+# case, no diacritics); data, not texts
+_CREDIT_SEP = re.compile(r"\s*(?:[,;&]|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|\s(?:and|und|et|y|e|en|i)\s)\s*")   # i18n-ignore
+_ARTICLE = re.compile(r"^(?:the|die|der|le|la|les|el|los|las|il|gli|het|de)\s+")   # i18n-ignore
 
 
 def artist_parts(name):
     """Comparable parts of an artist credit: "Simone Sommerland, Karsten Glück & die Kita-Frösche" →
     ["simone sommerland", "karsten gluck", "kita frosche"] – lower case, without diacritics and punctuation,
-    without a leading "the/die/der"."""
+    without a leading article ("the", "die", "les", "il" … – _ARTICLE)."""
     s = unicodedata.normalize("NFKD", (name or "").casefold())
     s = "".join(c for c in s if not unicodedata.combining(c))
     parts = []

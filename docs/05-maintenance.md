@@ -695,7 +695,8 @@ the top for Aqua).
 
 `DeezerClient.best_rank(song)` searches `https://api.deezer.com/search` – first specifically `artist:"Band" track:"Title"`
 (title without parenthetical additions), then freely “band title”, finally with further names of the band (for
-“A, B & C” also the individual ones). A hit counts only if **band and title match** (`matches()`): names compared
+“A, B & C” also the first one – likewise for “A and B” in every language of the interface: “und”, “and”, “et”, “y”,
+“e”, “en”, “i”, only between spaces, so “E-Type” stays whole). A hit counts only if **band and title match** (`matches()`): names compared
 without accents, apostrophes and punctuation, titles without parenthetical additions, “ - Remastered …” and “feat. …”;
 equality, containment or at least 85 % similarity. Among the matching hits, the highest `rank` wins. Up to 0.10, the
 search took the highest rank of the first three hits, no matter whose – in a sample, every twentieth song got the rank

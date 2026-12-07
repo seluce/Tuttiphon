@@ -335,7 +335,7 @@ installation gets them from its own collection. Deleting or unlinking a world wi
 | `group` | string | group in the interface: `Genre`, `Thema` (theme), `Jahreszeit` (season), `Zeitreise` (time travel), `Spezial` (special), `Klang` (sound) (custom groups too) |
 | `kind` | string | `normal` or `season` (“Right for the season”: collects all currently active seasonal vibes) |
 | `genres` / `artists` / `albums` / `titles` | lists | what belongs to the vibe: genre contains, artist is, album contains, title contains (OR-combined) |
-| `excludeElsewhere` | `{albums, titles, genres}` | keywords that are left out of all other playlists (themes and seasons) |
+| `excludeElsewhere` | `{albums, titles, genres}` | keywords that are left out of all other playlists (themes and seasons); titles found mostly on the albums of such a vibe join it on their own ([04-playlists.md](04-playlists.md#structure-of-an-nsp)) |
 | `season` | `["MM-DD", "MM-DD"]` or `null` | season; may span the turn of the year (`["11-25", "01-06"]`) |
 | `filters` | object | additional rules, see below |
 | `sound` | object | sound filter, see below – makes the vibe a sound vibe (mix only) |
