@@ -724,7 +724,7 @@ environment and in `.env` ([Keys](#keys)).
 | `ml.json` | results of the AI sound analysis per song | `analyse` step | cache, recomputing takes several nights on the NAS |
 | `sound_vectors.json` | sound vector of the AI per song (128 bytes, base64) – for sound similarity | `analyse` step (`ml.run()`) | cache like `ml.json` (about 4.5 MB for 25,000 songs); deleting = the AI analyzes all songs again |
 | `fingerprints.json` | audio fingerprint per song (about 3.3 KB each) | `analyse` step (`fingerprint.run()`) | cache, deletable (renewed by itself in the next nights); not in the backup |
-| `fingerprint_matches.json` | result of the last comparison of the fingerprints – groups of the same recording – and counters for the status | `analyse` step (`fingerprint.run()`) | state, small; deleting = compared again in the next run |
+| `fingerprint_matches.json` | result of the last comparison of the fingerprints – groups of the same recording in the same album or folder – and counters for the status | `analyse` step (`fingerprint.run()`) | state, small; deleting = compared again in the next run |
 | `bands.json` | similar bands and tags from ListenBrainz, MusicBrainz and Deezer | `analyse` step (`bandinfo.refresh()`) | cache (30 days) |
 | `lastfm.json` | tags and similar bands from Last.fm (only with a key) | `analyse` step | cache (30 days); without a key it is not fetched again – keep it |
 | `lyrics.json` | when each song was last searched | `lyrics` step | state, deletable |

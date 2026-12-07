@@ -20,6 +20,8 @@
   0–8 %, the same song on a best-of or remastered 0–13 % (a heavy remaster at 15 % stays apart); karaoke and
   instrumental versions 10–30 % overall, but 22 % and more in the sections with vocals; re-recordings and other
   versions 18–37 %, live against studio 39–42 %; different songs 37–56 %.
+* Only copies next to each other count (together()): in the same album or the same folder – a FLAC file next to its
+  converted Opus file, an album stored twice. The same recording on another album (best-of, single) is intended.
 * The result goes to state/fingerprint_matches.json (small – Check library reads only this file, pflege.py).
 """
 import base64
@@ -38,7 +40,7 @@ from .config import STATE_DIR, env_var, paths, read_text, write_atomic
 from .i18n import _, _s, _sn
 
 VERSION = 1                    # stored format of state/fingerprints.json
-MATCH_VERSION = 1              # comparison rules – a change compares everything again (no new fingerprints needed)
+MATCH_VERSION = 2              # comparison rules – a change compares everything again (no new fingerprints needed)
 STATE_FILE = STATE_DIR / "fingerprints.json"
 MATCH_FILE = STATE_DIR / "fingerprint_matches.json"
 LENGTH = 120                   # seconds of each song that are fingerprinted (AcoustID uses the same); 1 value ≈ 0.124 s
@@ -409,6 +411,28 @@ def compare(items, stop=None):
     return [{"ids": sorted(ids), "sim": low.get(r, 1.0)} for r, ids in groups.items() if len(ids) > 1]
 
 
+def together(groups, album, path):
+    """Only the copies that lie next to another copy of the group – in the same album or the same folder: a FLAC file
+    next to its converted Opus file, an album stored twice. The same recording on another album (a best-of, a single,
+    a soundtrack) is intended – a collection that Lidarr manages has it on purpose.
+    album/path: song id -> album id / path relative to the music folder. -> the groups that keep at least two copies"""
+    def places(sid):
+        return ({("album", album[sid])} if album.get(sid) else set()) | (
+            {("folder", os.path.dirname(path[sid]))} if sid in path else set())
+
+    out = []
+    for g in groups:
+        where = {sid: places(sid) for sid in g["ids"]}
+        seen = {}
+        for ps in where.values():
+            for p in ps:
+                seen[p] = seen.get(p, 0) + 1
+        ids = [sid for sid in g["ids"] if any(seen[p] > 1 for p in where[sid])]
+        if len(ids) > 1:
+            out.append({**g, "ids": ids})
+    return out
+
+
 # ---------------------------------------------------------------------------- Run
 
 def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None):
@@ -501,6 +525,9 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None):
         if due and not (stop and stop()):
             t0 = time.time()
             found = compare([(sid, e[0], e[1]) for sid, e in songs.items()], stop=stop)
+            if found is not None:   # only copies next to each other – a best-of beside the album is intended
+                found = together(found, {s["id"]: s.get("albumId") for s in lib.songs},
+                                 {sid: e[2] for sid, e in songs.items()})
         if found is not None:
             dup = sum(len(g["ids"]) - 1 for g in found)
             log(_sn(len(found), "Audio fingerprints: {n} recording is there more than once ({dup} extra files, "
@@ -532,23 +559,23 @@ def stats(cfg, lib=None):
     """Status for the interface (Settings → Intelligence / Check library)."""
     ok, why = available()
     m = load_matches()
-    groups = m.get("groups") or []
+    found = ([g["songs"] for g in groups(lib, m)] if lib is not None   # what Check library shows
+             else [g["ids"] for g in m.get("groups") or []])
     out = {"available": ok, "why": why, "enabled": enabled(cfg), "songs": m.get("songs", 0), "errors": m.get("errors", 0),
-           "open": m.get("open"), "lastRun": m.get("lastRun"), "comparedAt": m.get("at"), "groups": len(groups),
-           "extra": sum(len(g["ids"]) - 1 for g in groups)}
+           "open": m.get("open"), "lastRun": m.get("lastRun"), "comparedAt": m.get("at"), "groups": len(found),
+           "extra": sum(len(g) - 1 for g in found)}
     if lib is not None:
         out["total"] = len(lib.songs)
     return out
 
 
-def groups(lib):
-    """Groups of the last comparison that still exist -> [{"songs": [(index, song, path)], "sim"}]."""
-    m = load_matches()
+def groups(lib, m=None):
+    """Groups of the last comparison whose copies still exist and lie next to each other (together() – also for a
+    comparison made under former rules) -> [{"songs": [(index, song, path)], "sim"}]."""
+    m = load_matches() if m is None else m
     where = m.get("paths") or {}
     index = lib.index_of()
-    out = []
-    for g in m.get("groups") or []:
-        members = [(index[sid], lib.songs[index[sid]], where.get(sid)) for sid in g.get("ids", []) if sid in index]
-        if len(members) > 1:
-            out.append({"songs": members, "sim": g.get("sim")})
-    return out
+    present = [{**g, "ids": [sid for sid in g.get("ids", []) if sid in index]} for g in m.get("groups") or []]
+    album = {sid: lib.songs[index[sid]].get("albumId") for g in present for sid in g["ids"]}
+    return [{"songs": [(index[sid], lib.songs[index[sid]], where.get(sid)) for sid in g["ids"]], "sim": g.get("sim")}
+            for g in together(present, album, where)]

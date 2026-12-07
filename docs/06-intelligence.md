@@ -1179,7 +1179,7 @@ just like rap. It does not check songs without lyrics. Individual songs can be a
 | Very short files | under 20 seconds |
 | Songs without a genre | grouped by band |
 | Low quality | MP3 below 128 kbit/s |
-| Same recording twice (`aufnahme`) | groups from the last comparison of the audio fingerprints ([below](#same-recording-twice-appfingerprintpy)) whose songs still exist; only once a comparison has run (otherwise the check is missing instead of showing “all good”) |
+| Same recording twice (`aufnahme`) | groups from the last comparison of the audio fingerprints ([below](#same-recording-twice-appfingerprintpy)) – copies in the same album or folder, not a best-of next to the album – whose songs still exist; only once a comparison has run (otherwise the check is missing instead of showing “all good”) |
 
 For this, `navidrome.all_songs()` additionally supplies `track`, `discNumber`, `bitRate` and `explicitStatus`.
 
@@ -1192,10 +1192,11 @@ real path relative to the music folder from the time of the fingerprint; `/api/p
 
 ## Same recording twice (`app/fingerprint.py`)
 
-Finds the same recording stored more than once – in different formats, folders or albums: the FLAC file left next to
-its converted Opus file, the same song on the album and on a best-of. It compares the sound itself, so titles and tags
-don't matter. It does not count different recordings of a song: live and studio, a re-recording, karaoke or
-instrumental versions stay separate.
+Finds the same recording stored more than once in the same album or folder: the FLAC file left next to its converted
+Opus file, an album stored twice. It compares the sound itself, so titles, tags and formats don't matter. It does not
+count different recordings of a song: live and studio, a re-recording, karaoke or instrumental versions stay separate.
+The same recording on another album – a best-of, a single, a soundtrack – is intended (a collection that Lidarr manages
+has it on purpose; removing it there would only make Lidarr fetch it again) and is not counted either.
 
 | Part | How |
 |---|---|
@@ -1215,6 +1216,13 @@ overlap at the best offset: the same recording has at most 15 % different bits o
 Songs with less than 10 s of overlap, and fingerprints with more than 60 % repeated values (silence, a single tone),
 are not compared. Matches are joined into groups (one copy matches the next). 25,000 songs take about 10 s (pure
 Python: the fingerprints as large integers, XOR and bit counting run in C), the index needs about 50 MB at most.
+
+**Only copies next to each other** (`together()`): of each group only the copies remain that share the album (album
+ID) or the folder (of the path at the time of the fingerprint) with another copy of the group; a group with fewer than
+two left is dropped. So a group FLAC + Opus in album A + best-of B keeps the FLAC and the Opus file; album A + best-of
+B alone is no group. `sim` stays the lowest similarity of the whole group as found. `groups(lib)` applies the same rule
+when reading – to the copies that still exist, and to a comparison stored under former rules until the next run
+compares again (`MATCH_VERSION` 2).
 
 Measured on copies of real songs (bit error rate at the best offset):
 
@@ -1239,7 +1247,7 @@ recordings are there more than once (M extra files, compared in S s) – see Set
 **Status** `fingerprint.stats()` – in `/api/intel` and `/api/pflege` as `fingerprints`: `available`, `why` (“not
 installed”), `enabled`, `songs` (fingerprinted), `total` (songs in the library), `errors` (not readable), `open`
 (left over in the last run because of the time limit), `lastRun`, `comparedAt`, `groups`, `extra` (files beyond the
-first of each group).
+first of each group) – with the library, counted like Check library (`groups(lib)`).
 
 ## Statistics
 

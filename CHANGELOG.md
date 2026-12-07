@@ -7,6 +7,9 @@ released.
 
 ## Unreleased
 
+- **“Same recording twice” only shows real leftovers:** copies in the same album or folder – the FLAC file next to its
+  converted Opus file, an album stored twice. The same song on a best-of or a single next to the album no longer
+  counts as a duplicate; in a collection managed by Lidarr it belongs there. The next night compares once more.
 - **Christmas songs without “Christmas” in the name:** a vibe hidden from all other playlists (Christmas, lullabies,
   lantern songs …) now also recognizes its songs by their title: if a title is mostly found on the vibe's albums –
   “Silent Night” on Christmas albums –, the same title on another album belongs to it too. It then plays in the

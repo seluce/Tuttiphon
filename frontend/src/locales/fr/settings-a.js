@@ -78,8 +78,8 @@ export default {
     'Après une mise à jour, l’IA réécoute la bibliothèque une fois – les nouveaux titres d’abord, le reste au cours des nuits suivantes. D’ici là, les résultats précédents continuent de fonctionner.',
   'Same recording twice':
     'Même enregistrement en double',
-  'Audio fingerprints find songs stored more than once – also as another format, in another folder or on another album, for example a FLAC file next to its converted Opus file. Live versions, re-recordings and karaoke stay apart. They are made during “Understand music” and at night, new songs first.':
-    'Les empreintes audio trouvent les titres stockés plusieurs fois – aussi dans un autre format, dans un autre dossier ou sur un autre album, par exemple un fichier FLAC à côté de son fichier Opus converti. Les versions live, les réenregistrements et le karaoké restent séparés. Elles sont créées pendant « Comprendre la musique » et la nuit, les nouveaux titres d’abord.',
+  'Audio fingerprints find songs stored more than once in the same album or folder – also as another format, for example a FLAC file next to its converted Opus file. The same song on a best-of or a single does not count; live versions, re-recordings and karaoke stay apart. They are made during “Understand music” and at night, new songs first.':
+    'Les empreintes audio trouvent les titres stockés plusieurs fois dans le même album ou dossier – aussi dans un autre format, par exemple un fichier FLAC à côté de son fichier Opus converti. Le même titre sur un best-of ou un single ne compte pas ; les versions live, les réenregistrements et le karaoké restent séparés. Elles sont créées pendant « Comprendre la musique » et la nuit, les nouveaux titres d’abord.',
   'fpcalc is {why} – it is included in the Docker image.':
     'fpcalc est {why} – il est inclus dans l’image Docker.',
   'not installed':

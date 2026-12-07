@@ -2,8 +2,8 @@
 
 * duplicate in the same album: the same title twice, often the old FLAC file next to the converted Opus file
 * same song on several albums (single, best-of …) – usually intended, helps with clearing out
-* the same recording twice, recognized by the sound (audio fingerprints, fingerprint.py) – also across formats,
-  folders and albums; only once the analyse step has compared the songs
+* the same recording twice in the same album or folder, recognized by the sound (audio fingerprints, fingerprint.py) –
+  also across formats; not a best-of next to the album (intended); only once the analyse step has compared the songs
 * albums without a cover, albums with gaps in the track numbers
 * very short files (often incomplete or broken), songs without a genre, low-quality MP3
 
@@ -83,9 +83,10 @@ def report(cfg, lib):
                                      "duration": s.get("duration"), "path": path} for _i, s, path in copies]})
         same.sort(key=lambda x: ((x["artist"] or "").lower(), (x["title"] or "").lower()))
         check("aufnahme", _("Same recording twice"),
-              _("The same audio as more than one file – also across formats, folders and albums, for example a FLAC "
-                "file still next to its converted Opus file, or a song on an album and on a best-of. One copy is "
-                "enough; a lossless original that has already been converted belongs in the archive."), same)
+              _("The same audio as more than one file in the same album or folder – for example a FLAC file still "
+                "next to its converted Opus file, or an album stored twice. One copy is enough; a lossless original "
+                "that has already been converted belongs in the archive. The same song on a best-of or a single "
+                "does not count."), same)
         checks[-1].update(level="info", progress={"done": fp["songs"], "total": len(songs)})
 
     # albums without a cover (only if Navidrome tells)

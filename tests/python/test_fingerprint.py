@@ -118,6 +118,21 @@ class CompareTest(unittest.TestCase):
     def test_stop(self):
         self.assertIsNone(fingerprint.compare([("a", 1.0, fingerprint.pack([1] * 100))], stop=lambda: True))
 
+    def test_only_copies_next_to_each_other(self):
+        """A FLAC file next to its Opus file or an album stored twice counts – the same recording on a best-of or a
+        single is intended (a collection that Lidarr manages has it on purpose)."""
+        album = {"flac": "al-A", "opus": "al-A", "best-of": "al-B", "single": "al-C", "twice": "al-A", "x": None, "y": None}
+        path = {"flac": "Band/A/01.flac", "opus": "Band/A/01.opus", "best-of": "Band/B/07.opus",
+                "single": "Band/C/01.mp3", "twice": "Band/A (2)/01.opus", "x": "loose.flac", "y": "loose.opus"}
+        found = fingerprint.together([{"ids": ["best-of", "flac", "opus"], "sim": 0.9},       # the best-of copy drops out
+                                      {"ids": ["best-of", "single"], "sim": 0.95},            # only other albums: intended
+                                      {"ids": ["single", "twice"], "sim": 0.97},
+                                      {"ids": ["flac", "twice"], "sim": 0.99},                # same album, other folder
+                                      {"ids": ["x", "y"], "sim": 0.98}], album, path)         # same folder, no album
+        self.assertEqual(found, [{"ids": ["flac", "opus"], "sim": 0.9}, {"ids": ["flac", "twice"], "sim": 0.99},
+                                 {"ids": ["x", "y"], "sim": 0.98}])
+        self.assertEqual(fingerprint.together([{"ids": ["a", "b"], "sim": 1}], {}, {}), [])   # nothing known: no group
+
 
 class FakeFpcalc:
     """Stands in for subprocess.Popen: answers like `fpcalc -raw -json` from a table path -> (duration, values)."""
@@ -249,6 +264,37 @@ class RunTest(unittest.TestCase):
             out, _ = self.run_once()
             self.assertIn(fingerprint.STATE_FILE, reads)
             self.assertEqual(out["fingerprinted"], 1)
+
+    def test_best_of_next_to_the_album_is_no_duplicate(self):
+        rnd = random.Random(5)
+        FakeFpcalc.table[f"{env.MUSIC}/D/best.opus"] = (200.4, noisy(self.a, 0.04, rnd))
+        self.paths["s5"] = "D/best.opus"
+        self.songs.append(song("s5", title="Lied (Best of)", album="D", duration=200))
+        out, lines = self.run_once()
+        self.assertEqual(out["groups"], 1)
+        self.assertEqual(fingerprint.load_matches()["groups"][0]["ids"], ["s1", "s2"])   # the FLAC next to its Opus
+        self.assertTrue(any("1 recording is there more than once (1 extra files" in x for x in lines), lines)
+        del self.paths["s2"]   # converted original gone: the album and the best-of remain – nothing to tidy up
+        self.songs = [s for s in self.songs if s["id"] != "s2"]
+        out, _ = self.run_once()
+        self.assertEqual(out["groups"], 0)
+        self.assertEqual(fingerprint.stats(self.cfg, self.lib())["extra"], 0)
+
+    def test_old_comparison_is_filtered_and_made_again(self):
+        self.run_once()
+        m = fingerprint.load_matches()
+        m["v"] = fingerprint.MATCH_VERSION - 1   # compared under the former rules: copies on other albums included
+        m["groups"] = [{"ids": ["s1", "s2", "s3"], "sim": 0.9}, {"ids": ["s1", "s3"], "sim": 0.9}]
+        m["paths"]["s3"] = "B/b.opus"
+        fingerprint.MATCH_FILE.write_text(json.dumps(m))
+        lib = self.lib()   # right after the update – before the next run
+        self.assertEqual([[x[1]["id"] for x in g["songs"]] for g in fingerprint.groups(lib)], [["s1", "s2"]])
+        st = fingerprint.stats(self.cfg, lib)
+        self.assertEqual((st["groups"], st["extra"]), (1, 1))
+        self.assertEqual(next(c for c in pflege.report(self.cfg, lib)["checks"] if c["id"] == "aufnahme")["count"], 1)
+        self.run_once()   # the next run compares again under the current rules
+        m = fingerprint.load_matches()
+        self.assertEqual((m["v"], [g["ids"] for g in m["groups"]]), (fingerprint.MATCH_VERSION, [["s1", "s2"]]))
 
     def test_time_limit_and_cancel(self):
         out, _ = self.run_once(until=time.time() - 1)

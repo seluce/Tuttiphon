@@ -219,7 +219,7 @@
   </Card>
 
   <Card title={t('Same recording twice')} icon="fingerprint">
-    <p class="muted small">{t('Audio fingerprints find songs stored more than once – also as another format, in another folder or on another album, for example a FLAC file next to its converted Opus file. Live versions, re-recordings and karaoke stay apart. They are made during “Understand music” and at night, new songs first.')}</p>
+    <p class="muted small">{t('Audio fingerprints find songs stored more than once in the same album or folder – also as another format, for example a FLAC file next to its converted Opus file. The same song on a best-of or a single does not count; live versions, re-recordings and karaoke stay apart. They are made during “Understand music” and at night, new songs first.')}</p>
     {#if !fp.available}
       <div class="small warn-t">{t('fpcalc is {why} – it is included in the Docker image.', { why: fp.why || t('not installed') })}</div>
     {:else}
