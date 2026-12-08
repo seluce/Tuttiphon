@@ -45,7 +45,8 @@
   </p>
   <div class="btns">
     {#if !rateInTodo}
-      <button class="btn sm primary" disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'new' })}>{t('Rate new songs')}</button>
+      <!-- highlighted only while songs are waiting – with nothing to do, no button pushes itself forward -->
+      <button class={['btn sm', d.new && 'primary']} disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'new' })}>{t('Rate new songs')}</button>
     {/if}
     <button class="btn sm" disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'missing' })}>{t('Retry songs not found')}</button>
     <button class="btn sm" disabled={S.running} onclick={fullCheck}>

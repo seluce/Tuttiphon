@@ -6,9 +6,11 @@
 <script module>
   // The chosen person stays when switching between the periods
   let current = null
+  let chosen = false   // chosen by hand – otherwise the page follows statsOwner()
 </script>
 
 <script>
+  import { untrack } from 'svelte'
   import Icon from '../components/Icon.svelte'
   import Glyph from '../components/Glyph.svelte'
   import PageHead from '../components/PageHead.svelte'
@@ -17,7 +19,7 @@
   import { showChosen } from '../components/Seg.svelte'
   import Overall from './stats/Overall.svelte'
   import Rueckblick from './stats/Rueckblick.svelte'
-  import { S, isAdmin, myPerson, familyPerson, defaultOwner, findPerson } from '../lib/state.svelte.js'
+  import { S, isAdmin, myPerson, familyPerson, statsOwner, findPerson } from '../lib/state.svelte.js'
   import { ownerOrder } from '../lib/playlist.js'
   import { api } from '../lib/api.js'
   import { passwordModal } from '../lib/account.js'
@@ -34,8 +36,20 @@
 
   const choices = () => ownerOrder(admin ? S.config.personen : [myPerson(), familyPerson()].filter(Boolean))
   const persons = $derived(choices())
-  if (!current || !choices().some((p) => p.id === current)) current = defaultOwner()?.id   // person may have been deleted or belong to someone else
+  if (!chosen || !current || !choices().some((p) => p.id === current)) {   // person may have been deleted or belong to someone else
+    chosen = false
+    current = statsOwner()?.id
+  }
   let personId = $state(current)
+  // the status (whose plays count, S.status.listener) may arrive after the page – until a person is chosen, follow it
+  const auto = $derived(statsOwner()?.id)
+  $effect(() => {
+    const want = auto
+    if (!chosen && want && want !== untrack(() => personId)) {
+      current = personId = want
+      load()
+    }
+  })
   const person = $derived(findPerson(personId))
   const pwOk = (p) => (S.status?.env?.users || []).find((u) => u.name.toLowerCase() === (p.user || '').toLowerCase())?.ok
 
@@ -56,6 +70,7 @@
 
   function choose(id) {
     current = personId = id
+    chosen = true
     load()
   }
   async function enterPassword() {

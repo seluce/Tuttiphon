@@ -54,6 +54,21 @@ def _existing_keys(cfg):
     return {key_of(p) for p in cfg["playlists"] if p.get("status") != "papierkorb" and p.get("rules") is None}   # i18n-ignore: stored value
 
 
+def _taken_names(cfg):
+    """(person, name in lower case) of every playlist that is not in the trash – a suggestion with the same name
+    would be a second playlist of that name, e.g. when an older form of a format (“What everyone likes” from before
+    the family's shared taste) has a different key."""
+    out = set()
+    for p in cfg["playlists"]:
+        if p.get("status") == "papierkorb":   # i18n-ignore: stored value
+            continue
+        try:
+            out.add((p.get("person"), rules.playlist_name(cfg, p).casefold()))
+        except (KeyError, TypeError, ValueError):   # a world or vibe that no longer exists: no name to compare
+            continue
+    return out
+
+
 def _shared_content(cfg, handmade_list):
     """Content that already exists for everyone (the family's playlists) – including handmade ones."""
     from .playlists import guess_mapping
@@ -101,6 +116,7 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
     today = today or dt.date.today()
     ctx = BuildContext(lib, today)
     existing = _existing_keys(cfg) | set(cfg.get("dismissed", []))
+    taken = _taken_names(cfg)
     shared = _shared_content(cfg, handmade_list)
     welten = {w["id"]: w for w in cfg["welten"]}
     stile = cfg["stile"]
@@ -144,6 +160,8 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
         if is_shared and not only_person:
             return   # already exists visible to everyone (or as a handmade playlist)
         nsp = rules.build_nsp(cfg, p, ctx)
+        if (p.get("person"), nsp["name"].casefold()) in taken:
+            return   # the person already has a playlist of this name (an older form of the format, say)
         ids = rules.apply_sound(cfg, lib, p, lib.match(nsp))
         if only is not None:   # e.g. only what the person's account has never played
             ids = frozenset(i for i in ids if lib.songs[i]["id"] in only)
@@ -182,6 +200,8 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
             return
         from .mixer import pick
         nsp = rules.build_nsp(cfg, p, ctx)
+        if (p.get("person"), nsp["name"].casefold()) in taken:
+            return
         ids = frozenset(pick(cfg, lib, p, nsp)[0]) if p.get("type") == "mix" else lib.match(nsp)
         if len(ids) < min_songs:
             return
@@ -883,4 +903,65 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
              _n(len(untagged), "{n} band without genre tags", "{n} bands without genre tags"),
              _("{names} – they don’t show up in vibes like Rock or Pop.", names=", ".join(x["artist"] for x in untagged[:6])),
              [{"label": _("Assign"), "do": "goto", "tab": "richtungen"}])
+
+    # something that is off but would help now – one offer at a time; "hide" keeps it away for good
+    offer = next((o for o in offers(cfg, lib) if o[0] not in ignored), None)
+    if offer:
+        item(*offer)
     return items
+
+
+SWITCH_ON = ("backup.enabled", "watch.enabled")   # settings an offer may turn on directly (the page checks the same list)
+OFFER_LOSSLESS = 20   # "Convert lossless files" from this many such songs
+
+
+def offers(cfg, lib, today=None):
+    """Features that are off and would help right now, most important first -> [(key, level, title, text, actions)].
+    Only harmless ones are turned on right here (SWITCH_ON, with undo on the page); what writes into the music files or
+    needs the phone opens its settings page."""
+    st = cfg["settings"]
+    today = today or dt.date.today()
+    out = []
+    if (st.get("backup") or {}).get("enabled") is False:
+        out.append(("offer|backup", "info", _("Nightly backup is off"),
+                    _("A backup every night keeps settings, playlists and everything Tuttiphon has learned – if something "
+                      "goes wrong, a restore brings it all back."),
+                    [{"label": _("Turn on"), "do": "switchOn", "setting": "backup.enabled"}]))
+    if not (st.get("watch") or {}).get("enabled"):
+        cutoff = (today - dt.timedelta(days=14)).isoformat()
+        first = {}
+        for x in lib.songs:
+            a, c = x.get("albumId"), (x.get("created") or "")[:10]
+            if a and c and (a not in first or c < first[a]):
+                first[a] = c
+        new = sum(1 for c in first.values() if c >= cutoff)
+        if new >= 2:
+            out.append(("offer|watch", "info", _("Notice new music by itself"),
+                        _n(new, "{n} new album came in over the last two weeks. With the folder watch, Tuttiphon notices "
+                                "new music by itself and takes care of it right away.",
+                           "{n} new albums came in over the last two weeks. With the folder watch, Tuttiphon notices new "
+                           "music by itself and takes care of it right away."),
+                        [{"label": _("Turn on"), "do": "switchOn", "setting": "watch.enabled"}]))
+    from . import webpush
+    if not (st.get("notify") or {}).get("enabled") and not webpush.any_device():
+        out.append(("offer|notify", "info", _("News on your phone"),
+                    _("Tuttiphon can let you know when new music has arrived, a run went wrong or the weekly mix is "
+                      "ready – via the app on your phone or ntfy."),
+                    [{"label": _("Set up"), "do": "goto", "href": "#/einstellungen/benachrichtigungen"}]))
+    if not (st.get("loudness") or {}).get("enabled"):
+        out.append(("offer|loudness", "info", _("Even out loudness"),
+                    _("In mixes, a quiet song sometimes follows a loud one. Tuttiphon can measure every song and store the "
+                      "values in the files – with ReplayGain on in your music app, everything plays equally loud."),
+                    [{"label": _("View"), "do": "goto", "href": "#/einstellungen/opus"}]))
+    opus = st.get("opus") or {}
+    if not opus.get("enabled"):
+        lossless = {f.lower() for f in opus.get("formats") or ["flac"]}
+        n = sum(1 for x in lib.songs if (x.get("suffix") or "").lower() in lossless)
+        if n >= OFFER_LOSSLESS:
+            out.append(("offer|opus", "info", _("Convert lossless files"),
+                        _n(n, "{n} song is stored lossless. Converted it sounds the same but needs only about a fifth of "
+                              "the space – ideal for the phone.",
+                           "{n} songs are stored lossless. Converted they sound the same but need only about a fifth of "
+                           "the space – ideal for the phone."),
+                        [{"label": _("View"), "do": "goto", "href": "#/einstellungen/opus"}]))
+    return out

@@ -21,7 +21,7 @@
   import DeezerCard from './start/DeezerCard.svelte'
   import LibraryCard from './start/LibraryCard.svelte'
   import LiveLog from './start/LiveLog.svelte'
-  import { S, defaultOwner, loadHistory } from '../lib/state.svelte.js'
+  import { S, statsOwner, loadHistory } from '../lib/state.svelte.js'
   import { api } from '../lib/api.js'
   import { accept } from '../lib/discover.js'
   import { START_SECTIONS } from '../lib/settings-info.js'
@@ -39,9 +39,9 @@
   const ideas = $derived((cache.sg || []).filter((x) => x.playlist?.type === 'mix' && !S.config.dismissed.includes(x.key)).slice(0, 3))
 
   /* --- Loading: when opened and after every run */
-  let woche = $state(null)   // { d } or { error } – your own person's week (without one: the family's)
-  function loadWoche() {
-    const owner = defaultOwner()?.id
+  let woche = $state(null)   // { d } or { error } – your own person's week (without one: whoever listens the most)
+  const weekOwner = $derived(statsOwner()?.id)   // the status (whose plays count) may arrive after the page
+  function loadWoche(owner) {
     api(`/api/rueckblick?kind=woche${owner ? `&person=${encodeURIComponent(owner)}` : ''}`)
       .then((d) => (woche = { d })).catch((e) => (woche = { error: e.message }))
   }
@@ -50,8 +50,12 @@
     untrack(() => {
       loadHome()
       loadInbox()
-      if (order.includes('woche')) loadWoche()
     })
+  })
+  $effect(() => {
+    S.done
+    const owner = weekOwner
+    untrack(() => { if (order.includes('woche')) loadWoche(owner) })
   })
   loadHistory()
 
@@ -93,7 +97,7 @@
 <div class="page">
   <StartHero showSteps={conf.showSteps !== false} />
   <InstallHint />
-  <YearCard person={defaultOwner()} />
+  <YearCard person={statsOwner()} />
 
   {#each order as id (id)}
     {#if id === 'heute'}<!-- i18n-ignore: section id -->

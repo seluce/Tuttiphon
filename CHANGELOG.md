@@ -7,6 +7,15 @@ released.
 
 ## Unreleased
 
+- **“To review” offers what would help:** if the nightly backup or the folder watch is off while new albums keep
+  coming in, one tap turns it on (with undo); notifications, evening out loudness and converting lossless files are
+  offered with a link to their page. Only one offer at a time, and “hide” keeps it away.
+- **Statistics show who listens:** signed in as the local administrator, the statistics, “Played this week” and the
+  year card start with the person who listens the most instead of the family's account, which usually plays nothing.
+- **No suggestion twice:** a suggestion with the name of an existing playlist – say an older “What everyone likes” –
+  is no longer offered, so one tap cannot make a second playlist of the same name.
+- **Calmer pages:** “For you” shows the three best suggestions (the rest under “See all”), the music worlds are a
+  compact list on the phone, and “Rate new songs” is only highlighted while songs are waiting.
 - **Calmer settings:** technical values such as time limits, simultaneous requests or the waiting time before a
   conversion are now folded away under “Advanced” on the Lyrics, Deezer and Conversion pages, as on Intelligence.
 - **“Same recording twice” only shows real leftovers:** copies in the same album or folder – the FLAC file next to its

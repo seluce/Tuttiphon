@@ -302,6 +302,8 @@ def api_status():
     out = {**_status_full(), "version": VERSION, "plugin": sonic.in_use(), "names": names}
     m = auth.current()
     if m["role"] == "admin":
+        if not m["own"]:   # the local administrator: whose plays the statistics show first
+            out["listener"] = _listener(load_config())
         return out
     # users only see what concerns them – no server details, admin names or paths
     own_users = {m["user"].lower()} if m["own"] else set()   # the account of the own person: the signed-in one
@@ -1196,6 +1198,17 @@ def _default_person(cfg):
     if m["role"] != "admin":
         return None
     return auth.family_id(cfg) or next((p["id"] for p in cfg["personen"]), None)
+
+
+def _listener(cfg, days=30):
+    """The person whose account played the most in the last 30 days (the daily counters, rueckblick.py) – what the
+    statistics and “Played this week” show an administrator without a person of their own first: the family's account
+    usually plays nothing. None if nobody played."""
+    end = dt.date.today()
+    start = end - dt.timedelta(days=days)
+    plays, pid = max(((sum(rueckblick.plays_between(p["user"], start, end)[1].values()), p["id"])
+                      for p in cfg["personen"] if p.get("user")), default=(0, None))
+    return pid if plays else None
 
 
 def _own_person(pid, write=False):

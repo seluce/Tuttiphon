@@ -158,6 +158,11 @@ def devices(account):
     return [x["endpoint"] for x in _load().get((account or "").lower(), [])]
 
 
+def any_device():
+    """Has any account a device for push notifications?"""
+    return any(_load().values())
+
+
 def set_lang(endpoint, account, lang):
     """The interface of this device speaks another language now – its notifications follow."""
     from .i18n import LANGS

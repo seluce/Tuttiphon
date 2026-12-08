@@ -46,7 +46,7 @@
 
   /* --- Suggestions */
   let sgError = $state(null)
-  const ideas = $derived((cache.sg || []).filter((x) => x.playlist && own && x.person === own && !S.config.dismissed.includes(x.key) && !x.shared).slice(0, 6))
+  const ideas = $derived((cache.sg || []).filter((x) => x.playlist && own && x.person === own && !S.config.dismissed.includes(x.key) && !x.shared).slice(0, 3))   // the three best – the rest is behind "See all"
   // one-tap mixes for your own person – only those "Discovered for you" doesn't already show as a card
   const mixIdeas = $derived((cache.sg || []).filter((x) => x.playlist?.type === 'mix' && own && x.person === own && !S.config.dismissed.includes(x.key) && !ideas.includes(x)).slice(0, 3))
   function take(s) {

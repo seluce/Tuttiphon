@@ -306,7 +306,7 @@ sections by `settings.start.sections` ([Data model](02-data-model.md#home-page))
 | Next steps | only if there are any: entries from `GET /api/inbox` (profile, preferences – only as long as Tuttiphon doesn't already know the taste from listening, `taste.profile()` with `enough` –, first playlist, password); “later” adds them to `ignored`. Without an own playlist, “Your first playlist” is left out – “Let’s go” covers that |
 | Let’s go | only without an own playlist, instead of “Your mixes” and “Your own playlists”: a sentence about mixes and up to three mix suggestions to tap – no buttons of its own, “New playlist” and “Discover” are in the header |
 | Your mixes | as soon as there are own playlists: the active mixes of your own person only – not the family's, those are under “Family playlists” (`TodayRow`); without a mix, a row with mix suggestions and “Create your own mix” |
-| Discovered for you | up to 6 suggestions for your own person (`GET /api/suggestions`, without hidden and shared ones) as `pages/home/IdeaCard.svelte`; without suggestions the section is left out |
+| Discovered for you | the 3 best suggestions for your own person (the rest under “See all →”) (`GET /api/suggestions`, without hidden and shared ones) as `pages/home/IdeaCard.svelte`; without suggestions the section is left out |
 | Your week | recap of the week for the own person (`GET /api/rueckblick`). Left out without an own person and without a password as long as “Next steps” shows “Turn on statistics & stars”; otherwise “Turn on stats” there |
 | Your playlists | the active playlists of your own person – only if there are any |
 | Family playlists | the family's active playlists – only if there are any: “For the whole family – everyone hears them in their music app”, and either “you can change them here too” (`canEdit()`) or “With “Copy for me” you get your own version” (`settings.familyEdit: "admins"`) |
@@ -320,14 +320,18 @@ The mix suggestions in “Let’s go” and “Your mixes” (`mixIdeas`, up to 
 **The administrators' home page** (`Start.svelte`): “Today for you” shows the mixes (`TodayRow`); without a mix, one
 card with a sentence about mixes and a single row of up to three mix suggestions as chips plus “Create a mix”
 (`#/neu?type=mix`) – more suggestions are under Discover. “See all →” leads to the playlists (“Today for you”,
-“Family playlists”) and to the history; “Full recap →” to the week – that of `defaultOwner()` (your own person,
-otherwise the family, otherwise the first). “To review” (`TodoList`) lists the notes from
+“Family playlists”) and to the history; “Full recap →” to the week – that of `statsOwner()` (your own person,
+otherwise the person who listens the most, `S.status.listener` – the week is loaded again once the status arrives –,
+otherwise the family, otherwise the first; the year card the same). “To review” (`TodoList`) lists the notes from
 `GET /api/inbox` with their actions; “Assign music world …” (`do: "artist"`) opens the band window, where the world is
-chosen, and asks for the list again once the window closes. The card **Deezer rating** (`pages/start/DeezerCard.svelte`,
+chosen, and asks for the list again once the window closes. An offer (`offer|…`) with “Turn on” (`do: "switchOn"`)
+sets the named setting – only `backup.enabled` and `watch.enabled` (`SWITCH_ON`, as on the server) – and saves with
+“Undo”. The card **Deezer rating** (`pages/start/DeezerCard.svelte`,
 section `karten` next to `LibraryCard`) shows rated / not found / waiting and offers “Rate new songs”, “Retry songs
 not found” and “Check everything again” (or “Continue full check · done/total”). It has no switch for stars given by
 hand – that is under [Settings → Deezer stars](#settings--deezer-stars). “Rate new songs” is left out while “To review” is on the page
-and already offers “Rate now” for the new songs (note `deezer-…`).
+and already offers “Rate now” for the new songs (note `deezer-…`); it is only highlighted (`primary`) while songs are
+waiting.
 
 ### Discover
 
@@ -448,7 +452,9 @@ bands you are still missing” – links to the bands' pages at ListenBrainz (`b
 `lib/taste.svelte.js` loads `GET /api/taste?me=1` once per session. The music worlds page and the “New
 playlist” assistant show the worlds in this order (`byRelevance()`): favorite worlds of your own person, then by
 share of own listening, otherwise as saved; the welcome assistant by listening. For users, worlds from 5% carry
-“you listen to it often”; for administrators, worlds created by Tuttiphon carry “created by Tuttiphon”. Deleting or
+“you listen to it often”; for administrators, worlds created by Tuttiphon carry “created by Tuttiphon”. On the
+phone the overview is a list: each world a row with a small collage (96 px, without its overlay), name, bands · songs
+and the pills; the band names are left out. Deleting or
 unlinking a world with a scene adds `scene|<id>` to `dismissed` (`forgetScene()` in `WeltEdit`). Under
 Settings → Intelligence, “Create music worlds automatically” switches `settings.welten.auto`.
 
@@ -660,7 +666,9 @@ in the music apps, not just in season” (`yearRound`). Settings → Check libra
 
 `pages/Stats.svelte` (`#/statistik/<gesamt|woche|monat|jahr>`): with more than one person to choose a row of people at
 the top – administrators all people (the family included), users their own person and the family; you first, then the
-family (`ownerOrder()`), lock icon if the password is missing – then the period row Overall · This week · 30 days · Year <year> – on the
+family (`ownerOrder()`), lock icon if the password is missing; chosen at first is `statsOwner()` – for the local
+administrator without a person the one who listens the most (`S.status.listener`; the page switches to them when the
+status arrives later, until a person is chosen by hand) – then the period row Overall · This week · 30 days · Year <year> – on the
 phone with short labels (Overall · Week · 30 days · <year>). Both rows scroll sideways when they don't fit
 (`showChosen`). In the bars of the overview and the recap, the music worlds get a wider name column (`Bars` with
 `wide`: up to 46 %, long names wrap to two lines instead of being cut off). The recap (week, 30 days, year;

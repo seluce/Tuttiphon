@@ -207,6 +207,16 @@ class PlaylistKindsTest(unittest.TestCase):
         self.assertIn("jonas|*|*||fav", keys)
         self.assertIn("jonas|*|*||mix|review:month", keys)
 
+    def test_no_suggestion_with_the_name_of_an_existing_playlist(self):
+        """An older form of a format (another key, same name) is not suggested a second time – the trash does not count."""
+        self.cfg["personen"][1]["likes"]["artists"] = ["Band A"]
+        fav = next(s for s in suggest.suggestions(self.cfg, self.lib, only_person="jonas") if s["playlist"].get("fav"))
+        old = {"id": "alt", "person": "jonas", "welt": "kinder", "stil": "*", "name": fav["name"].upper()}
+        for status, shown in (("papierkorb", True), ("aktiv", False)):
+            self.cfg["playlists"] = [{**old, "status": status}]
+            names = [s["name"] for s in suggest.suggestions(self.cfg, self.lib, only_person="jonas")]
+            self.assertEqual(fav["name"] in names, shown, status)
+
 
 class PermissionsTest(unittest.TestCase):
     def test_what_everyone_likes_is_the_family_s(self):
@@ -313,3 +323,60 @@ class NotifyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ListenerTest(unittest.TestCase):
+    """The local administrator has no person of their own: the statistics start with whoever listens the most – the
+    family's account usually plays nothing."""
+
+    def test_the_person_who_listens_most(self):
+        from app import web
+        days = {"Jonas": {"2026-12-01": 3}, "niklas": {"2026-12-02": 1, "2026-12-03": 1}, "familie": {}}
+        with mock.patch.object(rueckblick, "plays_between", side_effect=lambda user, a, b: (Counter(), days.get(user, {}))):
+            self.assertEqual(web._listener(base_config()), "jonas")
+            days.clear()
+            self.assertIsNone(web._listener(base_config()))   # nobody played: the page keeps its usual choice
+
+
+class OffersTest(unittest.TestCase):
+    """“To review” offers what is off but would help now – the most important one, one at a time; hidden stays hidden."""
+
+    def setUp(self):
+        env.reset_caches()
+        self.cfg = base_config()
+        songs = [song(f"a{k}", album="Neu A", created=iso_days_ago(3)) for k in range(3)]
+        songs += [song(f"b{k}", album="Neu B", created=iso_days_ago(5)) for k in range(3)]
+        songs += [{**song(f"f{k}", album="Alt", created=iso_days_ago(400)), "suffix": "flac"} for k in range(suggest.OFFER_LOSSLESS)]
+        self.lib = Library(songs)
+        p = mock.patch("app.webpush.any_device", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def keys(self):
+        return [o[0] for o in suggest.offers(self.cfg, self.lib)]
+
+    def test_what_is_off_and_would_help(self):
+        self.assertEqual(self.keys(), ["offer|watch", "offer|notify", "offer|loudness", "offer|opus"])
+        st = self.cfg["settings"]
+        st["backup"]["enabled"] = False
+        self.assertEqual(self.keys()[0], "offer|backup")   # first: without a backup everything is at stake
+        st["watch"]["enabled"] = st["loudness"]["enabled"] = st["opus"]["enabled"] = st["backup"]["enabled"] = True
+        st["notify"]["enabled"] = True
+        self.assertEqual(self.keys(), [])
+
+    def test_only_when_it_fits(self):
+        old = Library([{**s, "created": iso_days_ago(60)} for s in self.lib.songs if s["id"].startswith(("a", "b"))])
+        self.assertNotIn("offer|watch", [o[0] for o in suggest.offers(self.cfg, old)])   # no new albums lately
+        self.assertNotIn("offer|opus", [o[0] for o in suggest.offers(self.cfg, old)])    # nothing lossless
+        with mock.patch("app.webpush.any_device", return_value=True):                     # a phone already gets pushes
+            self.assertNotIn("offer|notify", self.keys())
+
+    def test_one_at_a_time_in_to_review(self):
+        def shown(cfg):
+            return [x for x in suggest.inbox(cfg, self.lib, {}, {}, [], {}) if x["key"].startswith("offer|")]
+        first = shown(self.cfg)
+        self.assertEqual([x["key"] for x in first], ["offer|watch"])
+        self.assertEqual(first[0]["actions"], [{"label": "Turn on", "do": "switchOn", "setting": "watch.enabled"}])
+        self.assertIn("watch.enabled", suggest.SWITCH_ON)
+        self.cfg["ignored"] = ["offer|watch"]   # hidden: the next one comes up
+        self.assertEqual([x["key"] for x in shown(self.cfg)], ["offer|notify"])

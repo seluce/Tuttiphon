@@ -13,7 +13,9 @@
   import { t, tn } from '../../lib/i18n.svelte.js'
 
   const ICONS = { cred: 'lock', deezer: 'star', hand: 'folder', new: 'sparkles', auto: 'check', scenes: 'globe', low: 'alert', gone: 'trash', untagged: 'sliders',
-    unused: 'pause', dup: 'copy', autowelt: 'globe', autowelten: 'globe', taste: 'sliders', child: 'baby' }
+    unused: 'pause', dup: 'copy', autowelt: 'globe', autowelten: 'globe', taste: 'sliders', child: 'baby', offer: 'settings' }
+  // settings an offer may turn on right here – the same list as suggest.SWITCH_ON on the server
+  const SWITCH_ON = ['backup.enabled', 'watch.enabled']
   const kind = (k) => k.split(/[|-]/)[0]
   const items = $derived(cache.inbox || [])
   const list = $derived(items.slice(0, cache.todoAll ? 99 : 5))
@@ -84,6 +86,15 @@
       p.clean = true
       changed()
       toast(t('{name} is a child profile now', { name: p.name }), { undo: true })
+    }
+    if (a.do === 'switchOn' && SWITCH_ON.includes(a.setting)) {   // an offer: turn something on that was off
+      const [group, key] = a.setting.split('.')
+      snapshot()
+      S.config.settings[group] ??= {}
+      S.config.settings[group][key] = true
+      changed()
+      toast(t('Turned on'), { undo: true })
+      cache.inbox = (cache.inbox || []).filter((x) => !(x.actions || []).includes(a))
     }
     if (a.do === 'removeGone') {
       const w = findWelt(a.welt)

@@ -211,5 +211,18 @@
  "new every month": "jeden Monat neu",
  "Next episode – the next episode of every audio play series being listened to, new every day": "Nächste Folge – die nächste Folge jeder Hörspielserie, die gerade gehört wird, jeden Tag neu",
  "Next episode: for every series this account listened to in the last 3 months, the next episode – the rest of the one begun, otherwise the next one never heard, by episode number": "Nächste Folge: für jede Serie, die dieses Konto in den letzten 3 Monaten gehört hat, die nächste Folge – der Rest der angefangenen, sonst die nächste noch nie gehörte, nach Folgennummer",
- "New every day – the series heard last come first": "Jeden Tag neu – die zuletzt gehörten Serien zuerst"
+ "New every day – the series heard last come first": "Jeden Tag neu – die zuletzt gehörten Serien zuerst",
+ "Nightly backup is off": "Nächtliche Sicherung ist aus",
+ "A backup every night keeps settings, playlists and everything Tuttiphon has learned – if something goes wrong, a restore brings it all back.": "Eine Sicherung jede Nacht bewahrt Einstellungen, Playlists und alles, was Tuttiphon gelernt hat – geht etwas schief, holt eine Wiederherstellung alles zurück.",
+ "Notice new music by itself": "Neue Musik von selbst bemerken",
+ "{n} new album came in over the last two weeks. With the folder watch, Tuttiphon notices new music by itself and takes care of it right away.": "{n} neues Album kam in den letzten zwei Wochen dazu. Mit der Ordnerüberwachung bemerkt Tuttiphon neue Musik von selbst und kümmert sich gleich darum.",
+ "{n} new albums came in over the last two weeks. With the folder watch, Tuttiphon notices new music by itself and takes care of it right away.": "{n} neue Alben kamen in den letzten zwei Wochen dazu. Mit der Ordnerüberwachung bemerkt Tuttiphon neue Musik von selbst und kümmert sich gleich darum.",
+ "News on your phone": "Neuigkeiten aufs Handy",
+ "Tuttiphon can let you know when new music has arrived, a run went wrong or the weekly mix is ready – via the app on your phone or ntfy.": "Tuttiphon kann dir Bescheid geben, wenn neue Musik da ist, ein Lauf schiefging oder der Wochenmix bereitsteht – über die App auf dem Handy oder ntfy.",
+ "Set up": "Einrichten",
+ "Even out loudness": "Lautstärke angleichen",
+ "In mixes, a quiet song sometimes follows a loud one. Tuttiphon can measure every song and store the values in the files – with ReplayGain on in your music app, everything plays equally loud.": "In Mixen folgt auf ein leises Lied manchmal ein lautes. Tuttiphon kann jeden Song messen und die Werte in den Dateien speichern – mit ReplayGain in deiner Musik-App klingt dann alles gleich laut.",
+ "Convert lossless files": "Verlustfreie Dateien umwandeln",
+ "{n} song is stored lossless. Converted it sounds the same but needs only about a fifth of the space – ideal for the phone.": "{n} Song liegt verlustfrei vor. Umgewandelt klingt er gleich, braucht aber nur etwa ein Fünftel des Platzes – ideal fürs Handy.",
+ "{n} songs are stored lossless. Converted they sound the same but need only about a fifth of the space – ideal for the phone.": "{n} Songs liegen verlustfrei vor. Umgewandelt klingen sie gleich, brauchen aber nur etwa ein Fünftel des Platzes – ideal fürs Handy."
 }

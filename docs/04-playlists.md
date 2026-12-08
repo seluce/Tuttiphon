@@ -1050,7 +1050,9 @@ two ideas. Formats there is one of per person ignore their worlds, which follow 
 (`daytime`), “What everyone likes” (`together`) and the car ride (a mix with a `sound` filter) count with world `*`; a
 list of two or more worlds counts as `favorites` (the playlists across all favorite worlds), a single one by its id.
 So an existing playlist of such a format still counts as taken after its worlds changed. Ideas are left out
-if they already exist (playlists except the trash and except taken-over rules), were dismissed
+if they already exist (playlists except the trash and except taken-over rules), if the person already has a playlist
+of the same name outside the trash (`_taken_names()`, case ignored – an older form of a format such as a “What
+everyone likes” from before `together` has another key, but would be a second playlist of that name), were dismissed
 (`cfg.dismissed` – they come back after 180 days, see [Data model](02-data-model.md#dismissed-and-ignored)), have fewer than 25 songs or are essentially just one band (fewer than 2 bands, or one
 band with over 80 % among fewer than 4 bands). Content that already exists for everyone – as a playlist of the family
 (`_shared_content()`) – or as a handmade playlist is not suggested a second time – except for a person other than the
@@ -1133,6 +1135,7 @@ for new music worlds. Users only get ideas they can take – for their own perso
 | bands without genre tags | `untagged_artists()` that are not assigned to any vibe | “Assign” (vibes) |
 | “<world>” counts for <name>’s taste (`taste-world\|<person>\|<world>`) | `taste_hints()`: a separate world makes up at least 20 % of what the person's account plays and the person keeps it in their taste ([Intelligence](06-intelligence.md#taste-per-person)) | “Set it” (profile); for children's music also “Child profile” |
 | Is <name> a child? (`child\|<person>`) | children's music makes up at least half of what the account plays (each song once, without audio plays) | “Child profile” (`childProfile`: sets `child` and `clean`, with “Undo”), “Keep it out” (profile) |
+| an offer (`offer\|<what>`) – at most one at a time, the first of `offers()` that is not in `cfg.ignored` | something that is off but would help now, in this order: `backup` (nightly backup switched off), `watch` (folder watch off and at least 2 albums whose first song came within 14 days), `notify` (no ntfy and no device for push notifications, `webpush.any_device()`), `loudness` (evening out loudness off), `opus` (conversion off and at least `OFFER_LOSSLESS` = 20 songs in one of its lossless formats) | `backup`, `watch`: “Turn on” (`switchOn` with `setting` from `SWITCH_ON` – the interface accepts only those, sets it, saves, “Undo” in the notice); the others open their settings page (“Set up”, “View”) – they write into the music files or need the phone |
 
 Classification comes from `classify.suggestions()` (tags, similar bands, genres, scenes; per band the world with
 the highest match rate, from 0.3). If `settings.analysis.classify` is `off`, it is skipped: no

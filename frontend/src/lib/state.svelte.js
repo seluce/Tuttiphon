@@ -97,6 +97,9 @@ export const creatablePersons = () => (isAdmin() ? S.config.personen
   : [myPerson(), familyEditable() ? familyPerson() : null].filter(Boolean))
 /** The owner of a new playlist when none is chosen: your own person, otherwise the family, otherwise the first one. */
 export const defaultOwner = () => myPerson() || (isAdmin() ? familyPerson() || S.config.personen[0] || null : null)
+/** Whose plays the statistics show first: your own person; an administrator without one the person who listens the
+ *  most (S.status.listener – the family's account usually plays nothing), otherwise as defaultOwner. */
+export const statsOwner = () => myPerson() || (isAdmin() && S.status?.listener ? findPerson(S.status.listener) : null) || defaultOwner()
 
 /* ------------------------------------------------------------------ Saving (with undo) */
 let saveTimer
