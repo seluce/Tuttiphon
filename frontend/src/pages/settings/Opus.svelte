@@ -111,12 +111,12 @@
       <a class="btn sm" href="#/einstellungen/speicher"><Icon name="archive" size={15} />{t('Storage locations')}</a>
     </Row>
   {/if}
-  <Row label={t('Waiting time')} hint={t('Leave freshly imported files alone for this many minutes in case Lidarr is still writing.')}>
-    <NumInput obj={op} key="minAgeMinutes" min={0} max={1440} placeholder="10" width={90} />
-  </Row>
   <details class="fold">
     <summary><Icon name="sliders" size={16} />{t('Advanced')}</summary>
     <div class="in">
+      <Row label={t('Waiting time')} hint={t('Leave freshly imported files alone for this many minutes in case Lidarr is still writing.')}>
+        <NumInput obj={op} key="minAgeMinutes" min={0} max={1440} placeholder="10" width={90} />
+      </Row>
       <Row label={t('Simultaneous conversions')} hint={t('More = faster, but more load on the computer/NAS.')}>
         <NumInput obj={op} key="jobs" min={1} max={8} placeholder="1" width={90} />
       </Row>

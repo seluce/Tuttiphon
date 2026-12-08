@@ -69,20 +69,25 @@
       {/each}
     </div>
   </Row>
-  <Row label={t('Time limit for “Update everything”')} hint={t('Tuttiphon searches at most this long per run – the rest comes next time. New songs always go first. 0 = no limit.')}>
-    <div class="btns"><NumInput obj={ly} key="budgetMinutes" min={0} max={600} placeholder="5" width={90} /><span class="muted small">{t('minutes')}</span></div>
-  </Row>
   <Row label={t('Also save “text only”')} hint={t('If there are no synced ones.')}><Toggle obj={ly} key="savePlain" /></Row>
   <Row label={t('Replace “text only” with synced later')} hint={t('Regularly looks for a synced version for songs with .txt.')}><Toggle obj={ly} key="upgradePlain" /></Row>
   <Row label={t('Instrumental tracks')} hint={t('Mark as “instrumental” – then Tuttiphon doesn’t keep searching there.')}>
     <Seg options={[['mark', t('mark')], ['skip', t('save nothing')]]} value={ly.instrumental || 'mark'} onchange={(v) => { ly.instrumental = v; changed() }} />
   </Row>
-  <Row label={t('Retry search')} hint={t('What wasn’t found is only searched again after this many days.')}>
-    <div class="btns"><NumInput obj={ly} key="retryDays" min={1} max={365} placeholder="30" width={90} /><span class="muted small">{t('days later')}</span></div>
-  </Row>
-  <Row label={t('Simultaneous requests')} hint={t('LRCLIB is a community project – better go easy.')}>
-    <NumInput obj={ly} key="workers" min={1} max={8} placeholder="6" width={90} />
-  </Row>
+  <details class="fold">   <!-- technical: rarely changed -->
+    <summary><Icon name="sliders" size={16} />{t('Advanced')}</summary>
+    <div class="in">
+      <Row label={t('Time limit for “Update everything”')} hint={t('Tuttiphon searches at most this long per run – the rest comes next time. New songs always go first. 0 = no limit.')}>
+        <div class="btns"><NumInput obj={ly} key="budgetMinutes" min={0} max={600} placeholder="5" width={90} /><span class="muted small">{t('minutes')}</span></div>
+      </Row>
+      <Row label={t('Retry search')} hint={t('What wasn’t found is only searched again after this many days.')}>
+        <div class="btns"><NumInput obj={ly} key="retryDays" min={1} max={365} placeholder="30" width={90} /><span class="muted small">{t('days later')}</span></div>
+      </Row>
+      <Row label={t('Simultaneous requests')} hint={t('LRCLIB is a community project – better go easy.')}>
+        <NumInput obj={ly} key="workers" min={1} max={8} placeholder="6" width={90} />
+      </Row>
+    </div>
+  </details>
 </Card>
 
 <Card title={t('Cleanup')} icon="eraser">

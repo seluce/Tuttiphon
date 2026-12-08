@@ -149,9 +149,6 @@
   <Row label={t('“Update everything” rates …')}>
     <Seg options={[['new', t('new songs only')], ['missing', t('new + not found')]]} value={dz.pipelineMode || 'new'} onchange={(v) => { dz.pipelineMode = v; changed() }} />
   </Row>
-  <Row label={t('Requests per second')} hint={t('Deezer allows at most 10. Fewer = slower, but gentler.')}>
-    <NumInput obj={dz} key="rate" min={1} max={10} placeholder="9" width={90} />
-  </Row>
   <div class="btns">
     <button class="btn sm" disabled={S.running} onclick={() => startTask(['deezer'], { deezer_mode: 'new' })}>{t('Rate new ones now')}</button>
     <button class="btn sm" disabled={S.running} onclick={() => startTask(['deezer'], { deezer_mode: 'missing' })}>{t('Retry not found')}</button>
@@ -166,4 +163,12 @@
       </div>
     </div>
   {/if}
+  <details class="fold">   <!-- technical: rarely changed -->
+    <summary><Icon name="sliders" size={16} />{t('Advanced')}</summary>
+    <div class="in">
+      <Row label={t('Requests per second')} hint={t('Deezer allows at most 10. Fewer = slower, but gentler.')}>
+        <NumInput obj={dz} key="rate" min={1} max={10} placeholder="9" width={90} />
+      </Row>
+    </div>
+  </details>
 </Card>

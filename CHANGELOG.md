@@ -7,6 +7,8 @@ released.
 
 ## Unreleased
 
+- **Calmer settings:** technical values such as time limits, simultaneous requests or the waiting time before a
+  conversion are now folded away under “Advanced” on the Lyrics, Deezer and Conversion pages, as on Intelligence.
 - **“Same recording twice” only shows real leftovers:** copies in the same album or folder – the FLAC file next to its
   converted Opus file, an album stored twice. The same song on a best-of or a single next to the album no longer
   counts as a duplicate; in a collection managed by Lidarr it belongs there. The next night compares once more.

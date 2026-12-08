@@ -719,6 +719,10 @@ Every entry has an icon and a short description (Conversion: “FLAC → Opus”
   section opens as its own page at the top, with “‹ Settings” back to the list, which is back at the position it was
   left.
 - A section is rebuilt when “Undo” replaces the whole configuration (`{#key S.config}`).
+- Technical values that rarely need changing sit in a collapsed “Advanced” (`details.fold`) at the end of their card:
+  Lyrics (time limit, retry after days, simultaneous requests), Deezer stars (requests per second), Conversion
+  (waiting time, simultaneous conversions, owner of new files), Intelligence (time limits of the sound analysis and
+  the AI, simultaneous measurements, cores).
 
 ### Settings → My account
 
