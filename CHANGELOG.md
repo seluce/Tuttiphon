@@ -5,7 +5,7 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
-## Unreleased
+## 2.5.0
 
 - **“To review” offers what would help:** if the nightly backup or the folder watch is off while new albums keep
   coming in, one tap turns it on (with undo); notifications, evening out loudness and converting lossless files are
