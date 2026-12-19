@@ -482,16 +482,20 @@ export default {
     '{n} idées de plus',
   'One whole album, in album order – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
     'Un album entier, dans l’ordre de l’album – lundi prochain, il y en a un nouveau. D’ici là, la liste reste la même – idéal hors ligne dans l’appli de musique.',
+  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.': 'Des titres de groupes différents qui vont ensemble, dans l’ordre d’un album – lundi prochain, il y en a une nouvelle. D’ici là, la liste reste la même – idéal hors ligne dans l’appli de musique.',
   'one whole album a week, from {n} never played':
     'un album entier par semaine, parmi {n} jamais écoutés',
+  '12 songs a week, around one of {n} liked songs': '12 titres par semaine, autour d’un titre parmi {n} appréciés',
   'from {n} album never played':
     'parmi {n} album jamais écouté',
   'from {n} albums never played':
     'parmi {n} albums jamais écoutés',
   'Album of the week · new every Monday':
     'Album de la semaine · renouvelé chaque lundi',
+  'Mixtape of the week · new every Monday': 'Mixtape de la semaine · renouvelée chaque lundi',
   'This week’s album':
     'L’album de la semaine',
+  'This week’s mixtape': 'La mixtape de la semaine',
   'Today’s episodes':
     'Les épisodes du jour',
   'The next episode of every series, the one heard last first – tomorrow morning it moves on to what was heard today.':

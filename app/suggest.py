@@ -13,6 +13,7 @@ MIN_SONGS = 25
 MORNING_SHARE = 0.2   # "Good morning": a world counts with this share of the morning plays
 MIN_UNHEARD = 60      # "Discovered for you": at least this many never played songs to choose from
 MIN_ALBUMS = 5        # "Album of the week": at least this many never played albums to choose from
+MIN_SEEDS = 20        # "Mixtape of the week": at least this many liked songs with a sound vector to build it around
 
 
 def key_of(p):
@@ -30,11 +31,12 @@ def key_of(p):
         + ("|together" if p.get("together") else "") + ("|sound" if p.get("sound") else "") \
         + (f"|daytime:{p['daytime']}" if p.get("daytime") else "") + ("|unheard" if p.get("unheard") else "") \
         + ("|album" if p.get("album") else "") + ("|episodes" if p.get("episodes") else "") \
+        + ("|mixtape" if p.get("mixtape") else "") \
         + (f"|flavor:{mix['flavor']}" if mix.get("flavor") else "")
     return f"{p.get('person')}|{w}|{p.get('stil', ALL)}|{'hits' if p.get('hits') else ''}" + ("|mix" if p.get("type") == "mix" else "") + radio + special
 
 
-PERSONAL = ("unheard", "album", "episodes", "daytime", "fav", "review")   # made from the account's own listening
+PERSONAL = ("unheard", "album", "episodes", "mixtape", "daytime", "fav", "review")   # made from the account's own listening
 
 
 def _content_key(p):
@@ -277,6 +279,29 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
                   "album order."), group=pid, because=_("From listening"), core=True, count=len(cands),
             only={s["id"] for s in lib.songs if s.get("albumId") in best})
 
+    def mixtape_week(person):
+        """"Mixtape of the week": songs of several bands that belong together like an album, around a song the account
+        likes (mixer.mixtape_order) – only with the AI sound analysis."""
+        from . import similar, taste
+        plib = taste._person_lib(cfg, lib, person["user"])
+        idx = similar.index(plib) if plib is not None else None
+        if idx is None:
+            return
+        pid = person["id"]
+        name, title = names(person, N_("Mixtape of the week"), N_("Our mixtape of the week"))
+        p = {"person": pid, "welt": ALL, "stil": ALL, "type": "mix", "mixtape": True, "mix": {"every": "week"}, "name": name}
+        if key_of(p) in existing:
+            return
+        pool = rules.apply_sound(cfg, plib, p, plib.match(rules.build_nsp(cfg, p, ctx)))
+        seeds = mixer.mixtape_seeds(cfg, plib, p, pool, idx, today)
+        if len(seeds) < MIN_SEEDS:
+            return
+        best = sorted(seeds, key=lambda i: -seeds[i])[:40]   # the card shows the songs it is most often built around
+        add(p, 2.45, title=title,
+            why=_("Every week 12 songs of different bands around a song this account likes – they belong together like an "
+                  "album: a strong start, a calm ending."), group=pid, because=_("From listening"), core=True,
+            count=len(seeds), only={plib.songs[i]["id"] for i in best}, small=True)
+
     def next_episode(person):
         """"Next episode": the next episode of every audio play series the account listened to lately
         (mixer.episode_order) – also without a stored password, from the live plays."""
@@ -511,6 +536,7 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
         if prof:
             discover_mix(person)
             album_week(person)
+            mixtape_week(person)
             morning_mix(person)
 
         # personal smart playlist across all favorite worlds (“All Sorts” – not a mix: “Mix” is for real mixes)
@@ -616,7 +642,7 @@ def unused_playlists(cfg, lib, only_persons=None, today=None):
 
 # What a playlist selects and orders – everything else (name, file, cover, visibility …) does not count when comparing
 CONTENT_FIELDS = ("welt", "stil", "type", "hits", "radio", "fav", "review", "together", "daytime", "unheard",
-                  "album", "episodes", "minRating", "minDuration", "notPlayedDays", "addArtists", "excludeArtists", "sound", "mix",
+                  "album", "episodes", "mixtape", "minRating", "minDuration", "notPlayedDays", "addArtists", "excludeArtists", "sound", "mix",
                   "sort", "sortRaw", "limit", "rulesExtra", "rulesOp", "yearRound", "weeklyNew")
 
 

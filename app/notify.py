@@ -268,13 +268,14 @@ def _to_person(key, device_key, make, tags, path, cfg, person, topic, tag):
 
 
 def _weekly_parts(cfg, lib, person, start, state, index):
-    """What is new for a person this week: [(playlist, text)] – "Discovered for you" first, then the album of the week,
-    each only if it renews weekly and was written for this week. The texts are functions (in the reader's language)."""
+    """What is new for a person this week: [(playlist, text)] – "Discovered for you" first, then the album and the
+    mixtape of the week, each only if it renews weekly and was written for this week. The texts are functions (in the
+    reader's language)."""
     from . import mixer, rules
     mine = [p for p in cfg["playlists"] if p.get("person") == person["id"] and p.get("status", "aktiv") == "aktiv"
-            and (p.get("unheard") or p.get("album")) and mixer.options(p).get("every") == "week"]
+            and (p.get("unheard") or p.get("album") or p.get("mixtape")) and mixer.options(p).get("every") == "week"]
     out = []
-    for p in sorted(mine, key=lambda p: not p.get("unheard")):
+    for p in sorted(mine, key=lambda p: (not p.get("unheard"), bool(p.get("mixtape")))):
         saved = state.get(p["id"]) or {}
         ids = [sid for sid in saved.get("ids") or [] if sid in index]
         if saved.get("day") != start.isoformat() or not ids:
@@ -285,6 +286,12 @@ def _weekly_parts(cfg, lib, person, start, state, index):
             artist, album = s.get("displayAlbumArtist") or lib._main_artist(s) or "?", s.get("album") or "?"
             out.append((p, lambda name=name, artist=artist, album=album:
                         _s("{name}: {artist} – {album}", name=name, artist=artist, album=album)))
+        elif p.get("mixtape"):
+            seed = saved.get("seed") if saved.get("seed") in index else ids[0]
+            s = lib.songs[index[seed]]
+            artist, title = lib._main_artist(s) or "?", s.get("title") or "?"
+            out.append((p, lambda name=name, artist=artist, title=title:
+                        _s("{name}: around “{title}” by {artist}", name=name, artist=artist, title=title)))
         else:
             out.append((p, lambda name=name, n=len(ids):
                         _sn(n, "{name}: {n} song you have never heard", "{name}: {n} songs you have never heard", name=name)))
@@ -292,8 +299,8 @@ def _weekly_parts(cfg, lib, person, start, state, index):
 
 
 def _weekly(cfg, lib, person, topic, today):
-    """Monday: what is new for the person this week – "Discovered for you" and the album of the week, as written for
-    this week (state/mixes.json). Once per person and week, the devices of its account too. Not later in the week
+    """Monday: what is new for the person this week – "Discovered for you", the album and the mixtape of the week, as
+    written for this week (state/mixes.json). Once per person and week, the devices of its account too. Not later in the week
     (e.g. when first set up)."""
     from . import mixer, webpush
     day = mixer.mix_day()

@@ -528,8 +528,10 @@ export default {
     'Só músicas que esta conta nunca ouviu – o que soa ao seu gosto aparece muito mais vezes. Por predefinição, novo todas as semanas, no máximo uma música por álbum.',
   'Album of the week: one whole album this account has never played, picked by its taste – favorite bands first – in album order. New every Monday; during the week it stays the same.':
     'Álbum da semana: um álbum inteiro que esta conta nunca ouviu, escolhido pelo seu gosto – bandas favoritas primeiro – pela ordem do álbum. Novo todas as segundas-feiras; durante a semana mantém-se igual.',
+  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.': 'Mixtape da semana: 12 músicas de bandas diferentes à volta de uma música de que esta conta gosta – combinam como um álbum, quase sempre dos mesmos anos, com um início forte e um final calmo. Nova todas as segundas-feiras; durante a semana mantém-se igual.',
   'This week: {n} songs, one whole album out of {pool} never played':
     'Esta semana: {n} músicas, um álbum inteiro de entre {pool} nunca ouvidos',
+  'This week: {n} songs by {bands} bands, around one of {pool} liked songs': 'Esta semana: {n} músicas de {bands} bandas, à volta de uma de {pool} músicas de que se gosta',
   'Today: the next episode of {n} series':
     'Hoje: o próximo episódio de {n} série',
   'Today: the next episode of each of {n} series':

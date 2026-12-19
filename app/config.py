@@ -641,8 +641,8 @@ def _validate_config(cfg):
             raise ValueError(_("config: playlist '{id}': radio needs at least one starting band", id=p.get('id')))
         taste_mix = p.get("type") == "mix" and isinstance(p.get("mix"), dict) and p["mix"].get("flavor") == "geschmack"
         special = p.get("fav") or p.get("review") or p.get("together") or p.get("daytime") or p.get("unheard") \
-            or p.get("album") or p.get("episodes")   # favorite bands, recap, family mix, the morning, never played,
-        #                                              album of the week, next episode
+            or p.get("album") or p.get("episodes") or p.get("mixtape")   # favorite bands, recap, family mix, the morning,
+        #                                              never played, album of the week, next episode, mixtape of the week
         # an instrument narrows the whole library enough (“ruhige Klaviermusik”, combined search)
         special = special or (isinstance(p.get("sound"), dict) and (p["sound"].get("instruments") or p["sound"].get("themes")))
         if not wl and p.get("stil") == "*" and not radio and not taste_mix and not special:   # “Your sound” picks from everything
@@ -671,6 +671,8 @@ def _validate_config(cfg):
             raise ValueError(_("config: playlist '{id}': “album of the week” only exists as a mix", id=p.get('id')))
         if p.get("episodes") is not None and not (p["episodes"] is True and p.get("type") == "mix"):
             raise ValueError(_("config: playlist '{id}': “next episode” only exists as a mix", id=p.get('id')))
+        if p.get("mixtape") is not None and not (p["mixtape"] is True and p.get("type") == "mix"):
+            raise ValueError(_("config: playlist '{id}': “mixtape of the week” only exists as a mix", id=p.get('id')))
     for p in cfg["playlists"]:
         # minDuration: seconds (null = from the music world or the settings); every number ends up in int() when
         # writing – a text or an endless number there would stop the playlists of the whole family

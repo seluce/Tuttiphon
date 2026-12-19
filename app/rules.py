@@ -390,6 +390,9 @@ def describe(cfg, playlist):
         return _s("Album of the week – one whole album never played yet, picked by taste, new every week")
     if playlist.get("episodes"):
         return _s("Next episode – the next episode of every audio play series being listened to, new every day")
+    if playlist.get("mixtape"):
+        return _s("Mixtape of the week – songs of several bands that belong together like an album, around a song that is "
+                  "liked, new every week")
     if playlist.get("review"):
         if playlist["review"].get("period") == "year":
             return _s("Recap – the most played songs of the year")
@@ -1121,6 +1124,18 @@ def summary(cfg, playlist, ctx=None):
         return [_("Album of the week: one whole album this account has never played – at least 6 songs, one band, no "
                   "compilation – picked by its taste, favorite bands first, in album order"),
                 _("New every week – during the week it stays the same, even once it has been played")]
+    if playlist.get("mixtape"):
+        from .mixer import mixtape_seed
+        lines = [_("Mixtape of the week: 12 songs of different bands around a song this account likes – they belong "
+                   "together like the songs of an album, mostly from the same years"),
+                 _("In the order of an album: a strong start, then calmer, a calm ending")]
+        seed = mixtape_seed(cfg, playlist, ctx.today if ctx else None)
+        i = ctx.lib.index_of().get(seed) if ctx and seed else None
+        if i is not None:
+            s = ctx.lib.songs[i]
+            lines.append(_("This week around “{title}” by {artist}", title=s.get("title") or "?",
+                           artist=ctx.lib._main_artist(s) or "?"))
+        return lines + [_("New every week – during the week it stays the same, even once it has been played")]
     if playlist.get("episodes"):
         return [_("Next episode: for every series this account listened to in the last 3 months, the next episode – "
                   "the rest of the one begun, otherwise the next one never heard, by episode number"),

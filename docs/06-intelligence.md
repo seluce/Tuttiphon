@@ -616,6 +616,30 @@ already written in this period keeps its order ([Playlists](04-playlists.md#sele
 of 40 songs from the 177 songs above: energy jumps between neighbours 0.32 → 0.14, sound cosine of neighbours 0.0 →
 0.33, tempo cost 0.83 → 0.63, Camelot steps 2.4 → 1.8; 6 ms per mix.
 
+### Cohesion: how alike a list sounds
+
+The mean centered cosine of all pairs of songs in a list. Measured on a library of 23,000 songs (median):
+
+| List | Cohesion |
+|---|---|
+| 12 random songs of the library | 0.00 |
+| 12 random songs of one band | 0.35 |
+| the songs of a real album (one band, from 8 songs) | 0.47 (10 %: 0.27, 90 %: 0.70) |
+| “Mixtape of the week” (target 0.5) | 0.50 |
+| Instant Mix (`sonic.similar_songs()`), all 50 | 0.56 |
+| Instant Mix, the first 12 | 0.66 |
+| a song and its 11 nearest songs | 0.69 |
+
+A song's nearest songs are more alike than any real album – a list of them hardly changes from song to song. The
+“Mixtape of the week” ([Playlists](04-playlists.md#playlists-from-listening)) therefore aims at 0.5 instead of taking
+the nearest: at 80 seeds its twelve bands agree on their music style (cosine of the Discogs styles 0.38) and their
+instruments (0.80) nearly as much as a real album's songs (0.43, 0.82); the nearest songs would be 0.68 and 0.89 alike. The Instant Mix
+stays close on purpose – it answers “more like this song”; band caps, songs new to the account and the steering of
+the queue bring its variety. A sound per band in several parts (one centroid per sound of a band, like the prototypes
+of the [sound taste](#sound-taste-appsoundtastepy)) did not find similar bands better (the same scene among the 8
+nearest bands: 0.426 with one centroid, 0.424 with several; Last.fm's similar bands: 0.479 against 0.467) – the bands
+keep one centroid.
+
 ### For Navidrome: the plugin (`app/sonic.py`)
 
 The Tuttiphon plugin hands Navidrome's questions to `GET /api/sonic/…` ([API](03-api.md#navidrome-plugin)) – so

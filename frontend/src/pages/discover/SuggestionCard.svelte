@@ -51,6 +51,7 @@
     if (p.hits) parts.push(t('hits only'))
     if (p.review) parts.push(tn(s.count, '{n} song, changes on the first of the month', '{n} songs, changes on the first of the month'))
     else if (p.album) parts.push(t('one whole album a week, from {n} never played', { n: fmt(s.count) }))
+    else if (p.mixtape) parts.push(t('12 songs a week, around one of {n} liked songs', { n: fmt(s.count) }))
     else if (p.episodes) parts.push(tn(s.count, 'the next episode of {n} series, new every day', 'the next episode of each of {n} series, new every day'))
     else if (mix) {
       const v = { when: mixWording(p)[1], size: p.mix?.minutes ? t('{n} minutes', { n: p.mix.minutes }) : p.mix?.size || 50, n: fmt(s.count), max: p.mix?.perArtist || 3 }

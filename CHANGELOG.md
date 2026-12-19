@@ -5,6 +5,15 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
+## Unreleased
+
+- **Mixtape of the week:** a new suggestion under “For you” next to the album of the week – every Monday 12 songs of
+  different bands around a song you like. They belong together like the songs of an album (as alike as a real album,
+  not as alike as possible), mostly from the same years, and come in the order of an album: a strong start, then
+  calmer, a calm ending. Needs the AI sound analysis; the Monday notification names the song it is built around.
+- **“For you”:** the suggestion of the album of the week no longer says “50 songs” but how many never played albums
+  there are to choose from; the next episode says how many series it follows.
+
 ## 2.5.0
 
 - **“To review” offers what would help:** if the nightly backup or the folder watch is off while new albums keep

@@ -28,7 +28,7 @@
   const own = $derived(d.own !== false && canEdit(p))
   const nav = $derived(d.navidrome)
   const eyebrow = $derived([
-    p.review ? t('Recap · changes on the first of the month') : p.album ? t('Album of the week · new every Monday')
+    p.review ? t('Recap · changes on the first of the month') : p.album ? t('Album of the week · new every Monday') : p.mixtape ? t('Mixtape of the week · new every Monday')
       : p.episodes ? t('Next episode · new every day') : mix ? every.eyebrow : p.rules ? t('Taken-over smart playlist') : t('Smart playlist'),
     // the family's is for everyone – except in the trash: then it is in no one's Navidrome (the state pill says so)
     person?.family && status !== 'papierkorb' ? t('Family playlist · for everyone') : t('for {name}', { name: person?.name || '?' }),
@@ -97,6 +97,8 @@
         {#if p.album}
           <span>{@render bold(tword(d.count, '{n} song this week', '{n} songs this week'), fmt(d.count))}</span>
           <span>{tn(d.pool, 'from {n} album never played', 'from {n} albums never played')}</span>
+        {:else if p.mixtape}
+          <span>{@render bold(tword(d.count, '{n} song this week', '{n} songs this week'), fmt(d.count))}</span>
         {:else if p.episodes}
           <span>{@render bold(tword(d.pool, 'one series', '{n} series'), fmt(d.pool))}</span>
           <span>{tn(d.count, '{n} track', '{n} tracks')}</span>
@@ -110,10 +112,10 @@
         {#if !mix && d.limit}<span>{t('up to {n} per request', { n: d.limit })}</span>{/if}
         {#if nav}<span class="muted">{t('in Navidrome: {owner}', { owner: nav.owner })}</span>{/if}
       </div>
-      {#if !p.album && !p.episodes && (mix ? d.pool : d.count) < 15 && status === 'aktiv'}
+      {#if !p.album && !p.mixtape && !p.episodes && (mix ? d.pool : d.count) < 15 && status === 'aktiv'}
         <div class="warn-t small">{t('Rather few songs – maybe loosen the selection or add more music worlds.')}</div>
       {/if}
-      {#if mix && !p.review && !p.album && !p.episodes && !p.mix?.minutes && (p.mix?.perArtist ?? 3) > 0 && d.count < (p.mix?.size || 50) && d.pool >= 15 && status === 'aktiv'}
+      {#if mix && !p.review && !p.album && !p.mixtape && !p.episodes && !p.mix?.minutes && (p.mix?.perArtist ?? 3) > 0 && d.count < (p.mix?.size || 50) && d.pool >= 15 && status === 'aktiv'}
         <div class="muted small">{tn(p.mix?.perArtist ?? 3, 'The mix is shorter than wanted because at most {n} song per band is allowed – more bands from other music worlds make it longer.', 'The mix is shorter than wanted because at most {n} songs per band are allowed – more bands from other music worlds make it longer.')}</div>
       {/if}
       {#if !own && person?.family}

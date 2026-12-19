@@ -450,6 +450,7 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 | `fav` | object | “New from your favorite bands”: `{days}` – what the person's favorite bands added in the last `days` days; `rules.favorite_artists()` determines the bands | `days` 7–365, default 60 |
 | `together` | list | family mix “What everyone likes”: people whose taste counts equally; everyone's dislikes and 1-star songs apply | at least two known people, and only on a playlist of the family (`_validate_owners()`); members are people other than the family – `auth.merge_user_changes()` drops the family and unknown ids, and the field on a playlist of anyone else; a user only adds or removes themselves (the other members stay as saved, a new playlist of a user gets no other members) |
 | `album` | boolean | `true`: “Album of the week” – one whole album the person's account has never played, by its taste, in album order, new every period (`mixer.album_order()`); “All × Everything” is allowed | only `true`, mix only |
+| `mixtape` | boolean | `true`: “Mixtape of the week” – 12 songs of different bands around a song the person's account likes, as alike as the songs of an album, in the order of an album, new every period (`mixer.mixtape_order()`, [Playlists](04-playlists.md#playlists-from-listening)); needs the AI sound vectors; “All × Everything” is allowed | only `true`, mix only |
 | `episodes` | boolean | `true`: “Next episode” – for every audio play series the person's account listened to lately the episode that comes next, new every day (`mixer.episode_order()`, [Playlists](04-playlists.md#playlists-from-listening)); `welt`: the audio play worlds | only `true`, mix only |
 | `unheard` | boolean | `true`: “Discovered for you” – only songs the person's account has never played, the taste decides (`mixer.unheard()`); “All × Everything” is allowed | only `true`, mix only |
 | `daytime` | string | `"morning"`: “Good morning” from the listening clock – starts calm and gets livelier (`mixer.calm_down(rise=True)`), songs that sound like the mornings of the person's account come more often (`mixer.morning_sound()`); “All × Everything” is allowed | only `"morning"`, mix only |
@@ -996,10 +997,11 @@ lyrics (or with only a `.txt`, if `upgradePlain` is on) is searched again on the
 
 ### mixes.json
 
-`{playlist-id: {day, key, ids[, albums]}}`: start of the period (`YYYY-MM-DD`), fingerprint of the mix settings
-(`mixer.settings_key()`), the written song IDs and – for whole albums (“Album of the week”, “Next episode”), or where
-songs new to the account joined the pool – how many there were to choose from (`mixer.remember(…, albums=n)`), so the
-preview of a remembered selection reports the right pool. A smart playlist with albums of the week
+`{playlist-id: {day, key, ids[, albums][, seed]}}`: start of the period (`YYYY-MM-DD`), fingerprint of the mix settings
+(`mixer.settings_key()`), the written song IDs and – for whole albums (“Album of the week”, “Next episode”), the
+“Mixtape of the week” (the songs it could be built around), or where songs new to the account joined the pool – how
+many there were to choose from (`mixer.remember(…, albums=n)`), so the preview of a remembered selection reports the
+right pool; for the mixtape also `seed`, the id of the song it is built around (summary, weekly push). A smart playlist with albums of the week
 ([Playlists](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)) has `{day, key, fresh, past}` instead: the
 Monday of the mix week, the fingerprint, the album names of this week and those of up to 8 weeks before. As long as period and fingerprint match, the mix delivers
 exactly this selection. Entries of playlists that are no longer in `config.json` drop out on the next write.

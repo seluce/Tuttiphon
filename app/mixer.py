@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from collections import Counter, OrderedDict
+from itertools import permutations
 
 from .config import MARKER, STATE_DIR, read_text, write_atomic
 from .i18n import N_, _, _s
@@ -143,7 +144,7 @@ def settings_key(cfg, playlist):
     # Radio bands, own sound filter and minimum length count too – only appended when set, so the fingerprint of
     # existing mixes without these fields does not change (otherwise all would be picked anew mid-period)
     extra = {k: playlist[k] for k in ("radio", "sound", "minDuration", "notPlayedDays", "together", "review", "daytime",
-                                      "unheard", "album", "episodes")
+                                      "unheard", "album", "episodes", "mixtape")
              if playlist.get(k) is not None}
     if extra:
         parts.append(extra)
@@ -165,11 +166,11 @@ def _load_state():
     return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
 
 
-def remember(cfg, playlist, lib, order, day, albums=None, new=()):
+def remember(cfg, playlist, lib, order, day, albums=None, new=(), seed=None):
     """Remember the written selection of the day (song IDs) – so it stays the same over the day. Also records the
     selection in the mix history the mixes learn from (app/feedback.py). albums: how many albums ("Album of the week",
     "Next episode") or songs there were to choose from – the preview shows it again later; new: the songs of the
-    selection that were new to the account."""
+    selection that were new to the account; seed: the song a "Mixtape of the week" is built around."""
     from . import feedback, rules
     user = (rules.person_of(cfg, playlist) or {}).get("user")
     feedback.record(playlist["id"], user, options(playlist).get("every", "day"), day, [lib.songs[i]["id"] for i in order],
@@ -182,6 +183,8 @@ def remember(cfg, playlist, lib, order, day, albums=None, new=()):
                                 "ids": [lib.songs[i]["id"] for i in order]}
         if albums is not None:
             data[playlist["id"]]["albums"] = albums
+        if seed:
+            data[playlist["id"]]["seed"] = seed
         try:
             write_atomic(MIX_STATE, json.dumps(data))
         except OSError:
@@ -480,6 +483,291 @@ def album_order(cfg, base, plib, playlist, nsp, today=None):
     return order, len(cands)
 
 
+# "Mixtape of the week": songs of several bands that belong together like an album – around a song the account likes.
+# Measured on 23,000 songs (centered cosine of the sound vectors, similar.py): the songs of a real album are at 0.47
+# (median), a song and its 11 nearest songs at 0.69 – more alike than any album. A mixtape of twelve bands at 0.5
+# agrees on its music style (0.38) and its instruments (0.80) nearly as much as a real album (0.43, 0.82); at 0.69 it
+# would hardly change from song to song.
+MIXTAPE_SONGS = 12         # songs – about the length of an album
+MIXTAPE_COHESION = 0.5     # target: mean similarity of the songs to each other
+MIXTAPE_FLOOR = 0.1        # every song at least this close to each other one – unless nothing else is left
+MIXTAPE_POOL = 300         # the songs closest to the seed song that may come
+MIXTAPE_YEARS = 15         # preferred: songs from this many years around the seed song
+MIXTAPE_SECONDS = (100, 600)   # preferred: the length of an album track
+MIXTAPE_OTHER_VOICE = 2    # at most this many songs without vocals among sung ones (and the other way round)
+MIXTAPE_PER_BAND = 1       # songs per band – twelve bands; one per album
+MIXTAPE_ENOUGH = 3 * MIXTAPE_SONGS   # a preference only narrows the songs while this many remain
+MIXTAPE_FRESH_DAYS = 14    # a song played this recently is rarely the seed (× MIXTAPE_FRESH_FACTOR)
+MIXTAPE_FRESH_FACTOR = 0.2
+MIXTAPE_PREFER = 0.04      # among songs that fit about the same: taste and not in a mix lately decide …
+MIXTAPE_CHANCE = 0.02      # … and a little chance, fixed for the week
+
+
+def _sung(i, lib, mlf):
+    """True (vocals), False (none) or None (not known) – the AI's voice value, from 0.5."""
+    from .ml import KEYS
+    m = mlf.get(lib.songs[i]["id"])
+    return None if not m else m[KEYS.index("voice")] >= 0.5
+
+
+def _recording(s):
+    """Title without “(…)”/“[…]” and band – the same recording on two albums counts once."""
+    from .sonic import _PAREN
+    return _PAREN.sub("", (s.get("title") or "").lower()).strip(), (s.get("artist") or "").lower()
+
+
+def mixtape_seeds(cfg, plib, playlist, pool, idx, today=None):
+    """Songs the mixtape may be built around -> {song index: weight}: what the account likes (taste.song_scores() –
+    plays, favorites, stars by hand), without an account the favorites and the songs from 4 stars. Only songs of the
+    pool with a sound vector; not a song of the mixtape's earlier weeks (its mix history) and only rarely one played
+    in the last two weeks."""
+    from . import feedback, rules, taste
+    person = rules.person_of(cfg, playlist) or {}
+    user = person.get("user")
+    today = today or mix_day()
+    liked = {}
+    if user:
+        liked = {i: w for i, w in taste.song_scores(plib, user, today, cfg, taste.excluded(person)).items() if w > 0}
+    if not liked:
+        for i, s in enumerate(plib.songs):
+            stars = s.get("userRating") or s.get("averageRating") or 0
+            if s.get("starred") or stars >= 4:
+                liked[i] = 1.0 + (1.5 if s.get("starred") else 0) + max(0, stars - 3)
+    this_week = period_start("week", today).isoformat()
+    before = set()
+    for e in feedback.history().get(playlist.get("id")) or []:
+        if isinstance(e, dict) and e.get("day") != this_week:
+            before.update(x for x in e.get("ids") or () if isinstance(x, str))
+    recent = dt.datetime.combine(today - dt.timedelta(days=MIXTAPE_FRESH_DAYS), dt.time())
+    out = {}
+    for i, w in liked.items():
+        s = plib.songs[i]
+        if i not in pool or not idx.has(i) or s["id"] in before:
+            continue
+        played = _played_utc(s.get("played"))
+        out[i] = w * (MIXTAPE_FRESH_FACTOR if played and played >= recent else 1.0)
+    return out
+
+
+def mixtape_songs(lib, idx, seed, pool, prefer, chance):
+    """The songs of a mixtape around song `seed` (indices of lib, the seed first): from the MIXTAPE_POOL songs of the
+    pool closest to it, always the one that brings the mean similarity of all songs taken closest to MIXTAPE_COHESION
+    – one further than MIXTAPE_FLOOR from a song taken only when nothing else is left; prefer(i) 0 … 1 and chance(i)
+    decide between songs that fit about the same. At most MIXTAPE_PER_BAND per band (the seed's band included), one
+    per album, every recording once. While enough songs remain: album-length tracks, from MIXTAPE_YEARS around the seed song, and no more than
+    MIXTAPE_OTHER_VOICE songs of the other kind (with or without vocals) than the seed song."""
+    from .ml import features
+    songs = lib.songs
+    mlf = features()
+    first = songs[seed]
+    near = [j for j, _sc in idx.neighbors(seed, MIXTAPE_POOL * 2, within=pool)]
+    cands = [j for j in near if _recording(songs[j]) != _recording(first)][:MIXTAPE_POOL]
+
+    def narrow(cands, ok):
+        kept = [j for j in cands if ok(songs[j])]
+        return kept if len(kept) >= MIXTAPE_ENOUGH else cands
+    lo, hi = MIXTAPE_SECONDS
+    cands = narrow(cands, lambda s: lo <= (s.get("duration") or 0) <= hi)
+    year = first.get("year")
+    if year:
+        cands = narrow(cands, lambda s: not s.get("year") or abs(s["year"] - year) <= MIXTAPE_YEARS)
+    voice = _sung(seed, lib, mlf)
+    odd = {j: voice is not None and _sung(j, lib, mlf) not in (None, voice) for j in cands}
+    bonus = {j: MIXTAPE_PREFER * prefer(j) + MIXTAPE_CHANCE * chance(j) for j in cands}
+    chosen, taken = [seed], {seed}
+    bands, albums, recs = Counter({lib._main_artist(first): 1}), {first.get("albumId")}, {_recording(first)}
+    other = 0
+    total = {j: idx.cos(j, seed) or 0.0 for j in cands}   # sum of the similarities to the songs taken
+    low = dict(total)                                     # the lowest of them
+    pairs, sum_all = 0, 0.0
+    while len(chosen) < MIXTAPE_SONGS:
+        best, n = None, len(chosen)
+        for j in cands:
+            s = songs[j]
+            if j in taken or bands[lib._main_artist(s)] >= MIXTAPE_PER_BAND or s.get("albumId") in albums \
+                    or _recording(s) in recs or odd[j] and other >= MIXTAPE_OTHER_VOICE:
+                continue
+            mean = (sum_all + total[j]) / (pairs + n)
+            fit = (low[j] < MIXTAPE_FLOOR, abs(mean - MIXTAPE_COHESION) - bonus[j])
+            if best is None or fit < best[0]:
+                best = (fit, j)
+        if best is None:
+            break
+        j = best[1]
+        s = songs[j]
+        sum_all += total[j]
+        pairs += n
+        chosen.append(j)
+        taken.add(j)
+        bands[lib._main_artist(s)] += 1
+        albums.add(s.get("albumId"))
+        recs.add(_recording(s))
+        other += odd[j]
+        for c in cands:
+            if c not in taken:
+                x = idx.cos(c, j) or 0.0
+                total[c] += x
+                low[c] = min(low[c], x)
+    return chosen
+
+
+def _lively(lib, chosen, feats):
+    """Song index -> liveliness 0 … 1 within the mixtape (ranks): 60 % the mood – party, aggressive and danceable minus
+    relaxed and sad, centred per song (the raw values share a part that follows the year of the recording) –, 30 % the
+    energy, 10 % the tempo in one octave (70–140 BPM: it is often read at half or double). Unknown = the middle."""
+    from .ml import KEYS, features
+    mlf = features()
+
+    def mood(i):
+        m = mlf.get(lib.songs[i]["id"])
+        if not m:
+            return None
+        v = dict(zip(KEYS, m))
+        mid = (v["party"] + v["aggressive"] + v["dance"] + v["relaxed"] + v["sad"]) / 5
+        return v["party"] + v["aggressive"] + v["dance"] - v["relaxed"] - v["sad"] - mid
+
+    def tempo(i):
+        b = (feats.get(i) or {}).get("bpm")
+        if not b:
+            return None
+        while b > 140:
+            b /= 2
+        while b < 70:
+            b *= 2
+        return b
+    by_mood = _ranks({i: mood(i) for i in chosen})
+    by_energy = _ranks({i: (feats.get(i) or {}).get("energy") for i in chosen})
+    by_tempo = _ranks({i: tempo(i) for i in chosen})
+    return {i: 0.6 * by_mood[i] + 0.3 * by_energy[i] + 0.1 * by_tempo[i] for i in chosen}
+
+
+def _ranks(values):
+    """{key: value or None} -> {key: 0 … 1}, the rank among the known values; unknown = 0.5."""
+    known = sorted(v for v in values.values() if v is not None)
+    if len(known) < 2:
+        return {k: 0.5 for k in values}
+    return {k: 0.5 if v is None else sum(1 for x in known if x < v) / (len(known) - 1) for k, v in values.items()}
+
+
+def mixtape_sequence(lib, chosen, idx):
+    """The songs of a mixtape in the order of an album: the two strongest songs (lively and typical of the mixtape) on
+    places 2 and 3, the next strongest as the opener, the calmest, longest and least typical one at the end, in between
+    getting calmer. The same band never twice in a row and two calm songs not next to each other while it can be
+    avoided; smooth transitions (transition_cost()) decide the rest."""
+    from .classify import song_features
+    if len(chosen) < 4:
+        return list(chosen)
+    feats = song_features(lib)
+    lively = _lively(lib, chosen, feats)
+    typical = _ranks({i: sum(idx.cos(i, j) or 0.0 for j in chosen if j != i) for i in chosen})
+    length = _ranks({i: lib.songs[i].get("duration") for i in chosen})
+    band = {i: lib._main_artist(lib.songs[i]) for i in chosen}
+    calm = {i: lively[i] < 0.25 for i in chosen}
+    info = {i: (i, feats.get(i) or {}) for i in chosen}
+    step = {(i, j): transition_cost(info[i], info[j], idx) for i in chosen for j in chosen if i != j}
+
+    def clash(i, j):
+        return 10.0 * (band[i] == band[j]) + 3.0 * (calm[i] and calm[j])
+    strong = sorted(chosen, key=lambda i: -(lively[i] + typical[i]))
+    closer = max(strong[3:], key=lambda i: (1 - lively[i]) + 0.5 * length[i] + 0.5 * (1 - typical[i]))
+    top = [i for i in strong if i != closer][:5]
+    # places 2 and 3 for the two strongest, the opener the third – unless that brings a band twice in a row
+    head = list(min(permutations(top, 3), key=lambda h: (clash(h[0], h[1]) + clash(h[1], h[2]),
+                                                         top.index(h[1]) + top.index(h[2]) + 0.5 * top.index(h[0]))))
+    rest = [i for i in strong if i != closer and i not in head]
+
+    def cost(middle):   # in between: getting calmer, no clashes, smooth transitions – and the livelier songs earlier
+        seq = [head[-1]] + middle + [closer]
+        return sum(clash(a, b) + 2.0 * max(0.0, lively[b] - lively[a]) + 0.5 * step[a, b] for a, b in zip(seq, seq[1:])) \
+            + 0.02 * sum(k * lively[i] for k, i in enumerate(middle))
+    middle = sorted(rest, key=lambda i: -lively[i])
+    best = cost(middle)
+    while True:   # local search: the best move or swap of songs, as long as it gets better
+        moves = []
+        for a in range(len(middle)):
+            for b in range(len(middle)):
+                if a != b:
+                    m = middle[:a] + middle[a + 1:]
+                    m.insert(b, middle[a])
+                    moves.append((cost(m), m))
+                if a < b:
+                    m = list(middle)
+                    m[a], m[b] = m[b], m[a]
+                    moves.append((cost(m), m))
+        if not moves:
+            break
+        c, m = min(moves, key=lambda x: x[0])
+        if c >= best - 1e-9:
+            break
+        best, middle = c, m
+    return head + middle + [closer]
+
+
+_mixtapes = OrderedDict()   # mixtapes not written yet – the page looks at them again, and they are written as seen
+
+
+def mixtape_order(cfg, base, plib, playlist, nsp, today=None):
+    """"Mixtape of the week" -> (song indices in plib in album order, number of songs it could be built around, id of
+    the seed song or None). One mixtape per period around a seed song picked by weight with a random value fixed for
+    (period, playlist) – it stays for the whole period (remembered like a mix)."""
+    opt = options(playlist)
+    day = period_start(opt.get("every", "week"), today)
+    saved = _load_state().get(playlist.get("id"))
+    if saved and saved.get("day") == day.isoformat() and saved.get("key") == settings_key(cfg, playlist):
+        index = plib.index_of()
+        order = [index[s] for s in saved.get("ids", []) if s in index]
+        if order:
+            return order, saved.get("albums") or 1, saved.get("seed")
+    from .ml import lib_key
+    key = (playlist.get("id"), settings_key(cfg, playlist), day, lib_key(plib))
+    with _state_lock:
+        hit = _mixtapes.get(key)
+    if hit is None:
+        hit = _new_mixtape(cfg, base, plib, playlist, nsp, today, day, opt)
+        with _state_lock:
+            _mixtapes[key] = hit
+            while len(_mixtapes) > 16:
+                _mixtapes.popitem(last=False)
+    return hit
+
+
+def mixtape_seed(cfg, playlist, today=None):
+    """Id of the song this period's mixtape is built around – once pick() has made or remembered it – or None."""
+    day = period_start(options(playlist).get("every", "week"), today)
+    key = settings_key(cfg, playlist)
+    saved = _load_state().get(playlist.get("id"))
+    if saved and saved.get("day") == day.isoformat() and saved.get("key") == key:
+        return saved.get("seed")
+    with _state_lock:
+        hits = [v for k, v in _mixtapes.items() if k[:3] == (playlist.get("id"), key, day)]
+    return hits[-1][2] if hits else None
+
+
+def _new_mixtape(cfg, base, plib, playlist, nsp, today, day, opt):
+    from . import fresh, rules, similar, taste
+    idx = similar.index(plib)
+    if idx is None:
+        return [], 0, None
+    person = rules.person_of(cfg, playlist) or {}
+    user = person.get("user")
+    pool = rules.apply_sound(cfg, plib, playlist, plib.match(nsp))
+    if cfg["settings"].get("mixLearn", True) and user:
+        never = _never(base, plib, [user])
+        pool = frozenset(i for i in pool if plib.songs[i]["id"] not in never)
+    seeds = mixtape_seeds(cfg, plib, playlist, pool, idx, today)
+    if not seeds:
+        return [], 0, None
+    songs = plib.songs
+    rnd = f"{day.isoformat()}|{playlist.get('id')}|{opt.get('salt', '')}"
+    seed = max(seeds, key=lambda i: math.log(_u(rnd, songs[i]["id"])) / seeds[i])   # weighted random choice
+    sim = taste.matcher(taste.for_person(cfg, base, person, today), plib, sound=taste.FLAVOR_SOUND) if user else None
+    rested = fresh.rested(user, "week", day, opt.get("avoidRecent", DEFAULTS["avoidRecent"])) if user else {}
+    chosen = mixtape_songs(plib, idx, seed, pool,
+                           lambda i: (sim(i) if sim else 0.5) * rested.get(songs[i]["id"], 1.0),
+                           lambda i: _u(rnd, songs[i]["id"]))
+    return mixtape_sequence(plib, chosen, idx), len(seeds), songs[seed]["id"]
+
+
 EPISODE_DAYS = 90      # "Next episode": the series an account listened to this recently …
 EPISODE_SERIES = 12    # … at most this many, the most recently heard first
 _EPISODE = (re.compile(r"\b(?:folge|episode|fall|teil|band|vol(?:ume)?|part|nr|no)\.?\s*(\d{1,4})\b", re.I),
@@ -648,13 +936,17 @@ def pick(cfg, base, playlist, nsp, today=None, keep=False):
         return order, len(order)
     plib = person_lib(cfg, playlist, base)
     from . import rules
-    if playlist.get("album") or playlist.get("episodes"):   # whole albums instead of a selection
+    if playlist.get("album") or playlist.get("episodes") or playlist.get("mixtape"):   # no weighted selection
+        seed = None
         if playlist.get("album"):   # album of the week
             order, n = album_order(cfg, base, plib, playlist, nsp, today)
+        elif playlist.get("mixtape"):   # mixtape of the week: songs that belong together like an album
+            order, n, seed = mixtape_order(cfg, base, plib, playlist, nsp, today)
         else:   # the next episode of every series being listened to
             order, n = episode_order(cfg, base, plib, playlist, nsp, today)
         if keep and order:
-            remember(cfg, playlist, plib, order, period_start(options(playlist).get("every", "week"), today), albums=n)
+            remember(cfg, playlist, plib, order, period_start(options(playlist).get("every", "week"), today), albums=n,
+                     seed=seed)
         if plib is not base:
             index = base.index_of()
             order = [index[plib.songs[i]["id"]] for i in order if plib.songs[i]["id"] in index]

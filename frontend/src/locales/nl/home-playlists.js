@@ -482,16 +482,20 @@ export default {
     'Nog {n} ideeën',
   'One whole album, in album order – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
     'Eén heel album, in albumvolgorde – volgende maandag is er een nieuw. Tot dan blijft de lijst gelijk – handig voor offline in de muziek-app.',
+  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.': 'Nummers van verschillende bands die bij elkaar horen, in de volgorde van een album – volgende maandag is er een nieuwe. Tot dan blijft de lijst gelijk – handig voor offline in de muziek-app.',
   'one whole album a week, from {n} never played':
     'elke week een heel album, uit {n} nooit gespeelde',
+  '12 songs a week, around one of {n} liked songs': 'elke week 12 nummers, rond een van {n} geliefde nummers',
   'from {n} album never played':
     'uit {n} nooit gespeeld album',
   'from {n} albums never played':
     'uit {n} nooit gespeelde albums',
   'Album of the week · new every Monday':
     'Album van de week · elke maandag nieuw',
+  'Mixtape of the week · new every Monday': 'Mixtape van de week · elke maandag nieuw',
   'This week’s album':
     'Album van deze week',
+  'This week’s mixtape': 'Mixtape van deze week',
   'Today’s episodes':
     'Afleveringen van vandaag',
   'The next episode of every series, the one heard last first – tomorrow morning it moves on to what was heard today.':

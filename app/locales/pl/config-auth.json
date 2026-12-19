@@ -135,6 +135,7 @@
  "config: playlist '{id}': “never played” only exists as a mix": "config: playlista '{id}': „nigdy nieodtwarzane” istnieje tylko jako mix",
  "config: playlist '{id}': “album of the week” only exists as a mix": "config: playlista '{id}': „album tygodnia” istnieje tylko jako mix",
  "config: playlist '{id}': “next episode” only exists as a mix": "config: playlista '{id}': „następny odcinek” istnieje tylko jako mix",
+ "config: playlist '{id}': “mixtape of the week” only exists as a mix": "config: playlista '{id}': „mixtape tygodnia” istnieje tylko jako mix",
  "This is the family's account – it plays the family playlists on shared devices. Please sign in with your own account.": "To jest konto rodziny – odtwarza playlisty rodziny na wspólnych urządzeniach. Zaloguj się własnym kontem.",
  "config: there can only be one family": "config: może istnieć tylko jedna rodzina",
  "config: person '{id}' needs a Navidrome account": "config: osoba '{id}' potrzebuje konta Navidrome",

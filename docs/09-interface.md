@@ -356,7 +356,9 @@ number of suggestions when collapsed; the device remembers this (`localStorage` 
 Within a person's area the **core set** (`core: true`, [04](04-playlists.md#suggestions)) comes first; the other
 ideas wait behind “n more ideas” (until the page is left). An album of the week reads “one whole album a week, from
 n never played” on its card and, on the playlist page, “One whole album, in album order – next Monday there is a new
-one …”; the editor shows a note instead of the mix settings. “Next episode” (`episodes`) the same way: its card reads
+one …”; the editor shows a note instead of the mix settings. A mixtape of the week (`mixtape`) the same way: “12 songs a
+week, around one of n liked songs” on its card, “This week’s mixtape” on the playlist page (songs and bands in the
+header, the seed song in the summary). “Next episode” (`episodes`) the same way: its card reads
 “the next episode of n series, new every day”, the playlist page “Today’s episodes” (series and tracks in the header,
 no “Reshuffle”), the editor a note.
 
@@ -367,7 +369,10 @@ again” (`lib/discover.js`: `hiddenCount()`, `showHidden()` – deleted music w
 
 Suggestion cards (`IdeaCard`, in Discover `pages/discover/SuggestionCard.svelte`) show the suggestions' `because`
 field as a small label with a sparkle icon, e.g. “Played often”, “From listening” or “Played often: Band A, Band B”
-([Playlists](04-playlists.md#suggestions)).
+([Playlists](04-playlists.md#suggestions)). Below the reason `IdeaCard` shows how often a mix is new and its size
+(“new every week, 30 songs”; the mixtape of the week: 12 songs); the album of the week and the next episode, which
+have no size of their own, read as on their Discover card (“one whole album a week, from n never played”, “the next
+episode of n series, new every day”).
 
 ### Search
 

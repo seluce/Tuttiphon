@@ -114,6 +114,7 @@
  "config: playlist '{id}': “never played” only exists as a mix": "config: playlist '{id}': “nooit gespeeld” bestaat alleen als mix",
  "config: playlist '{id}': “album of the week” only exists as a mix": "config: playlist '{id}': “album van de week” bestaat alleen als mix",
  "config: playlist '{id}': “next episode” only exists as a mix": "config: playlist '{id}': “volgende aflevering” bestaat alleen als mix",
+ "config: playlist '{id}': “mixtape of the week” only exists as a mix": "config: playlist '{id}': “mixtape van de week” bestaat alleen als mix",
  "This is the family's account – it plays the family playlists on shared devices. Please sign in with your own account.": "Dit is het account van het gezin – het speelt de gezinsplaylists op gedeelde apparaten. Log in met je eigen account.",
  "config: there can only be one family": "config: er kan maar één gezin zijn",
  "config: person '{id}' needs a Navidrome account": "config: persoon '{id}' heeft een Navidrome-account nodig",
