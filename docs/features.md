@@ -86,7 +86,8 @@ Every song is listened to – locally, at night, gently on a few cores:
   or electronic, 400 music styles, themes such as film music, epic or Christmas, **instruments** (piano, guitar,
   strings, brass …), how **easy to listen to** and how **engaging** a song is, **tempo and key**.
 - **Sounds alike**: from the sound of every song Tuttiphon finds similar songs and bands – for "more like this", the
-  radio, "sounds like these bands", and to sort new bands into the right music world.
+  radio, "sounds like these bands", and to sort new bands into the right music world. The **sound journey** in the
+  song window leads from one song to another in 25 steps, each a little more like the destination.
 - **Navidrome plugin**: with it, Navidrome asks Tuttiphon – Instant Mix, song and artist radio, "similar songs" and
   related artists in Navidrome, Symfonium, Feishin and other apps follow the sound of your own files, also for bands
   that hardly anyone knows; sound paths from one song to another for apps that support OpenSubsonic's

@@ -44,6 +44,8 @@
  "Recap {start:%m/%d}–{end:%m/%d/%Y}": "Rétrospective {start:%d/%m}–{end:%d/%m/%Y}",
  "“{name}” already exists in Navidrome.": "« {name} » existe déjà dans Navidrome.",
  "The most played songs from {start:%m/%d/%Y} to {end:%m/%d/%Y} (Tuttiphon)": "Les titres les plus écoutés du {start:%d/%m/%Y} au {end:%d/%m/%Y} (Tuttiphon)",
+ "Sound journey: {start} → {end}": "Voyage sonore : {start} → {end}",
+ "From “{start}” by {artist} to “{end}” by {other}, step by step in sound (Tuttiphon)": "De « {start} » de {artist} à « {end} » de {other}, pas à pas par le son (Tuttiphon)",
  "Please wait a moment – a test message has just gone out.": "Veuillez patienter un instant – un message de test vient de partir.",
  "Please use only letters, digits, - and _ for the topic.": "Veuillez n’utiliser que des lettres, des chiffres, - et _ pour le sujet.",
  "Administrators only.": "Réservé aux administrateurs.",

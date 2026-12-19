@@ -44,6 +44,8 @@
  "Recap {start:%m/%d}–{end:%m/%d/%Y}": "Terugblik {start:%d-%m} – {end:%d-%m-%Y}",
  "“{name}” already exists in Navidrome.": "“{name}” bestaat al in Navidrome.",
  "The most played songs from {start:%m/%d/%Y} to {end:%m/%d/%Y} (Tuttiphon)": "De meest gespeelde nummers van {start:%d-%m-%Y} tot en met {end:%d-%m-%Y} (Tuttiphon)",
+ "Sound journey: {start} → {end}": "Klankreis: {start} → {end}",
+ "From “{start}” by {artist} to “{end}” by {other}, step by step in sound (Tuttiphon)": "Van “{start}” van {artist} naar “{end}” van {other}, stap voor stap in klank (Tuttiphon)",
  "Please wait a moment – a test message has just gone out.": "Even geduld – er is net een testbericht verstuurd.",
  "Please use only letters, digits, - and _ for the topic.": "Gebruik voor het topic alleen letters, cijfers, - en _.",
  "Administrators only.": "Alleen voor beheerders.",

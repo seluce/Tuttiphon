@@ -1,6 +1,6 @@
 <!--
   Song sheet: cover, title, band, album – play, "More like this" (similar songs to listen to, kept as a radio mix on
-  request), sound (tempo with its source, key with its Camelot code, the instruments and themes from the AI sound
+  request), "Sound journey" (from this song step by step to another one, kept as a fixed playlist on request), sound (tempo with its source, key with its Camelot code, the instruments and themes from the AI sound
   analysis, moods, genres), the playlists the song appears in, and the lyrics to read along. If the lyrics have timestamps,
   they follow along while playing: the current line is highlighted, tapping a line jumps there.
   Opened via lib/song.js → openSong(track).
@@ -10,14 +10,15 @@
   import Cover from '../Cover.svelte'
   import Field from '../Field.svelte'
   import TrackList from '../TrackList.svelte'
-  import { MOODS } from '../../lib/state.svelte.js'
-  import { closeSheet } from '../../lib/overlay.svelte.js'
+  import SongPicker from '../SongPicker.svelte'
+  import { MOODS, creatablePersons, defaultOwner } from '../../lib/state.svelte.js'
+  import { closeSheet, toast } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
   import { openArtist, startRadio } from '../../lib/artist.js'
   import { mmss } from '../../lib/format.js'
   import { keyName } from '../../lib/sound.svelte.js'
-  import { t } from '../../lib/i18n.svelte.js'
-  import { player, isCurrent, playTrack, playAt, continueWith } from '../../lib/player.svelte.js'
+  import { t, tn } from '../../lib/i18n.svelte.js'
+  import { player, isCurrent, playTrack, playAt, playList, continueWith } from '../../lib/player.svelte.js'
   import { smooth } from '../../lib/motion.js'
 
   let { track } = $props()
@@ -81,6 +82,43 @@
       moreBusy = false
     }
   }
+
+  /* Sound journey: from this song step by step to the one chosen – each song sounds a little more like it */
+  let journeyOpen = $state(false)
+  let dest = $state(null)
+  let journey = $state(null)
+  let journeyBusy = $state(false)
+  let journeyError = $state(null)
+  let keeping = $state(false)
+  const journeyName = $derived(dest ? t('Sound journey · {start} → {end}', { start: s.title, end: dest.title }) : '')
+  /** keeping it: as a fixed playlist of your own person (administrators without one: the family's) */
+  const canKeep = $derived(creatablePersons().some((x) => x.id === defaultOwner()?.id))
+
+  async function toward(x) {
+    dest = x
+    journey = null
+    journeyError = null
+    journeyBusy = true
+    try {
+      const r = await api(`/api/song/journey?from=${encodeURIComponent(track.id)}&to=${encodeURIComponent(x.id)}`)
+      if (dest?.id === x.id) journey = r.songs
+    } catch (e) {
+      journeyError = e.message
+    } finally {
+      journeyBusy = false
+    }
+  }
+  async function keepJourney() {
+    keeping = true
+    try {
+      const r = await api('/api/song/journey/keep', { body: { from: track.id, to: dest.id } })
+      toast(tn(r.count, '“{name}” saved with {n} song – coming to your music app shortly', '“{name}” saved with {n} songs – coming to your music app shortly', { name: r.name }))
+    } catch (e) {
+      toast(e.message, { error: true })
+    } finally {
+      keeping = false
+    }
+  }
 </script>
 
 <div class="grid gap-[22px]">
@@ -103,6 +141,9 @@
       <button class="btn" onclick={loadMore} disabled={moreBusy}>
         <Icon name={moreBusy ? 'loader' : 'sparkles'} size={17} class={moreBusy ? 'animate-spin' : ''} />{t('More like this')}
       </button>
+      <button class="btn" onclick={() => (journeyOpen = !journeyOpen)} aria-expanded={journeyOpen}>
+        <Icon name="route" size={17} />{t('Sound journey')}
+      </button>
     </div>
   {/if}
 
@@ -117,6 +158,28 @@
         </div>
       {:else}
         <div class="hint">{t('Your library has nothing similar to this song.')}</div>
+      {/if}
+    </Field>
+  {/if}
+
+  {#if journeyOpen && !error}
+    <Field label={t('Sound journey')}>
+      <SongPicker placeholder={t('To which song? Search …')} onpick={toward} exclude={[track.id]} />
+      {#if journeyBusy}
+        <div class="hint flex items-center gap-2"><Icon name="loader" size={15} class="animate-spin" />{t('Finding the way …')}</div>
+      {:else if journeyError}
+        <div class="note">{journeyError}</div>
+      {:else if journey && dest}
+        <TrackList tracks={journey} from={journeyName} compact />
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-1">
+          <span class="hint">{t('From “{start}” to “{end}” – each song sounds a little more like the destination.', { start: s.title, end: dest.title })}</span>
+          <div class="btns">
+            <button class="btn sm" onclick={() => playList(journey, 0, journeyName)}><Icon name="play" size={15} />{t('Play')}</button>
+            {#if canKeep}<button class="btn sm" disabled={keeping} onclick={keepJourney}><Icon name="pin" size={15} />{t('Keep as playlist')}</button>{/if}
+          </div>
+        </div>
+      {:else}
+        <div class="hint">{t('From this song step by step to another one – each song sounds a little more like the destination.')}</div>
       {/if}
     </Field>
   {/if}

@@ -129,6 +129,8 @@ The “Users” column in the tables below lists what the server leaves out for 
 | GET | `/api/welt/neu` | Admin | [Library & status](#library--status) |
 | GET | `/api/song` | signed in (filtered) | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/song/more` | signed in | [Songs & listening in](#songs--listening-in) |
+| GET | `/api/song/journey` | signed in | [Songs & listening in](#songs--listening-in) |
+| POST | `/api/song/journey/keep` | own | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/sound/catalog` | signed in | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/stream` | signed in | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/playlists` | signed in (filtered) | [Playlists](#playlists) |
@@ -570,6 +572,8 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
 |---|---|---|---|
 | `GET /api/song` | signed in | `id` (song ID) | song row with `track`, `suffix`, `albumId`, `lyrics` (text or `null`), `playlists[{id, name, mix}]` and – with the AI sound analysis – `key`, `camelot`, `keyStrength`, `bpmSource`, `instruments`, `themes` |
 | `GET /api/song/more` | signed in | `id` | `{"artist", "songs": [song row …]}` – up to 20 similar songs |
+| `GET /api/song/journey` | signed in | `from`, `to` (song IDs) | `{"songs": [song row …]}` – the sound journey from one song to the other, both included |
+| `POST /api/song/journey/keep` | own | body `from`, `to` | `{name, count}` – the same journey as a fixed playlist in Navidrome |
 | `GET /api/sound/catalog` | signed in | – | `{"available", "instruments": [{id, label, songs}], "themesAvailable", "themes": [{id, label, songs}]}` – the 40 instruments of the AI with label in the page's language and the number of songs of the library that clearly contain them, the same for the nine offered themes (songs in which the AI hears the theme); `available` / `themesAvailable` = the AI has recognized instruments / themes at all (`ml.sound_catalog()`) |
 | `GET /api/stream` | signed in | `id`, `f=mp3` for browsers without Opus | audio from Navidrome (`stream`), otherwise `400` |
 
@@ -595,6 +599,16 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
   song (songs without a vector after those that sound alike), plus arousal, mood and tempo, some randomness; at most
   3 songs by the band itself and 2 per other band, then shuffled. No playlist is created; “Keep as radio mix” in the
   interface creates one.
+- `/api/song/journey` (“Sound journey”): `JOURNEY_SONGS` = 25 songs from `from` to `to` – the plugin's path
+  (`sonic.path()`, see [Intelligence](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)), but in the view of
+  one's own person (`_default_person()`, `who`): their dislikes, kid-safe mode only as their own profile says
+  (`sonic._view(…, own=True)`; the plugin plays it safe for the whole family as soon as there is a child profile).
+  A start or end hidden by kid-safe mode → `403`, an unknown song → `400`. Only for listening in.
+- `POST /api/song/journey/keep` works the journey out again (it is the same as long as the library and the sound
+  vectors are) and saves it as a fixed playlist in Navidrome, in the account's person's name – private, for the
+  family public (`playlists.save_fixed()`, `_own_person(…, write=True)` as with the recap):
+  “<prefix>Sound journey: <start> → <end>”, comment “From “…” by … to “…” by …, step by step in sound (Tuttiphon)”.
+  A playlist of that name in Navidrome already → `400`; an account without a person → `400 "Unknown person"`.
 - `/api/stream`: fetches the audio via the admin account (`Navidrome.stream()`) and passes it through in chunks – the
   credentials stay on the server. The default is the original file (`format=raw`) with `Range` passed through
   (response `206` with `Content-Range`, seeking works); with `f=mp3` Navidrome transcodes to MP3 at 192 kbit/s (no seeking).

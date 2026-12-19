@@ -302,7 +302,8 @@ export default {
     'caricamento …',
   '{n}× played':
     'ascoltato {n}×',
-  'Tag from MusicBrainz or Last.fm': 'Tag da MusicBrainz o da Last.fm',
+  'Tag from MusicBrainz or Last.fm':
+    'Tag da MusicBrainz o da Last.fm',
   'Start radio':
     'Avvia radio',
   'Popular songs':
@@ -365,8 +366,10 @@ export default {
     'Suona come queste band',
   'By the sound of the songs – recognized by the AI sound analysis.':
     'In base al suono dei brani – riconosciuto dall\'analisi del suono con IA.',
-  'Tap to listen in on ListenBrainz – or for Lidarr.': 'Tocca per ascoltare su ListenBrainz – o per Lidarr.',
-  'Tap to listen in on ListenBrainz.': 'Tocca per ascoltare su ListenBrainz.',
+  'Tap to listen in on ListenBrainz – or for Lidarr.':
+    'Tocca per ascoltare su ListenBrainz – o per Lidarr.',
+  'Tap to listen in on ListenBrainz.':
+    'Tocca per ascoltare su ListenBrainz.',
   'Tags and similar bands for this band come with the next run of “Understand music” – from ListenBrainz and Deezer (Settings → Intelligence).':
     'Tag e band simili per questa band arrivano con la prossima esecuzione di «Capire la musica» – da ListenBrainz e Deezer (Impostazioni → Intelligenza).',
   'Four album covers with title':
@@ -425,6 +428,18 @@ export default {
     'Tieni come radio mix',
   'Your library has nothing similar to this song.':
     'Nella tua libreria non c\'è niente di simile a questo brano.',
+  'Sound journey':
+    'Viaggio sonoro',
+  'To which song? Search …':
+    'Verso quale brano? Cerca …',
+  'Finding the way …':
+    'Cerco la strada …',
+  'Sound journey · {start} → {end}':
+    'Viaggio sonoro · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.':
+    'Da «{start}» a «{end}» – ogni brano suona un po\' più come la meta.',
+  'From this song step by step to another one – each song sounds a little more like the destination.':
+    'Da questo brano, passo dopo passo, a un altro – ogni brano suona un po\' più come la meta.',
   'Appears in':
     'Compare in',
   'Song lyrics':
@@ -525,6 +540,8 @@ export default {
     '– ancora nessuno –',
   'Search bands …':
     'Cerca band …',
+  'Search songs …':
+    'Cerca brani …',
   'add … with Enter':
     'aggiungi … con Invio',
   'Choose icon':

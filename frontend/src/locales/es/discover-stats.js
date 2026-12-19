@@ -302,7 +302,8 @@ export default {
     'cargando …',
   '{n}× played':
     '{n}× escuchada',
-  'Tag from MusicBrainz or Last.fm': 'Etiqueta de MusicBrainz o de Last.fm',
+  'Tag from MusicBrainz or Last.fm':
+    'Etiqueta de MusicBrainz o de Last.fm',
   'Start radio':
     'Iniciar radio',
   'Popular songs':
@@ -365,8 +366,10 @@ export default {
     'Suena como estas bandas',
   'By the sound of the songs – recognized by the AI sound analysis.':
     'Por el sonido de las canciones – detectado por el análisis de sonido con IA.',
-  'Tap to listen in on ListenBrainz – or for Lidarr.': 'Toca para escuchar en ListenBrainz – o para Lidarr.',
-  'Tap to listen in on ListenBrainz.': 'Toca para escuchar en ListenBrainz.',
+  'Tap to listen in on ListenBrainz – or for Lidarr.':
+    'Toca para escuchar en ListenBrainz – o para Lidarr.',
+  'Tap to listen in on ListenBrainz.':
+    'Toca para escuchar en ListenBrainz.',
   'Tags and similar bands for this band come with the next run of “Understand music” – from ListenBrainz and Deezer (Settings → Intelligence).':
     'Las etiquetas y las bandas parecidas de esta banda llegan con la próxima ejecución de «Entender la música» – desde ListenBrainz y Deezer (Ajustes → Inteligencia).',
   'Four album covers with title':
@@ -425,6 +428,18 @@ export default {
     'Guardar como mix de radio',
   'Your library has nothing similar to this song.':
     'Tu biblioteca no tiene nada parecido a esta canción.',
+  'Sound journey':
+    'Viaje sonoro',
+  'To which song? Search …':
+    '¿A qué canción? Buscar …',
+  'Finding the way …':
+    'Buscando el camino …',
+  'Sound journey · {start} → {end}':
+    'Viaje sonoro · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.':
+    'De «{start}» a «{end}» – cada canción suena un poco más como el destino.',
+  'From this song step by step to another one – each song sounds a little more like the destination.':
+    'De esta canción, paso a paso, a otra – cada canción suena un poco más como el destino.',
   'Appears in':
     'Aparece en',
   'Song lyrics':
@@ -525,6 +540,8 @@ export default {
     '– nadie aún –',
   'Search bands …':
     'Buscar bandas …',
+  'Search songs …':
+    'Buscar canciones …',
   'add … with Enter':
     'añadir … con Enter',
   'Choose icon':

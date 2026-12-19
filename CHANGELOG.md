@@ -7,6 +7,8 @@ released.
 
 ## Unreleased
 
+- **Sound journey:** in the song window, pick another song – Tuttiphon builds the way there in 25 songs, each a little
+  more like the destination. Listen in right away or keep it as a playlist. It keeps to your dislikes and kid-safe mode.
 - **Mixtape of the week:** a new suggestion under “For you” next to the album of the week – every Monday 12 songs of
   different bands around a song you like. They belong together like the songs of an album (as alike as a real album,
   not as alike as possible), mostly from the same years, and come in the order of an album: a strong start, then

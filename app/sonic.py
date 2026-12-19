@@ -162,13 +162,14 @@ def status():
 
 # ---------------------------------------------------------------------------- the songs that may come
 
-def _view(cfg, who=None):
+def _view(cfg, who=None, own=False):
     """The configuration as the plugin sees the library: the person listening – or, when that is unclear, the family
     (without one a stand-in without dislikes) – kid-safe as soon as any person is a child profile or has kid-safe mode
     on (the family's kid-safe mode – the default for its playlists – for the family's answers and on a guess, where
     the one asking may be the family's shared device; only a sure listener gets their own view without it).
     who: (person id, plain) from _who() – plain: a guess, without the children's music of a child profile.
-    -> (configuration, person id)"""
+    own: the person signed in to the interface (the sound journey of the song window) – kid-safe only as their own
+    profile says, as everywhere in the interface. -> (configuration, person id)"""
     pid, plain = who or (None, False)
     view = pid or next((p["id"] for p in cfg.get("personen", []) if p.get("family")), None)   # the listener, else the family
     clean = any(p.get("child") or (p.get("clean") and (not p.get("family") or p["id"] == view or plain))
@@ -180,7 +181,7 @@ def _view(cfg, who=None):
         personen.append(me)
     if plain:
         me["child"] = False
-    if clean:
+    if clean and not own:
         me["clean"] = True
     return {**cfg, "personen": personen}, me["id"]
 
@@ -209,15 +210,15 @@ def _recall(kind, key):
         return _memo.get(kind, {}).get(key)
 
 
-def _pool(cfg, lib, worlds=(), who=None, vibes=()):
-    """Indices of the songs that may come: "All" for the person listening (who, see _view()) or the family
+def _pool(cfg, lib, worlds=(), who=None, vibes=(), own=False):
+    """Indices of the songs that may come: "All" for the person listening (who, own: see _view()) or the family
     (minimum rating 0) – plus the separate worlds `worlds` and the vibes hidden everywhere else `vibes` (Christmas,
     lullabies …) – those of the song asked for."""
-    key = (ml.lib_key(lib), _cfg_key(cfg), tuple(sorted(worlds)), who, tuple(sorted(vibes)))
+    key = (ml.lib_key(lib), _cfg_key(cfg), tuple(sorted(worlds)), who, tuple(sorted(vibes)), own)
     hit = _recall("pool", key)
     if hit is not None:
         return hit
-    view, person = _view(cfg, who)
+    view, person = _view(cfg, who, own)
     if vibes:
         view = {**view, "stile": [{**s, "excludeElsewhere": {}} if s["id"] in vibes else s for s in view["stile"]]}
     base = {"id": "_sonic", "person": person, "welt": rules.ALL, "stil": rules.ALL, "minRating": 0}
@@ -964,25 +965,31 @@ def similar_artists(cfg, lib, name=None, artist_id=None, limit=20):
     return [(a, ids.get(a)) for a in out[:limit]]
 
 
-def path(cfg, lib, start_id, end_id, count=25):
+def path(cfg, lib, start_id, end_id, count=25, who=None):
     """A path from one song to another: `count` songs (with both ends), each step sounding close to the last – at
     every step the song nearest to the point between the two sounds, at most a few per band. Songs without a vector
     of their own take the sound of their album or band; without any sound: the first half from the similar songs of
-    the start, the second from those of the end. [(index, similarity to that point)]"""
+    the start, the second from those of the end. who: the person signed in to the interface (the sound journey of the
+    song window: their dislikes and kid-safe mode, _view() own) – without one the plugin's view of the family.
+    [(index, similarity to that point)]"""
     count = max(2, _clamp(count, 25))
     index = lib.index_of()
     a, b = index.get(start_id), index.get(end_id)
     if a is None or b is None:
         return []
+    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [a, b]), (who, False) if who else None,
+                    _vibes_of(cfg, lib, [a, b])[0], own=bool(who))
+
+    def like(song_id, n):   # what sounds like a song – for a person only what they may hear
+        return [x for x in similar_songs(cfg, lib, song_id, n) if not who or x[0] in allowed]
     if a == b:   # from a song to itself: the song and what sounds like it
-        return [(a, 1.0)] + similar_songs(cfg, lib, start_id, count - 1)
+        return [(a, 1.0)] + like(start_id, count - 1)
     idx = similar.index(lib)
     va, vb = _sound(lib, idx, a), _sound(lib, idx, b)
-    allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [a, b]), vibes=_vibes_of(cfg, lib, [a, b])[0])
     got = _all_batch()
     if va is None or vb is None or not got:
-        first = similar_songs(cfg, lib, start_id, count)
-        last = similar_songs(cfg, lib, end_id, count)
+        first = like(start_id, count)
+        last = like(end_id, count)
         middle, used = [], {a, b}
         for k in range(count - 2):
             pool = first if k < (count - 2 + 1) // 2 else last

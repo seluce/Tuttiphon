@@ -818,6 +818,55 @@ def api_song_more(query):
     return {"artist": artist, "songs": rules._with_sound(lib, out)}
 
 
+JOURNEY_SONGS = 25   # the sound journey of the song window: this many songs, both ends included
+
+
+def _journey(cfg, lib, start_id, end_id):
+    """A sound journey from one song to another (sonic.path), for the signed-in account's person: their dislikes and
+    kid-safe mode. -> (start index, end index, person id, [indices])"""
+    a, b = _song(lib, start_id), _song(lib, end_id)
+    blocked = _child_filter(cfg)
+    if blocked(lib.songs[a]) or blocked(lib.songs[b]):
+        raise PermissionError(_("This song is hidden by kid-safe mode."))
+    pid = _default_person(cfg)
+    got = sonic.path(cfg, lib, lib.songs[a]["id"], lib.songs[b]["id"], JOURNEY_SONGS, who=pid)
+    return a, b, pid, [i for i, _sc in got if not blocked(lib.songs[i])]
+
+
+def api_song_journey(query):
+    """“Sound journey”: from this song step by step to another one – each song sounds a little more like the
+    destination. Only for listening in; keeping it as a playlist is api_song_journey_keep."""
+    lib = CACHE.get()
+    out = _journey(load_config(), lib, query.get("from", ""), query.get("to", ""))[3]
+    return {"songs": rules._with_sound(lib, out)}
+
+
+def api_song_journey_keep(body):
+    """Keep a sound journey as a fixed playlist in the account's person's name – the same journey as shown."""
+    lib = CACHE.get()
+    cfg = load_config()
+    a, b, pid, out = _journey(cfg, lib, body.get("from", ""), body.get("to", ""))
+    person = next((p for p in cfg["personen"] if p["id"] == pid), None)
+    if not person:
+        raise ValueError(_("Unknown person"))
+    _own_person(person["id"], write=True)
+    sa, sb = lib.songs[a], lib.songs[b]
+    name = person.get("prefix", "") + _s("Sound journey: {start} → {end}", start=sa.get("title") or "", end=sb.get("title") or "")
+    try:   # do not create the same playlist twice
+        existing = playlists.native_api(load_env())._request("GET", "/api/playlist?_start=0&_end=10000")
+    except (NavidromeError, ValueError):
+        existing = []
+    if any(x.get("name") == name for x in existing or []):
+        raise ValueError(_("“{name}” already exists in Navidrome.", name=name))
+    ids = [lib.songs[i]["id"] for i in out]
+    playlists.save_fixed(load_env(), person, name, ids,
+                         _s("From “{start}” by {artist} to “{end}” by {other}, step by step in sound (Tuttiphon)",
+                            start=sa.get("title") or "", artist=lib._main_artist(sa), end=sb.get("title") or "",
+                            other=lib._main_artist(sb)),
+                         rules.is_family(person))
+    return {"name": name, "count": len(ids)}
+
+
 def api_suggestions(query=None):
     lib = CACHE.get()
     m = auth.current()
@@ -2340,6 +2389,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/song": api_song,
         "/api/welt/neu": api_welt_reset,   # i18n-ignore – route
         "/api/song/more": api_song_more,
+        "/api/song/journey": api_song_journey,
         "/api/sound/catalog": lambda q: ml.sound_catalog(CACHE.get()),
         "/api/matrix": api_matrix,
         "/api/suggestions": api_suggestions,
@@ -2380,6 +2430,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/backups/now": lambda b: backup.create(log=lambda *_: None),
         "/api/seen": lambda b: (auth.mark_seen(auth.current()["user"], str(b.get("what") or "")), {"ok": True})[1],
         "/api/rueckblick/keep": api_rueckblick_keep,
+        "/api/song/journey/keep": api_song_journey_keep,
         "/api/liedtexte/update": api_liedtexte_update,
         "/api/notify/test": api_notify_test,
         "/api/push/subscribe": api_push_subscribe,

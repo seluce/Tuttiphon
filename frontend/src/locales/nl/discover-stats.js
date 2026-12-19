@@ -302,7 +302,8 @@ export default {
     'laden …',
   '{n}× played':
     '{n}× gespeeld',
-  'Tag from MusicBrainz or Last.fm': 'Tag van MusicBrainz of Last.fm',
+  'Tag from MusicBrainz or Last.fm':
+    'Tag van MusicBrainz of Last.fm',
   'Start radio':
     'Radio starten',
   'Popular songs':
@@ -365,8 +366,10 @@ export default {
     'Klinkt als deze bands',
   'By the sound of the songs – recognized by the AI sound analysis.':
     'Op basis van de klank van de nummers – herkend door de AI-klankanalyse.',
-  'Tap to listen in on ListenBrainz – or for Lidarr.': 'Tik om even te luisteren op ListenBrainz – of voor Lidarr.',
-  'Tap to listen in on ListenBrainz.': 'Tik om even te luisteren op ListenBrainz.',
+  'Tap to listen in on ListenBrainz – or for Lidarr.':
+    'Tik om even te luisteren op ListenBrainz – of voor Lidarr.',
+  'Tap to listen in on ListenBrainz.':
+    'Tik om even te luisteren op ListenBrainz.',
   'Tags and similar bands for this band come with the next run of “Understand music” – from ListenBrainz and Deezer (Settings → Intelligence).':
     'Tags en vergelijkbare bands voor deze band komen met de volgende ronde van “Muziek begrijpen” – van ListenBrainz en Deezer (Instellingen → Intelligentie).',
   'Four album covers with title':
@@ -425,6 +428,18 @@ export default {
     'Bewaren als radiomix',
   'Your library has nothing similar to this song.':
     'Je bibliotheek heeft niets wat op dit nummer lijkt.',
+  'Sound journey':
+    'Klankreis',
+  'To which song? Search …':
+    'Naar welk nummer? Zoeken …',
+  'Finding the way …':
+    'De weg wordt gezocht …',
+  'Sound journey · {start} → {end}':
+    'Klankreis · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.':
+    'Van “{start}” naar “{end}” – elk nummer klinkt iets meer als de bestemming.',
+  'From this song step by step to another one – each song sounds a little more like the destination.':
+    'Van dit nummer stap voor stap naar een ander – elk nummer klinkt iets meer als de bestemming.',
   'Appears in':
     'Staat op',
   'Song lyrics':
@@ -525,6 +540,8 @@ export default {
     '– nog niemand –',
   'Search bands …':
     'Bands zoeken …',
+  'Search songs …':
+    'Nummers zoeken …',
   'add … with Enter':
     'toevoegen … met Enter',
   'Choose icon':

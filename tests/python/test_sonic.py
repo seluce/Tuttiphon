@@ -6,7 +6,7 @@ import json
 import unittest
 from unittest import mock
 
-from app import classify, rueckblick, sonic, web
+from app import auth, classify, playlists, rueckblick, sonic, web
 from app.rules import Library
 from tests.python.factory import base_config, song
 from tests.python.test_audit_server import request
@@ -168,6 +168,24 @@ class SonicTest(unittest.TestCase):
         self.assertEqual(out["songs"][0]["durationMs"], 200000)
         with self.assertRaises(KeyError):
             sonic.answer(self.cfg, self.lib, "unknown", {})
+
+    def test_a_journey_keeps_to_the_person(self):
+        """The sound journey of the song window: the signed-in person's dislikes, kid-safe only by their own profile."""
+        jonas = self.cfg["personen"][1]
+        jonas["dislikes"] = {"artists": ["Stahl", "Blech"], "genres": []}
+        family = self.bands(sonic.path(self.cfg, self.lib, "Eisen-0", "Harfe-0", 12))
+        mine = sonic.path(self.cfg, self.lib, "Eisen-0", "Harfe-0", 12, who="jonas")
+        ids = [self.lib.songs[i]["id"] for i, _sc in mine]
+        self.assertEqual((ids[0], ids[-1]), ("Eisen-0", "Harfe-0"))
+        self.assertTrue({"Stahl", "Blech"} & set(family))                     # the plugin's view of the family …
+        self.assertFalse({"Stahl", "Blech"} & set(self.bands(mine)))           # … and Jonas's own one
+        # the plugin plays it safe as soon as there is a child profile; the interface knows who is signed in
+        self.lib.songs[1]["explicitStatus"] = "explicit"                      # Eisen-1
+        jonas["child"] = jonas["clean"] = True                                # a child profile (config.py: always kid-safe)
+        sonic._memo.clear()
+        self.assertNotIn(1, sonic._pool(self.cfg, self.lib, who=("niklas", False)))
+        self.assertIn(1, sonic._pool(self.cfg, self.lib, who=("niklas", False), own=True))
+        self.assertNotIn(1, sonic._pool(self.cfg, self.lib, who=("jonas", False), own=True))
 
 
 class ListenerTest(unittest.TestCase):
@@ -628,6 +646,64 @@ class KeyTest(unittest.TestCase):
         self.assertFalse(sonic.check_key(key))                     # a new key ends the old one
         self.assertTrue(sonic.check_key(again))
         self.assertEqual(set(json.loads(sonic.KEY_FILE.read_text())), {"sha256", "at"})
+
+
+class JourneyTest(unittest.TestCase):
+    """The sound journey of the song window: /api/song/journey and keeping it as a fixed playlist."""
+    JONAS = {"user": "Jonas", "role": "user", "own": "jonas", "persons": ["jonas"], "local": False}
+
+    def setUp(self):
+        reset()
+        sonic._memo.clear()
+        self.addCleanup(reset)
+        self.lib, self.cfg = library(), config()
+        self.cfg["personen"][1]["dislikes"] = {"artists": [], "genres": []}
+        write_vectors({s["id"]: vector(BANDS[s["artist"]], k) for k, s in enumerate(self.lib.songs)})
+        for x in (mock.patch.object(web.CACHE, "get", lambda: self.lib), mock.patch.object(web, "load_config", lambda: self.cfg),
+                  mock.patch.object(web, "load_env", dict)):
+            x.start()
+            self.addCleanup(x.stop)
+        self.addCleanup(auth.set_current, {"user": None, "role": "none", "own": None, "persons": [], "local": False})
+        auth.set_current(self.JONAS)
+
+    def keep(self, existing=()):
+        native = mock.Mock()
+        native._request.return_value = list(existing)
+        with mock.patch.object(playlists, "native_api", return_value=native), \
+                mock.patch.object(playlists, "save_fixed") as save:
+            try:
+                return web.api_song_journey_keep({"from": "Eisen-0", "to": "Harfe-0"}), save
+            except ValueError as e:
+                return e, save
+
+    def test_journey_and_keeping_it(self):
+        songs = web.api_song_journey({"from": "Eisen-0", "to": "Harfe-0"})["songs"]
+        self.assertEqual((songs[0]["id"], songs[-1]["id"]), ("Eisen-0", "Harfe-0"))
+        self.assertGreater(len(songs), 10)
+        out, save = self.keep()
+        _env, person, name, ids, comment, public = save.call_args[0]
+        self.assertEqual(name, "Jonas · Sound journey: Eisen Lied 0 → Harfe Lied 0")
+        self.assertEqual(ids, [x["id"] for x in songs])                       # the journey as shown
+        self.assertEqual((person["id"], public, out), ("jonas", False, {"name": name, "count": len(ids)}))
+        self.assertIn("“Eisen Lied 0” by Eisen to “Harfe Lied 0” by Harfe", comment)
+        err, save = self.keep([{"name": name}])                               # not the same playlist twice
+        self.assertIsInstance(err, ValueError)
+        save.assert_not_called()
+
+    def test_kid_safe_and_who_may_keep(self):
+        self.assertNotIn("/api/song/journey", web.Handler.ADMIN_ONLY)
+        self.assertNotIn("/api/song/journey/keep", web.Handler.ADMIN_ONLY)   # everyone for their own person
+        with self.assertRaises(ValueError):
+            web.api_song_journey({"from": "Eisen-0", "to": "gibt-es-nicht"})
+        self.cfg["personen"][1]["clean"] = True                               # Jonas: kid-safe mode
+        self.lib.songs[6 * 5]["explicitStatus"] = "explicit"                  # Harfe-0
+        with self.assertRaises(PermissionError):
+            web.api_song_journey({"from": "Eisen-0", "to": "Harfe-0"})
+        auth.set_current({"user": "gast", "role": "user", "own": None, "persons": [], "local": False})
+        self.cfg["personen"][1]["clean"] = False
+        err, save = self.keep()                                               # an account without a person
+        self.assertIsInstance(err, ValueError)
+        save.assert_not_called()
 
 
 class EndpointTest(unittest.TestCase):

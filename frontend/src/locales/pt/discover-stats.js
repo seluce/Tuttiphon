@@ -302,7 +302,8 @@ export default {
     'a carregar …',
   '{n}× played':
     'ouvida {n}×',
-  'Tag from MusicBrainz or Last.fm': 'Etiqueta do MusicBrainz ou do Last.fm',
+  'Tag from MusicBrainz or Last.fm':
+    'Etiqueta do MusicBrainz ou do Last.fm',
   'Start radio':
     'Iniciar rádio',
   'Popular songs':
@@ -365,8 +366,10 @@ export default {
     'Soa como estas bandas',
   'By the sound of the songs – recognized by the AI sound analysis.':
     'Pelo som das músicas – reconhecido pela análise de som com IA.',
-  'Tap to listen in on ListenBrainz – or for Lidarr.': 'Toque para ouvir um pouco no ListenBrainz – ou para o Lidarr.',
-  'Tap to listen in on ListenBrainz.': 'Toque para ouvir um pouco no ListenBrainz.',
+  'Tap to listen in on ListenBrainz – or for Lidarr.':
+    'Toque para ouvir um pouco no ListenBrainz – ou para o Lidarr.',
+  'Tap to listen in on ListenBrainz.':
+    'Toque para ouvir um pouco no ListenBrainz.',
   'Tags and similar bands for this band come with the next run of “Understand music” – from ListenBrainz and Deezer (Settings → Intelligence).':
     'As etiquetas e as bandas semelhantes desta banda chegam com a próxima execução de «Compreender a música» – do ListenBrainz e do Deezer (Definições → Inteligência).',
   'Four album covers with title':
@@ -425,6 +428,18 @@ export default {
     'Guardar como mix de rádio',
   'Your library has nothing similar to this song.':
     'A sua biblioteca não tem nada semelhante a esta música.',
+  'Sound journey':
+    'Viagem sonora',
+  'To which song? Search …':
+    'Para que música? Pesquisar …',
+  'Finding the way …':
+    'A procurar o caminho …',
+  'Sound journey · {start} → {end}':
+    'Viagem sonora · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.':
+    'De «{start}» a «{end}» – cada música soa um pouco mais como o destino.',
+  'From this song step by step to another one – each song sounds a little more like the destination.':
+    'Desta música, passo a passo, até outra – cada música soa um pouco mais como o destino.',
   'Appears in':
     'Aparece em',
   'Song lyrics':
@@ -525,6 +540,8 @@ export default {
     '– ainda ninguém –',
   'Search bands …':
     'Pesquisar bandas …',
+  'Search songs …':
+    'Pesquisar músicas …',
   'add … with Enter':
     'adicionar … com Enter',
   'Choose icon':

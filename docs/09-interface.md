@@ -423,7 +423,11 @@ and loads the rest from `GET /api/song`: cover, title, band (opens the band wind
 or “Pause”; “More like this” (`GET /api/song/more`) – similar songs play after this one (`continueWith()`), the list
 is shown in the window, “Keep as radio mix” creates a radio of the band (`startRadio()` in `lib/artist.js`: for
 `defaultOwner()`, or opens the existing one; without anyone to create it for, users go to the welcome assistant and an
-administrator – when there is no person at all – to “Add person”, `#/person/neu`); tempo with its source (`bpmSource`: “96 BPM · AI” or
+administrator – when there is no person at all – to “Add person”, `#/person/neu`); “Sound journey” opens a song search
+(`components/SongPicker.svelte`, the songs of `/api/search`, never the song itself) – the song picked is the destination,
+`GET /api/song/journey` brings the 25 songs from this song to it, each a little more like the destination, as a list to
+listen to with “Play” and – for whoever may create playlists for `defaultOwner()` – “Keep as playlist” (`POST
+/api/song/journey/keep`, a fixed playlist in Navidrome; the same message as when keeping a recap); tempo with its source (`bpmSource`: “96 BPM · AI” or
 “· measured”, the tooltip says more), key with its Camelot code (`keyName()`: “A minor · 8A”, German “a-Moll · 8A”; with
 a `keyStrength` below 0.5 – mixes ignore such keys – “· uncertain”), moods, genres and, in a line of their own,
 “Instruments: …” and “Themes: …” with the labels from the server – each only if the song has it;

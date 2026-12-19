@@ -234,8 +234,7 @@ export default {
     'Uwaga: Navidrome zapisuje tylko, jak często i kiedy ostatnio grała każda piosenka – nie prowadzi historii w czasie.',
   '“{name}” saved with {n} song – coming to your music app shortly':
     'Zapisano „{name}” z {n} piosenką – za chwilę pojawi się w aplikacji muzycznej',
-  '“{name}” saved with {n} songs – coming to your music app shortly':
-    { few: 'Zapisano „{name}” z {n} piosenkami – za chwilę pojawi się w aplikacji muzycznej', many: 'Zapisano „{name}” z {n} piosenkami – za chwilę pojawi się w aplikacji muzycznej' },
+  '“{name}” saved with {n} songs – coming to your music app shortly': { few: 'Zapisano „{name}” z {n} piosenkami – za chwilę pojawi się w aplikacji muzycznej', many: 'Zapisano „{name}” z {n} piosenkami – za chwilę pojawi się w aplikacji muzycznej' },
   'Nothing counted yet':
     'Jeszcze nic nie policzono',
   'Tuttiphon has been keeping track of plays since {date}. As soon as you listen, the most played music shows up here.':
@@ -295,7 +294,8 @@ export default {
     'wczytywanie …',
   '{n}× played':
     'odtworzono {n}×',
-  'Tag from MusicBrainz or Last.fm': 'Tag z MusicBrainz lub Last.fm',
+  'Tag from MusicBrainz or Last.fm':
+    'Tag z MusicBrainz lub Last.fm',
   'Start radio':
     'Uruchom radio',
   'Popular songs':
@@ -357,8 +357,10 @@ export default {
     'Brzmi jak te zespoły',
   'By the sound of the songs – recognized by the AI sound analysis.':
     'Według brzmienia piosenek – rozpoznane przez analizę brzmienia AI.',
-  'Tap to listen in on ListenBrainz – or for Lidarr.': 'Dotknij, aby posłuchać na ListenBrainz – albo dla Lidarr.',
-  'Tap to listen in on ListenBrainz.': 'Dotknij, aby posłuchać na ListenBrainz.',
+  'Tap to listen in on ListenBrainz – or for Lidarr.':
+    'Dotknij, aby posłuchać na ListenBrainz – albo dla Lidarr.',
+  'Tap to listen in on ListenBrainz.':
+    'Dotknij, aby posłuchać na ListenBrainz.',
   'Tags and similar bands for this band come with the next run of “Understand music” – from ListenBrainz and Deezer (Settings → Intelligence).':
     'Tagi i podobne zespoły dla tego zespołu pojawią się przy następnym przebiegu „Zrozum muzykę” – z ListenBrainz i Deezer (Ustawienia → Inteligencja).',
   'Four album covers with title':
@@ -417,6 +419,18 @@ export default {
     'Zachowaj jako mix radiowy',
   'Your library has nothing similar to this song.':
     'Twoja biblioteka nie ma nic podobnego do tej piosenki.',
+  'Sound journey':
+    'Podróż dźwiękowa',
+  'To which song? Search …':
+    'Do której piosenki? Szukaj …',
+  'Finding the way …':
+    'Szukam drogi …',
+  'Sound journey · {start} → {end}':
+    'Podróż dźwiękowa · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.':
+    'Od „{start}” do „{end}” – każda piosenka brzmi trochę bardziej jak cel.',
+  'From this song step by step to another one – each song sounds a little more like the destination.':
+    'Od tej piosenki krok po kroku do innej – każda piosenka brzmi trochę bardziej jak cel.',
   'Appears in':
     'Występuje w',
   'Song lyrics':
@@ -517,6 +531,8 @@ export default {
     '– jeszcze nikt –',
   'Search bands …':
     'Szukaj zespołów …',
+  'Search songs …':
+    'Szukaj piosenek …',
   'add … with Enter':
     'dodaj … klawiszem Enter',
   'Choose icon':
@@ -595,34 +611,28 @@ export default {
     'Rok w muzyce',
   '{n} hour of music':
     '{n} godzina muzyki',
-  '{n} hours of music':
-    { few: '{n} godziny muzyki', many: '{n} godzin muzyki' },
+  '{n} hours of music': { few: '{n} godziny muzyki', many: '{n} godzin muzyki' },
   '{n} play':
     '{n} odtworzenie',
-  '{n} plays':
-    { few: '{n} odtworzenia', many: '{n} odtworzeń' },
+  '{n} plays': { few: '{n} odtworzenia', many: '{n} odtworzeń' },
   'Music on {n} day':
     'Muzyka przez {n} dzień',
-  'Music on {n} days':
-    { few: 'Muzyka przez {n} dni', many: 'Muzyka przez {n} dni' },
+  'Music on {n} days': { few: 'Muzyka przez {n} dni', many: 'Muzyka przez {n} dni' },
   'Song of the year':
     'Piosenka roku',
   '{n} new band':
     '{n} nowy zespół',
-  '{n} new bands':
-    { few: '{n} nowe zespoły', many: '{n} nowych zespołów' },
+  '{n} new bands': { few: '{n} nowe zespoły', many: '{n} nowych zespołów' },
   '{n} song heard for the first time':
     '{n} piosenka usłyszana po raz pierwszy',
-  '{n} songs heard for the first time':
-    { few: '{n} piosenki usłyszane po raz pierwszy', many: '{n} piosenek usłyszanych po raz pierwszy' },
+  '{n} songs heard for the first time': { few: '{n} piosenki usłyszane po raz pierwszy', many: '{n} piosenek usłyszanych po raz pierwszy' },
   'When the music plays':
     'Kiedy gra muzyka',
   'Favorite day: {day}':
     'Ulubiony dzień: {day}',
   'The most music on {date} – {n} play':
     'Najwięcej muzyki {date} – {n} odtworzenie',
-  'The most music on {date} – {n} plays':
-    { few: 'Najwięcej muzyki {date} – {n} odtworzenia', many: 'Najwięcej muzyki {date} – {n} odtworzeń' },
+  'The most music on {date} – {n} plays': { few: 'Najwięcej muzyki {date} – {n} odtworzenia', many: 'Najwięcej muzyki {date} – {n} odtworzeń' },
   'World of the year':
     'Świat roku',
   'World of the year: {name}':

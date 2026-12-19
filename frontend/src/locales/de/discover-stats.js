@@ -248,6 +248,12 @@ export default {
   'Similar songs from your library – they play after this one.': 'Ähnliche Songs aus eurer Bibliothek – sie laufen nach diesem.',
   'Keep as radio mix': 'Als Radio-Mix behalten',
   'Your library has nothing similar to this song.': 'Zu diesem Song gibt es in eurer Bibliothek nichts Ähnliches.',
+  'Sound journey': 'Klangreise',
+  'To which song? Search …': 'Zu welchem Song? Suchen …',
+  'Finding the way …': 'Der Weg wird gesucht …',
+  'Sound journey · {start} → {end}': 'Klangreise · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.': 'Von „{start}“ zu „{end}“ – jeder Song klingt etwas mehr nach dem Ziel.',
+  'From this song step by step to another one – each song sounds a little more like the destination.': 'Von diesem Song Schritt für Schritt zu einem anderen – jeder Song klingt etwas mehr nach dem Ziel.',
   'Appears in': 'Kommt vor in',
   'Song lyrics': 'Liedtext',
   'The lyrics follow along while playing. Tap a line to jump there.': 'Beim Abspielen läuft der Text mit. Ein Tipp auf eine Zeile springt dorthin.',
@@ -297,11 +303,12 @@ export default {
   // components/TrackList.svelte
   'Play {title}': '{title} abspielen',
   'More about {title}': 'Mehr zu {title}',
-  // components/ArtistChips.svelte, ArtistPicker.svelte, ChipEditor.svelte
+  // components/ArtistChips.svelte, ArtistPicker.svelte, ChipEditor.svelte, SongPicker.svelte
   'Add band …': 'Band hinzufügen …',
   'remove': 'entfernen',
   '– nobody yet –': '– noch niemand –',
   'Search bands …': 'Bands suchen …',
+  'Search songs …': 'Songs suchen …',
   'add … with Enter': 'hinzufügen … mit Enter',
   // components/GlyphButton.svelte
   'Choose icon': 'Symbol wählen',

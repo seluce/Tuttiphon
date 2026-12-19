@@ -302,7 +302,8 @@ export default {
     'chargement…',
   '{n}× played':
     'joué {n}×',
-  'Tag from MusicBrainz or Last.fm': 'Tag de MusicBrainz ou de Last.fm',
+  'Tag from MusicBrainz or Last.fm':
+    'Tag de MusicBrainz ou de Last.fm',
   'Start radio':
     'Lancer la radio',
   'Popular songs':
@@ -367,7 +368,8 @@ export default {
     'D’après le son des titres – reconnu par l’analyse sonore par IA.',
   'Tap to listen in on ListenBrainz – or for Lidarr.':
     'Appuyez pour écouter un extrait sur ListenBrainz – ou pour Lidarr.',
-  'Tap to listen in on ListenBrainz.': 'Appuyez pour écouter un extrait sur ListenBrainz.',
+  'Tap to listen in on ListenBrainz.':
+    'Appuyez pour écouter un extrait sur ListenBrainz.',
   'Tags and similar bands for this band come with the next run of “Understand music” – from ListenBrainz and Deezer (Settings → Intelligence).':
     'Les tags et les groupes similaires de ce groupe arrivent avec la prochaine exécution de « Comprendre la musique » – depuis ListenBrainz et Deezer (Paramètres → Intelligence).',
   'Four album covers with title':
@@ -426,6 +428,18 @@ export default {
     'Garder en mix radio',
   'Your library has nothing similar to this song.':
     'Votre bibliothèque n’a rien de semblable à ce titre.',
+  'Sound journey':
+    'Voyage sonore',
+  'To which song? Search …':
+    'Vers quel titre ? Rechercher …',
+  'Finding the way …':
+    'Recherche du chemin …',
+  'Sound journey · {start} → {end}':
+    'Voyage sonore · {start} → {end}',
+  'From “{start}” to “{end}” – each song sounds a little more like the destination.':
+    'De « {start} » à « {end} » – chaque titre ressemble un peu plus à la destination.',
+  'From this song step by step to another one – each song sounds a little more like the destination.':
+    'De ce titre, pas à pas, vers un autre – chaque titre ressemble un peu plus à la destination.',
   'Appears in':
     'Apparaît dans',
   'Song lyrics':
@@ -526,6 +540,8 @@ export default {
     '– personne pour l’instant –',
   'Search bands …':
     'Rechercher des groupes…',
+  'Search songs …':
+    'Rechercher des titres …',
   'add … with Enter':
     'ajouter… avec Entrée',
   'Choose icon':
