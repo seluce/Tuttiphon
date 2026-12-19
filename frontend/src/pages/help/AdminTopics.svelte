@@ -117,6 +117,7 @@
 
 {#snippet entdecken()}
   <p>{@html t('Under <a class="link" href="#/entdecken">Discover</a> the tool suggests ready-made playlists – matching your preferences, music worlds and existing playlists, mixes included. One click creates them, “Customize” opens them in the editor first, and the ✕ hides a suggestion for half a year. After that it comes back if it still fits.')}</p>
+  <p>{@html t('The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together, the colours are the music worlds. A dot opens the song, the search zooms onto a band, and an area you draw a line around becomes a mix that renews itself every week. It comes from the AI sound analysis and is drawn again when many songs were added.')}</p>
 {/snippet}
 
 {#snippet suche()}

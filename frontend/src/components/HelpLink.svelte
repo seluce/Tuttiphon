@@ -10,7 +10,7 @@
   import { t } from '../lib/i18n.svelte.js'
 
   let { topic = undefined } = $props()
-  const HELP_FOR = [[/^\/$/, 'start'], [/^\/playlists?/, 'playlists'], [/^\/neu/, 'neu'], [/^\/entdecken/, 'entdecken'], [/^\/welt/, 'welten'],   // i18n-ignore: topic ids
+  const HELP_FOR = [[/^\/$/, 'start'], [/^\/playlists?/, 'playlists'], [/^\/neu/, 'neu'], [/^\/(entdecken|karte)/, 'entdecken'], [/^\/welt/, 'welten'],   // i18n-ignore: topic ids
     [/^\/richtungen/, 'richtungen'], [/^\/(person|profil|willkommen)/, 'personen'], [/^\/statistik/, 'statistik'],
     [/^\/einstellungen\/(konto|benutzer)/, 'konten'], [/^\/einstellungen\/lyrics/, 'lyrics'], [/^\/einstellungen\/opus/, 'opus'],
     [/^\/einstellungen\/deezer/, 'aktualisieren'], [/^\/einstellungen\/allgemein/, 'allgemein'], [/^\/einstellungen\/speicher/, 'docker'],

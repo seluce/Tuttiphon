@@ -17,9 +17,9 @@ from pathlib import Path
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, notify, opus, pflege, taste, rueckblick, sonic, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
+from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
-from .config import (CONFIG_FILE, DATA_DIR, EDITABLE_ENV, LOG_DIR, STATE_DIR,
+from .config import (CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, pass_key, paths, paths_info,
                      normalize_persons, rating_users, read_bytes, read_text, save_env, save_from_ui, update_config, user_password,
                      weak_password, write_atomic)
@@ -248,7 +248,7 @@ def _warm_now():
         except Exception:   # noqa: BLE001 – Navidrome away or not set up yet: the watcher tries again later
             _warmed["failed"] = time.time()
             return
-        for fn in (_warm_learning, _sync_welten):
+        for fn in (_warm_learning, _sync_welten, soundmap.prepare):
             _safe(fn)
         _warmed["stamp"] = _base_stamp()   # after the steps that may change it – a change from here on is noticed
         for fn in (api_library, api_playlists, api_inbox, api_suggestions):
@@ -865,6 +865,96 @@ def api_song_journey_keep(body):
                             other=lib._main_artist(sb)),
                          rules.is_family(person))
     return {"name": name, "count": len(ids)}
+
+
+# --------------------------------------------------------------------------- sound map
+
+MAP_PER_EXAMPLE = 25   # a part of the map becomes a mix with one example song per this many songs (1 … EXAMPLES_MAX)
+
+
+def _map_worlds(cfg, lib):
+    """Band (lower case) -> index of its music world in cfg["welten"]: the first one in their order that holds it."""
+    ctx = BuildContext(lib)
+    out = {}
+    for n, w in enumerate(cfg["welten"]):
+        for a in rules.welt_artists(w, ctx):
+            out.setdefault(a.lower(), n)
+    return out
+
+
+def api_soundmap(query=None):
+    """The sound map (soundmap.py) for the signed-in account: every song with a place on it – its band, title and
+    music world – without the songs kid-safe mode hides from the account's person. Columns instead of one object per
+    song (thousands of songs). While the first map is being drawn: state "preparing" (the page asks again);
+    "none"/"few": no or too few analysed songs."""
+    lib = CACHE.get()
+    cfg = load_config()
+    soundmap.prepare()
+    places = soundmap.current()
+    if places is None:
+        state = soundmap.state()
+        return {"state": "preparing" if state == "ready" else state, "analysed": similar.count(),
+                "needed": soundmap.MIN_SONGS}
+    blocked = _child_filter(cfg)
+    world_of = _map_worlds(cfg, lib)
+    bands, band_no = [], {}
+    cols = {"id": [], "x": [], "y": [], "band": [], "title": [], "world": []}
+    for s in lib.songs:
+        xy = places.get(s["id"])
+        if xy is None or blocked(s):
+            continue
+        a = lib._main_artist(s)
+        b = band_no.get(a)
+        if b is None:
+            b = band_no[a] = len(bands)
+            bands.append(a)
+        cols["id"].append(s["id"])
+        cols["x"].append(xy[0])
+        cols["y"].append(xy[1])
+        cols["band"].append(b)
+        cols["title"].append(s.get("title") or "")
+        cols["world"].append(world_of.get(a.lower(), -1))
+    return {"state": "ready", "scale": soundmap.SCALE, "points": cols, "bands": bands,
+            "worlds": [{"id": w["id"], "name": w.get("name") or w["id"], "icon": w.get("icon")} for w in cfg["welten"]],
+            "building": soundmap.building()}
+
+
+def api_soundmap_heard(query=None):
+    """The songs the signed-in account's person has played (their play counts in Navidrome) – the map lights them
+    up. ids None: no person of their own or their plays cannot be read."""
+    cfg = load_config()
+    person = next((p for p in cfg["personen"] if p["id"] == auth.current()["own"]), None)
+    if not person or not person.get("user"):
+        return {"ids": None}
+    try:
+        plib = stats.songs_for(person["user"], CACHE.get())
+    except (NavidromeError, ValueError):
+        return {"ids": None}
+    return {"ids": [s["id"] for s in plib.songs if (s.get("playCount") or 0) > 0]}
+
+
+def api_soundmap_area(body):
+    """A part of the sound map as the examples of a mix (“Keep as mix”): the songs the account marked, split into
+    areas by sound – one per MAP_PER_EXAMPLE songs, 1 … EXAMPLES_MAX – and from each the song closest to its centre,
+    a band only once while another one is at hand. -> {"like": [{id, title, artist}], "songs", "bands"}"""
+    ids = body.get("ids")
+    if not isinstance(ids, list) or not ids:
+        raise ValueError(_("Mark an area of the map first."))
+    lib = CACHE.get()
+    blocked = _child_filter(load_config())
+    index = lib.index_of()
+    rows = {index[sid] for sid in ids[:100_000] if isinstance(sid, str) and sid in index}
+    rows = [i for i in rows if not blocked(lib.songs[i])]
+    if not rows:
+        raise ValueError(_("Mark an area of the map first."))
+    count = max(1, min(EXAMPLES_MAX, round(len(rows) / MAP_PER_EXAMPLE)))
+    used, like = set(), []
+    for part in soundmap.parts([lib.songs[i]["id"] for i in rows], count):
+        songs = [lib.songs[index[sid]] for sid in part]
+        pick = next((x for x in songs if lib._main_artist(x) not in used), songs[0])
+        used.add(lib._main_artist(pick))
+        like.append({"id": pick["id"], "title": pick.get("title") or "", "artist": lib._main_artist(pick)})
+    return {"like": like, "songs": len(rows), "bands": len({lib._main_artist(lib.songs[i]) for i in rows})}
 
 
 def api_suggestions(query=None):
@@ -2390,6 +2480,8 @@ class Handler(BaseHTTPRequestHandler):
         "/api/welt/neu": api_welt_reset,   # i18n-ignore – route
         "/api/song/more": api_song_more,
         "/api/song/journey": api_song_journey,
+        "/api/soundmap": api_soundmap,
+        "/api/soundmap/heard": api_soundmap_heard,
         "/api/sound/catalog": lambda q: ml.sound_catalog(CACHE.get()),
         "/api/matrix": api_matrix,
         "/api/suggestions": api_suggestions,
@@ -2431,6 +2523,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/seen": lambda b: (auth.mark_seen(auth.current()["user"], str(b.get("what") or "")), {"ok": True})[1],
         "/api/rueckblick/keep": api_rueckblick_keep,
         "/api/song/journey/keep": api_song_journey_keep,
+        "/api/soundmap/area": api_soundmap_area,
         "/api/liedtexte/update": api_liedtexte_update,
         "/api/notify/test": api_notify_test,
         "/api/push/subscribe": api_push_subscribe,

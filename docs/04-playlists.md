@@ -1009,7 +1009,8 @@ AI's sound vectors – [Intelligence](06-intelligence.md#sound-similarity-appsim
 It is renewed like any mix; settings and selection as in [Mixes](#mixes-appmixerpy). The editor offers it for every
 playlist except the recap, favorite bands, album, mixtape and next episode; songs chosen there make it a mix. “More like
 this” in the song window keeps a song as such a mix (“All × Everything”, `size` 50, `perArtist` 3, `every` week,
-`source: "song"`).
+`source: "song"`), and so does “Keep as mix” on the sound map for a marked area – its examples are the most typical
+song of each part of it (`source: "karte"`, [Intelligence](06-intelligence.md#sound-map-appsoundmappy)).
 
 ## Playlists from listening
 

@@ -232,6 +232,7 @@ export default {
     '<b>Autofahrt</b> und <b>Was alle mögen</b> – für die Familie: Musik, die allen gefällt.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Ganz unten zeigt „Könnte dir auch gefallen“ Bands, die noch nicht in eurer Bibliothek sind – gefällt dir eine, sag dem Administrator Bescheid.',
+  'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.': 'Die <a class="link" href="#/karte">Klangkarte</a> zeigt alle Songs nach Klang – was ähnlich klingt, liegt nah beieinander. Tipp einen Punkt an, um reinzuhören, lass leuchten, was du hörst, oder kreise eine Gegend ein und behalte sie als deinen Mix.',
   '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
     '<b>„ruhige Kinderlieder“</b> oder <b>„Party Rock“</b> – passt etwas, steht oben <b>Als Mix anlegen</b>.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':

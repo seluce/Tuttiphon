@@ -46,7 +46,8 @@ export default {
     'Playlist ou mix ?',
   'Your playlists':
     'Vos playlists',
-  'Listening in your music app': 'Écouter dans votre appli de musique',
+  'Listening in your music app':
+    'Écouter dans votre appli de musique',
   'Music worlds & bands':
     'Univers musicaux & groupes',
   'Your statistics & your month':
@@ -131,7 +132,8 @@ export default {
     '<b>iPhone :</b> dans Safari, <b>Partager → Sur l’écran d’accueil</b>.',
   '<b>Android:</b> in the Chrome menu, <b>⋮ → Install app</b> or “Add to Home screen”.':
     '<b>Android :</b> dans le menu de Chrome, <b>⋮ → Installer l’application</b> ou « Ajouter à l’écran d’accueil ».',
-  'I don’t see a new playlist in the music app.': 'Je ne vois pas de nouvelle playlist dans l’appli de musique.',
+  'I don’t see a new playlist in the music app.':
+    'Je ne vois pas de nouvelle playlist dans l’appli de musique.',
   'Why does a smart playlist only change when I open it?':
     'Pourquoi une playlist intelligente ne change-t-elle que quand je l’ouvre ?',
   'That’s how Navidrome works: smart playlists are reshuffled when their owner loads them. Mixes, on the other hand, are put together by Tuttiphon itself.':
@@ -202,7 +204,8 @@ export default {
     'Une nouvelle playlist rétrospective s’ajoute-t-elle chaque mois ?',
   'Someone forgot their Navidrome password.':
     'Quelqu’un a oublié son mot de passe Navidrome.',
-  'I don’t see my new playlist in my music app.': 'Je ne vois pas ma nouvelle playlist dans mon appli de musique.',
+  'I don’t see my new playlist in my music app.':
+    'Je ne vois pas ma nouvelle playlist dans mon appli de musique.',
   'Music apps only sync with Navidrome now and then. Wait a bit or refresh the library in the music app. Also: be signed in there with your own account – only it sees your playlists.':
     'Les applis de musique ne se synchronisent avec Navidrome que de temps en temps. Patientez un peu ou actualisez la bibliothèque dans l’appli de musique. Et aussi : soyez-y connecté avec votre propre compte – lui seul voit vos playlists.',
   'What’s the difference between a playlist and a mix?':
@@ -371,6 +374,8 @@ export default {
     '<b>En voiture</b> et <b>Ce que tout le monde aime</b> – pour la famille : de la musique qui plaît à tout le monde.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Tout en bas, « Vous aimerez peut-être aussi » montre des groupes qui ne sont pas encore dans la bibliothèque – si l’un d’eux vous plaît, prévenez l’administrateur.',
+  'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.':
+    'La <a class="link" href="#/karte">carte sonore</a> montre tous les titres selon leur son – ce qui se ressemble est proche. Appuyez sur un point pour écouter, mettez en valeur ce que vous écoutez, ou entourez une zone et gardez-la comme votre mix.',
   '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
     '<b>« chansons calmes pour enfants »</b> ou <b>« fête rock »</b> – si quelque chose correspond, <b>Créer en mix</b> apparaît en haut.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':

@@ -7,6 +7,11 @@ released.
 
 ## Unreleased
 
+- **Sound map:** a new page, reached from Discover – every song of the library as a dot, what sounds alike lies
+  close together, the colours are the music worlds. Tap a dot to listen; the search zooms onto a band or a song;
+  “What I listen to” lights up the songs you have played; draw a line around an area and keep it as a mix that sounds
+  like it and renews itself every week. The map comes from the AI sound analysis, is drawn in the background and stays
+  in place when new songs are added. Kid-safe mode keeps its songs off the map.
 - **Test servers** (`tools/testserver.sh`) write their playlists into their own folder and only read Navidrome – no
   scan, no sync, every call that would change something there is refused. Before, kid-safe mode could make a test
   server apply its playlists to the real Navidrome even with auto-apply off.

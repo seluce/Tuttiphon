@@ -87,6 +87,7 @@
     <li>{@html t('<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys.')}</li>
   </Bullets>
   <p>{t('At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.')}</p>
+  <p>{@html t('The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.')}</p>
 {/snippet}
 
 {#snippet suche()}

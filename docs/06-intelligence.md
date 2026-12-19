@@ -16,6 +16,7 @@ mixes use the results and how mixes learn from listening, in [04-playlists.md](0
 | Sound analysis | `app/audio.py` | `state/audio.json` | step `analyse`, night analysis |
 | AI sound analysis | `app/ml.py`, `app/ml_worker.py` | `state/ml.json`, `state/sound_vectors.json` | step `analyse` (after the sound analysis), night analysis |
 | Sound similarity | `app/similar.py` | – (computed from `state/sound_vectors.json`) | mixes, radio, mixes from examples, “More like this”, artist window, classification |
+| Sound map | `app/soundmap.py` | `state/sound_map.json` | warm-up after the start and after runs, page “Sound map” |
 | Similar bands and tags | `app/bandinfo.py`, `app/lastfm.py` | `state/bands.json`, `state/lastfm.json` | step `analyse` |
 | Merging features, classification, radio, “You’re still missing” | `app/classify.py` | – (computed from the files above) | step `analyse`, home page “To review”, Settings → Intelligence |
 | Scene catalog | `app/scenes.py` | `app/scenes.json` (shipped with the program) | music worlds, classification, suggestions |
@@ -591,6 +592,7 @@ dimension. Rounding costs less than 0.0001 in the cosine.
 | Classification | sound of the band against the sound of each music world ([Signals](#signals-and-match-rate)) |
 | Taste | [sound taste](#sound-taste-appsoundtastepy): a few typical sounds of what each account plays – mixes, “Your sound”, suggestions |
 | Navidrome | [the plugin](#for-navidrome-the-plugin-appsonicpy): Instant Mix, song and artist radio, similar artists, sound paths |
+| Sound map | [the whole library on one surface](#sound-map-appsoundmappy) – areas by k-means, their layout by t-SNE, a marked part split into areas for the examples of a mix |
 
 ### Smooth transitions in mixes
 
@@ -640,6 +642,41 @@ the queue bring its variety. A sound per band in several parts (one centroid per
 of the [sound taste](#sound-taste-appsoundtastepy)) did not find similar bands better (the same scene among the 8
 nearest bands: 0.426 with one centroid, 0.424 with several; Last.fm's similar bands: 0.479 against 0.467) – the bands
 keep one centroid.
+
+### Sound map (`app/soundmap.py`)
+
+The page “Sound map” (`#/karte`, linked from Discover) shows every song with a vector as a dot – what sounds alike
+lies close together, the colour is the song's music world. Projecting 23,000 songs at once (UMAP, t-SNE over all songs)
+is out of reach with the standard library; the map is therefore built in three steps over a few areas:
+
+1. **Areas:** spherical k-means in the centered space – one area per 230 songs (`SONGS_PER_AREA`), 8 … 100. A new map
+   starts from songs picked by a fixed order of their ids (the same vectors give the same map); at most 8 rounds,
+   fewer once less than 2 % of the songs change their area (`SETTLED`). Each round is one `Batch.closeness()` per
+   area and one `Batch.sums()`.
+2. **Layout of the areas:** t-SNE on the cosine distances of the area centres (perplexity 15, at most a quarter of the
+   areas; 600 steps, the first 100 with early exaggeration) – about 2 s for 100 points in pure Python.
+3. **Songs:** between the 3 areas they sound most like (`NEAR`), weighted by a softmax of the closeness (`TEMP` 0.05),
+   but only areas that lie on the map within 3 typical neighbour distances of the closest one (`CUT`) – otherwise a
+   song between two far-off areas would land in the empty space between them. Around that spot a little apart: an
+   angle from the song id and a distance that grows the less the song sounds like its area (`SPREAD` 0.9 of the
+   typical distance), so an area is a cloud and its edge holds the songs that fit it least.
+
+Coordinates are whole numbers 0 … 10,000 (`SCALE`, the same factor for both axes). **Staying in place:** a later map
+starts from the last one – its area centres in their order (new areas where the songs are farthest from all centres),
+its layout as the t-SNE start (250 steps, no exaggeration) – and is then turned, mirrored, moved and scaled onto the
+old layout (2D Procrustes). Songs analysed after the map was built are placed with the stored centres and layout
+without a new map (`current()`, stored again); a new map once the songs with a vector grew by 10 %
+(`REBUILD_GROWTH`). `prepare()` builds in the background, one at a time – called by the warm-up after the start and
+after runs, and by `GET /api/soundmap`, which answers “preparing” until the first map is there.
+
+Measured on 22,975 songs: a new map 30 s, a later one 10 s (on a busy machine); between the two the songs moved by a
+median of 313 and 90 % by at most 641 of 10,000. `GET /api/soundmap` 0.2 s once the song list is loaded, 1.5 MB as
+columns, 0.7 MB compressed.
+
+**A part of the map as a mix:** `POST /api/soundmap/area` with the marked songs – `parts(ids, count)` splits them
+into areas of their own (spherical k-means over just these songs, one area per 25 songs, at most `EXAMPLES_MAX`), and
+from each the song closest to its centre (a band only once while another one is at hand) becomes an example of a
+[mix from examples](04-playlists.md#mix-from-examples). 512 songs in 0.11 s.
 
 ### For Navidrome: the plugin (`app/sonic.py`)
 

@@ -116,6 +116,47 @@ export default {
     'Wszystko wymieszane',
   'now':
     'teraz',
+  'Sound map':
+    'Mapa brzmień',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+    'Wszystkie piosenki z biblioteki według brzmienia – to, co brzmi podobnie, leży blisko siebie, kolory to światy muzyczne. Dotknij punktu, aby posłuchać.',
+  'The sound map could not be loaded':
+    'Nie udało się wczytać mapy brzmień',
+  'Loading the sound map …':
+    'Wczytywanie mapy brzmień …',
+  'No sound map yet':
+    'Jeszcze nie ma mapy brzmień',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+    'Mapa brzmień powstaje z analizy brzmienia AI – pojawi się, gdy tylko piosenki zostaną przeanalizowane.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.':
+    'Mapa brzmień pojawi się, gdy zostanie przeanalizowanych {needed} piosenek – na razie {count}.',
+  'The sound map is being drawn – the first time takes about a minute.':
+    'Mapa brzmień jest rysowana – za pierwszym razem trwa to około minuty.',
+  'Find a band or song …':
+    'Znajdź zespół lub piosenkę …',
+  'What I listen to':
+    'Czego słucham',
+  'Mark an area':
+    'Zaznacz obszar',
+  '{n} song you have played is lit up.':
+    '{n} piosenka, której słuchałeś, jest podświetlona.',
+  '{n} songs you have played are lit up.': { few: '{n} piosenki, których słuchałeś, są podświetlone.', many: '{n} piosenek, których słuchałeś, jest podświetlonych.' },
+  'You have not played any song of the map yet.':
+    'Nie słuchałeś jeszcze żadnej piosenki z mapy.',
+  'Draw a line around the songs your mix should sound like.':
+    'Obrysuj piosenki, do których ma być podobny twój mix.',
+  'Discard':
+    'Odrzuć',
+  'No music world':
+    'Bez świata muzycznego',
+  'Mix created – songs like this area of the sound map, new every week':
+    'Utworzono mix – piosenki jak z tego obszaru mapy brzmień, nowy co tydzień',
+  'Zoom in':
+    'Powiększ',
+  'Zoom out':
+    'Pomniejsz',
+  'Whole map':
+    'Cała mapa',
   'Overall':
     'Ogółem',
   'This week':

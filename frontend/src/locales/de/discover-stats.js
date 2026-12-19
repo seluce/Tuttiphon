@@ -1,7 +1,7 @@
 // Discover, statistics and recap, history, artist/song/cover sheets, mini player, track lists and shared helpers
-// (pages/Discover.svelte, pages/discover/, pages/Stats.svelte, pages/stats/, pages/History.svelte, components/sheets/,
-// MiniPlayer, TrackList, ArtistChips, ArtistPicker, GlyphButton, Carousel, ChipEditor, HistoryRows, ModalHost,
-// SheetHost; lib/discover.js, artist.js, player.svelte.js, push.js, state.svelte.js, overlay.svelte.js, account.js)
+// (pages/Discover.svelte, pages/discover/, pages/SoundMap.svelte, pages/soundmap/, pages/Stats.svelte, pages/stats/,
+// pages/History.svelte, components/sheets/, MiniPlayer, TrackList, ArtistChips, ArtistPicker, GlyphButton, Carousel,
+// ChipEditor, HistoryRows, ModalHost, SheetHost; lib/discover.js, artist.js, player.svelte.js, push.js, state.svelte.js, overlay.svelte.js, account.js)
 export default {
   // pages/Discover.svelte
   'Discover': 'Entdecken',
@@ -71,6 +71,28 @@ export default {
   'Every cell is a possible playlist. Colored = already exists. A click opens it for creating.': 'Jede Zelle ist eine mögliche Playlist. Bunt = gibt es schon. Ein Klick öffnet sie zum Anlegen.',
   'Everything mixed': 'Alles gemischt',
   'now': 'jetzt',
+  // pages/SoundMap.svelte, pages/soundmap/MapView.svelte
+  'Sound map': 'Klangkarte',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.': 'Alle Songs der Bibliothek nach Klang – was ähnlich klingt, liegt nah beieinander, die Farben sind die Musikwelten. Tipp einen Punkt an, um reinzuhören.',
+  'The sound map could not be loaded': 'Die Klangkarte konnte nicht geladen werden',
+  'Loading the sound map …': 'Lade die Klangkarte …',
+  'No sound map yet': 'Noch keine Klangkarte',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.': 'Die Klangkarte entsteht aus der KI-Klanganalyse – sie erscheint, sobald Songs analysiert sind.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.': 'Die Klangkarte erscheint, sobald {needed} Songs analysiert sind – bisher sind es {count}.',
+  'The sound map is being drawn – the first time takes about a minute.': 'Die Klangkarte wird gezeichnet – beim ersten Mal dauert das etwa eine Minute.',
+  'Find a band or song …': 'Band oder Song finden …',
+  'What I listen to': 'Was ich höre',
+  'Mark an area': 'Gegend einkreisen',
+  '{n} song you have played is lit up.': '{n} Song, den du gehört hast, leuchtet.',
+  '{n} songs you have played are lit up.': '{n} Songs, die du gehört hast, leuchten.',
+  'You have not played any song of the map yet.': 'Du hast noch keinen Song der Karte gehört.',
+  'Draw a line around the songs your mix should sound like.': 'Kreise die Songs ein, nach denen dein Mix klingen soll.',
+  'Discard': 'Verwerfen',
+  'No music world': 'Ohne Musikwelt',
+  'Mix created – songs like this area of the sound map, new every week': 'Mix angelegt – Songs wie aus dieser Gegend der Klangkarte, jede Woche neu',
+  'Zoom in': 'Vergrößern',
+  'Zoom out': 'Verkleinern',
+  'Whole map': 'Ganze Karte',
   // pages/Stats.svelte
   'Overall': 'Insgesamt',
   'This week': 'Diese Woche',

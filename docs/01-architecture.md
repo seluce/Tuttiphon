@@ -260,6 +260,7 @@ run.
 | `classify.py` | merges features per song (`song_features()`), assigns bands to a music world (suggestions, automatic classification, `state/auto_assigned.json`), radio, “You’re still missing” |
 | `taste.py` | taste per account from plays, favorites and stars given by hand ([Intelligence](06-intelligence.md#taste-per-account-apptastepy)) |
 | `soundtaste.py` | sound taste per account: a few typical sounds of what the account plays, from the AI's sound vectors ([Intelligence](06-intelligence.md#sound-taste-appsoundtastepy)) |
+| `soundmap.py` | the sound map: areas by k-means, their layout by t-SNE, a place per song, a marked area split into examples ([Intelligence](06-intelligence.md#sound-map-appsoundmappy)) |
 | `sonic.py` | answers for the Navidrome plugin – similar songs, artist radio, similar bands, sound paths – and its key ([Intelligence](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)); the plugin itself (Go, built with TinyGo to WebAssembly) is in `navidrome-plugin/` ([Operations](08-operations.md#navidrome-plugin)) |
 | `nextsong.py` | what the smart queue brought and whether it was skipped – the next songs take it into account ([Intelligence](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)) |
 | `stats.py` | listening statistics per account from the play counters |

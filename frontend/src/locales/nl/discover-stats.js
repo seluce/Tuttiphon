@@ -118,6 +118,48 @@ export default {
     'Alles door elkaar',
   'now':
     'nu',
+  'Sound map':
+    'Klankkaart',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+    'Alle nummers van de bibliotheek op klank – wat op elkaar lijkt, ligt dicht bij elkaar, de kleuren zijn de muziekwerelden. Tik op een punt om te luisteren.',
+  'The sound map could not be loaded':
+    'De klankkaart kon niet worden geladen',
+  'Loading the sound map …':
+    'Klankkaart laden …',
+  'No sound map yet':
+    'Nog geen klankkaart',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+    'De klankkaart komt uit de AI-klankanalyse – ze verschijnt zodra er nummers geanalyseerd zijn.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.':
+    'De klankkaart verschijnt zodra {needed} nummers geanalyseerd zijn – tot nu toe {count}.',
+  'The sound map is being drawn – the first time takes about a minute.':
+    'De klankkaart wordt getekend – de eerste keer duurt dat ongeveer een minuut.',
+  'Find a band or song …':
+    'Band of nummer zoeken …',
+  'What I listen to':
+    'Wat ik luister',
+  'Mark an area':
+    'Gebied omcirkelen',
+  '{n} song you have played is lit up.':
+    '{n} nummer dat je hebt geluisterd licht op.',
+  '{n} songs you have played are lit up.':
+    '{n} nummers die je hebt geluisterd lichten op.',
+  'You have not played any song of the map yet.':
+    'Je hebt nog geen nummer van de kaart geluisterd.',
+  'Draw a line around the songs your mix should sound like.':
+    'Omcirkel de nummers waar je mix op moet lijken.',
+  'Discard':
+    'Weggooien',
+  'No music world':
+    'Zonder muziekwereld',
+  'Mix created – songs like this area of the sound map, new every week':
+    'Mix gemaakt – nummers zoals in dit gebied van de klankkaart, elke week nieuw',
+  'Zoom in':
+    'Inzoomen',
+  'Zoom out':
+    'Uitzoomen',
+  'Whole map':
+    'Hele kaart',
   'Overall':
     'Totaal',
   'This week':

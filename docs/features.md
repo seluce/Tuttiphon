@@ -89,6 +89,9 @@ Every song is listened to – locally, at night, gently on a few cores:
   radio, "sounds like these bands", and to sort new bands into the right music world. The **sound journey** in the
   song window leads from one song to another in 25 steps, each a little more like the destination. A **mix from
   examples** sounds like the songs you pick – and not like the ones you rule out – and renews itself.
+- **Sound map**: the whole library on one surface, every song a dot in the colour of its music world – what sounds
+  alike lies close together. Tap a dot to listen, find a band or song, light up what you listen to, or draw a line
+  around an area and keep it as a mix that renews itself every week.
 - **Navidrome plugin**: with it, Navidrome asks Tuttiphon – Instant Mix, song and artist radio, "similar songs" and
   related artists in Navidrome, Symfonium, Feishin and other apps follow the sound of your own files, also for bands
   that hardly anyone knows; sound paths from one song to another for apps that support OpenSubsonic's

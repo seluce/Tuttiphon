@@ -118,6 +118,48 @@ export default {
     'Tudo misturado',
   'now':
     'agora',
+  'Sound map':
+    'Mapa sonoro',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+    'Todas as músicas da biblioteca pelo som – o que soa parecido fica perto, as cores são os mundos musicais. Toque num ponto para ouvir.',
+  'The sound map could not be loaded':
+    'Não foi possível carregar o mapa sonoro',
+  'Loading the sound map …':
+    'A carregar o mapa sonoro …',
+  'No sound map yet':
+    'Ainda não há mapa sonoro',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+    'O mapa sonoro vem da análise de som com IA – aparece assim que houver músicas analisadas.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.':
+    'O mapa sonoro aparece quando houver {needed} músicas analisadas – até agora {count}.',
+  'The sound map is being drawn – the first time takes about a minute.':
+    'O mapa sonoro está a ser desenhado – da primeira vez demora cerca de um minuto.',
+  'Find a band or song …':
+    'Encontrar uma banda ou música …',
+  'What I listen to':
+    'O que eu ouço',
+  'Mark an area':
+    'Contornar uma zona',
+  '{n} song you have played is lit up.':
+    '{n} música que ouviu está destacada.',
+  '{n} songs you have played are lit up.':
+    '{n} músicas que ouviu estão destacadas.',
+  'You have not played any song of the map yet.':
+    'Ainda não ouviu nenhuma música do mapa.',
+  'Draw a line around the songs your mix should sound like.':
+    'Contorne as músicas com que o seu mix deve soar.',
+  'Discard':
+    'Descartar',
+  'No music world':
+    'Sem mundo musical',
+  'Mix created – songs like this area of the sound map, new every week':
+    'Mix criado – músicas como as desta zona do mapa sonoro, novo todas as semanas',
+  'Zoom in':
+    'Aproximar',
+  'Zoom out':
+    'Afastar',
+  'Whole map':
+    'Mapa inteiro',
   'Overall':
     'Total',
   'This week':

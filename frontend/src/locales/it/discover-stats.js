@@ -118,6 +118,48 @@ export default {
     'Tutto mescolato',
   'now':
     'ora',
+  'Sound map':
+    'Mappa sonora',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+    'Tutti i brani della libreria secondo il suono – ciò che suona simile sta vicino, i colori sono i mondi musicali. Tocca un punto per ascoltare.',
+  'The sound map could not be loaded':
+    'Non è stato possibile caricare la mappa sonora',
+  'Loading the sound map …':
+    'Caricamento della mappa sonora …',
+  'No sound map yet':
+    'Ancora nessuna mappa sonora',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+    'La mappa sonora nasce dall’analisi del suono con IA – appare non appena ci sono brani analizzati.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.':
+    'La mappa sonora appare quando ci sono {needed} brani analizzati – finora {count}.',
+  'The sound map is being drawn – the first time takes about a minute.':
+    'La mappa sonora è in preparazione – la prima volta ci vuole circa un minuto.',
+  'Find a band or song …':
+    'Trova una band o un brano …',
+  'What I listen to':
+    'Quello che ascolto',
+  'Mark an area':
+    'Cerchia una zona',
+  '{n} song you have played is lit up.':
+    '{n} brano che hai ascoltato è illuminato.',
+  '{n} songs you have played are lit up.':
+    '{n} brani che hai ascoltato sono illuminati.',
+  'You have not played any song of the map yet.':
+    'Non hai ancora ascoltato nessun brano della mappa.',
+  'Draw a line around the songs your mix should sound like.':
+    'Cerchia i brani a cui deve somigliare il tuo mix.',
+  'Discard':
+    'Scarta',
+  'No music world':
+    'Senza mondo musicale',
+  'Mix created – songs like this area of the sound map, new every week':
+    'Mix creato – brani come quelli di questa zona della mappa sonora, nuovo ogni settimana',
+  'Zoom in':
+    'Ingrandisci',
+  'Zoom out':
+    'Rimpicciolisci',
+  'Whole map':
+    'Mappa intera',
   'Overall':
     'Sempre',
   'This week':

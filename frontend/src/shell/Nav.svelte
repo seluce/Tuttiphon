@@ -12,7 +12,7 @@
   const ADMIN_NAV = $derived([
     ['#/', 'home', t('Home'), /^\/$/],
     ['#/playlists', 'playlists', t('Playlists'), /^\/playlist/],
-    ['#/entdecken', 'compass', t('Discover'), /^\/entdecken/],
+    ['#/entdecken', 'compass', t('Discover'), /^\/(entdecken|karte)/],
     ['#/welten', 'globe', t('Music worlds'), /^\/welt/],
     ['#/richtungen', 'sliders', t('Vibes'), /^\/richtungen/],
     ['#/personen', 'users', t('People'), /^\/person/],
@@ -26,7 +26,7 @@
   const USER_NAV = $derived([
     ['#/', 'home', t('For you'), /^\/$/],
     ['#/playlists', 'playlists', t('Playlists'), /^\/playlist/],
-    ['#/entdecken', 'compass', t('Discover'), /^\/entdecken/],
+    ['#/entdecken', 'compass', t('Discover'), /^\/(entdecken|karte)/],
     ['#/welten', 'globe', t('Music worlds'), /^\/welt/],
     ['#/statistik', 'chart', t('My statistics'), /^\/statistik/],
     null,

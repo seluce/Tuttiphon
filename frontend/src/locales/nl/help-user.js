@@ -46,7 +46,8 @@ export default {
     'Playlist of mix?',
   'Your playlists':
     'Je playlists',
-  'Listening in your music app': 'Luisteren in je muziek-app',
+  'Listening in your music app':
+    'Luisteren in je muziek-app',
   'Music worlds & bands':
     'Muziekwerelden & bands',
   'Your statistics & your month':
@@ -131,7 +132,8 @@ export default {
     '<b>iPhone:</b> in Safari <b>Deel → Zet op beginscherm</b>.',
   '<b>Android:</b> in the Chrome menu, <b>⋮ → Install app</b> or “Add to Home screen”.':
     '<b>Android:</b> in het Chrome-menu <b>⋮ → App installeren</b> of “Toevoegen aan startscherm”.',
-  'I don’t see a new playlist in the music app.': 'Ik zie een nieuwe playlist niet in de muziek-app.',
+  'I don’t see a new playlist in the music app.':
+    'Ik zie een nieuwe playlist niet in de muziek-app.',
   'Why does a smart playlist only change when I open it?':
     'Waarom verandert een slimme playlist pas als ik hem open?',
   'That’s how Navidrome works: smart playlists are reshuffled when their owner loads them. Mixes, on the other hand, are put together by Tuttiphon itself.':
@@ -168,7 +170,8 @@ export default {
     'Hoe krijg ik playlists automatisch op mijn telefoon om offline te luisteren?',
   'Create the playlist as a daily, weekly or monthly mix and make it available offline in the music app once. When Tuttiphon renews the mix, apps like Symfonium fetch the new songs by themselves at the next sync.':
     'Maak de playlist als dagelijkse, wekelijkse of maandelijkse mix en maak hem één keer offline beschikbaar in de muziek-app. Als Tuttiphon de mix vernieuwt, halen apps zoals Symfonium de nieuwe nummers vanzelf op bij de volgende synchronisatie.',
-  'Why doesn’t the music app show new lyrics yet?': 'Waarom toont de muziek-app nieuwe songteksten nog niet?',
+  'Why doesn’t the music app show new lyrics yet?':
+    'Waarom toont de muziek-app nieuwe songteksten nog niet?',
   'Navidrome only reads new .lrc/.txt files at the next scan – “Update everything” does that automatically. After that, the music app may need a sync.':
     'Navidrome leest nieuwe .lrc/.txt-bestanden pas bij de volgende scan – “Alles bijwerken” doet dat automatisch. Daarna heeft de muziek-app misschien nog een synchronisatie nodig.',
   'The recap is still empty.':
@@ -201,7 +204,8 @@ export default {
     'Komt er elke maand een nieuwe terugblikplaylist bij?',
   'Someone forgot their Navidrome password.':
     'Iemand is het Navidrome-wachtwoord vergeten.',
-  'I don’t see my new playlist in my music app.': 'Ik zie mijn nieuwe playlist niet in mijn muziek-app.',
+  'I don’t see my new playlist in my music app.':
+    'Ik zie mijn nieuwe playlist niet in mijn muziek-app.',
   'Music apps only sync with Navidrome now and then. Wait a bit or refresh the library in the music app. Also: be signed in there with your own account – only it sees your playlists.':
     'Muziek-apps synchroniseren maar af en toe met Navidrome. Wacht even of vernieuw de bibliotheek in de muziek-app. Let er ook op dat je daar met je eigen account bent ingelogd – alleen dat account ziet je playlists.',
   'What’s the difference between a playlist and a mix?':
@@ -370,6 +374,8 @@ export default {
     '<b>Autorit</b> en <b>Wat iedereen leuk vindt</b> – voor het gezin: muziek waar iedereen van geniet.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Helemaal onderaan toont “Misschien ook iets voor jou” bands die nog niet in de bibliotheek staan – vind je er een leuk, laat het de beheerder weten.',
+  'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.':
+    'De <a class="link" href="#/karte">klankkaart</a> toont alle nummers op klank – wat op elkaar lijkt, ligt dicht bij elkaar. Tik op een punt om te luisteren, laat oplichten wat je luistert, of omcirkel een gebied en bewaar het als je mix.',
   '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
     '<b>“rustige kinderliedjes”</b> of <b>“rockfeest”</b> – als er iets past, verschijnt <b>Als mix maken</b> bovenaan.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':

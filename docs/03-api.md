@@ -132,6 +132,9 @@ The “Users” column in the tables below lists what the server leaves out for 
 | GET | `/api/song/journey` | signed in | [Songs & listening in](#songs--listening-in) |
 | POST | `/api/song/journey/keep` | own | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/sound/catalog` | signed in | [Songs & listening in](#songs--listening-in) |
+| GET | `/api/soundmap` | signed in (filtered) | [Songs & listening in](#songs--listening-in) |
+| GET | `/api/soundmap/heard` | signed in | [Songs & listening in](#songs--listening-in) |
+| POST | `/api/soundmap/area` | signed in (filtered) | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/stream` | signed in | [Songs & listening in](#songs--listening-in) |
 | GET | `/api/playlists` | signed in (filtered) | [Playlists](#playlists) |
 | GET | `/api/playlist` | signed in (filtered) | [Playlists](#playlists) |
@@ -575,6 +578,9 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
 | `GET /api/song/journey` | signed in | `from`, `to` (song IDs) | `{"songs": [song row …]}` – the sound journey from one song to the other, both included |
 | `POST /api/song/journey/keep` | own | body `from`, `to` | `{name, count}` – the same journey as a fixed playlist in Navidrome |
 | `GET /api/sound/catalog` | signed in | – | `{"available", "instruments": [{id, label, songs}], "themesAvailable", "themes": [{id, label, songs}]}` – the 40 instruments of the AI with label in the page's language and the number of songs of the library that clearly contain them, the same for the nine offered themes (songs in which the AI hears the theme); `available` / `themesAvailable` = the AI has recognized instruments / themes at all (`ml.sound_catalog()`) |
+| `GET /api/soundmap` | signed in (filtered) | – | the sound map: `{"state": "ready", "scale", "points": {id, x, y, band, title, world}, "bands", "worlds": [{id, name, icon}], "building"}` – otherwise `{"state": "preparing" \| "none" \| "few", "analysed", "needed"}` |
+| `GET /api/soundmap/heard` | signed in | – | `{"ids": [song ID …]}` – the songs the account's person has played; `null` without a person of one's own or when Navidrome can't be read |
+| `POST /api/soundmap/area` | signed in (filtered) | body `ids` (the marked songs) | `{"like": [{id, title, artist}], "songs", "bands"}` – the examples of a mix from this area |
 | `GET /api/stream` | signed in | `id`, `f=mp3` for browsers without Opus | audio from Navidrome (`stream`), otherwise `400` |
 
 - **Song row** (`Library.describe()` + `rules._with_sound()`, also in `sample` of `/api/playlist`/`/api/preview` and
@@ -609,6 +615,17 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
   family public (`playlists.save_fixed()`, `_own_person(…, write=True)` as with the recap):
   “<prefix>Sound journey: <start> → <end>”, comment “From “…” by … to “…” by …, step by step in sound (Tuttiphon)”.
   A playlist of that name in Navidrome already → `400`; an account without a person → `400 "Unknown person"`.
+- `/api/soundmap` ([Intelligence](06-intelligence.md#sound-map-appsoundmappy)): columns instead of one object per song
+  – `points.band` is an index into `bands` (the main artist), `points.world` into `worlds` (the first music world in
+  their order that holds the band, `-1` none). Coordinates 0 … `scale`. It starts building a map if none is there or
+  one is due (`soundmap.prepare()`) and answers `"preparing"` until the first is done (the page asks again);
+  `"none"`: no songs analysed by the AI, `"few"`: fewer than `needed`. Songs kid-safe mode hides from the account's
+  person are left out.
+- `POST /api/soundmap/area` (“Keep as mix” on the sound map): splits the marked songs (at most 100,000, unknown ids
+  and songs kid-safe mode hides left out) into areas by sound – one per 25 songs (`MAP_PER_EXAMPLE`), 1 …
+  `EXAMPLES_MAX` – and returns the song closest to each area's centre, a band only once while another one is at hand.
+  No playlist is created; the interface saves the mix like any other change. Nothing marked → `400 "Mark an area of
+  the map first."`.
 - `/api/stream`: fetches the audio via the admin account (`Navidrome.stream()`) and passes it through in chunks – the
   credentials stay on the server. The default is the original file (`format=raw`) with `Range` passed through
   (response `206` with `Content-Range`, seeking works); with `f=mp3` Navidrome transcodes to MP3 at 192 kbit/s (no seeking).

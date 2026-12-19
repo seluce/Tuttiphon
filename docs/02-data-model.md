@@ -384,7 +384,7 @@ unchanged (`rules`). The interface's playlist editor removes empty fields instea
 | `person` | string | – (required) | the person the playlist belongs to – it must exist (`_validate_owners()`). Its account owns the playlist in Navidrome; the family's playlists are public there | interface, takeover |
 | `status` | string | `aktiv` | `aktiv` (active), `pausiert` (paused) or `papierkorb` (trash); only active playlists are in Navidrome | interface |
 | `created` | date | – | creation date (`YYYY-MM-DD`); not evaluated | interface, takeover |
-| `source` | string | – | origin: `assistent`, `vorschlag`, `willkommen`, `radio`, `song`, `statistik`, `tabelle`, `eigene`, `handgemacht`; not evaluated | interface, takeover |
+| `source` | string | – | origin: `assistent`, `vorschlag`, `willkommen`, `radio`, `song`, `karte`, `statistik`, `tabelle`, `eigene`, `handgemacht`; not evaluated | interface, takeover |
 | `deletedAt` | date | – | day the playlist went to the trash; the interface removes it for any other status (e.g. “Restore”). After 30 days, [long-term maintenance](05-maintenance.md#long-term-maintenance) removes the playlist; if the field is missing on a playlist in the trash, it sets it to the day of its pass | interface, long-term maintenance |
 
 **Content**
@@ -732,6 +732,7 @@ environment and in `.env` ([Keys](#keys)).
 | `audio.json` | raw measurements of the sound analysis | `analyse` step | cache, recomputing takes hours |
 | `ml.json` | results of the AI sound analysis per song | `analyse` step | cache, recomputing takes several nights on the NAS |
 | `sound_vectors.json` | sound vector of the AI per song (128 bytes, base64) – for sound similarity | `analyse` step (`ml.run()`) | cache like `ml.json` (about 4.5 MB for 25,000 songs); deleting = the AI analyzes all songs again |
+| `sound_map.json` | the sound map: areas (centres, layout) and a place per song – [Intelligence](06-intelligence.md#sound-map-appsoundmappy) | warm-up, `GET /api/soundmap` (`soundmap.prepare()`), songs analysed later when the map is asked for | cache (about 1 MB for 23,000 songs), deletable – drawn again in the background, the map then starts in a new place |
 | `fingerprints.json` | audio fingerprint per song (about 3.3 KB each) | `analyse` step (`fingerprint.run()`) | cache, deletable (renewed by itself in the next nights); not in the backup |
 | `fingerprint_matches.json` | result of the last comparison of the fingerprints – groups of the same recording in the same album or folder – and counters for the status | `analyse` step (`fingerprint.run()`) | state, small; deleting = compared again in the next run |
 | `bands.json` | similar bands and tags from ListenBrainz, MusicBrainz and Deezer | `analyse` step (`bandinfo.refresh()`) | cache (30 days) |

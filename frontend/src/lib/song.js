@@ -1,5 +1,5 @@
 // Song sheet: info, listening in, lyrics, “More like this” (kept as a mix from this song on request) and the playlists
-// the song appears in.
+// the song appears in. keepExamples(): a mix from example songs – from the song sheet and from the sound map.
 import { S, defaultOwner, isAdmin, snapshot, changed } from './state.svelte.js'
 import { openSheet, closeSheet, toast } from './overlay.svelte.js'
 import { go } from './router.svelte.js'
@@ -14,20 +14,31 @@ export function openSong(track) {
   openSheet({ title: track.title || 'Song', component: SongSheet, props: { track } })
 }
 
-/** Keep “More like this” as a mix from this song: songs that sound like it, new every week – or open the existing one.
- *  For your own person (administrators without one: the family's); without a person of your own, the welcome comes
- *  first – for administrators when there is no person at all: adding one. song: { id, title, artist } */
-export function startLike(song, person = defaultOwner()?.id) {
-  const have = S.config.playlists.find((p) => p.person === person && p.examples?.like?.length === 1 && p.examples.like[0].id === song.id
+const sameSongs = (a, b) => a.length === b.length && a.every((x) => b.some((y) => y.id === x.id))
+
+/** Keep songs as a mix from examples: the songs that sound like them, new every week – or open the same mix if it
+ *  exists. For your own person (administrators without one: the family's); without a person of your own, the welcome
+ *  comes first – for administrators when there is no person at all: adding one. like: [{ id, title, artist }],
+ *  source: where it was made (stored), message: the toast. */
+export function keepExamples(like, { person = defaultOwner()?.id, source, message }) {
+  const have = S.config.playlists.find((p) => p.person === person && sameSongs(p.examples?.like || [], like)
     && !p.examples.unlike?.length && (p.welt || '*') === '*' && (p.stil || '*') === '*' && (p.status || 'aktiv') !== 'papierkorb')
   closeSheet()
   if (!person) { go(isAdmin() ? '#/person/neu' : '#/willkommen'); return }   // i18n-ignore: routes
   if (have) { go(`#/playlist/${encodeURIComponent(have.id)}`); return }
   snapshot()
-  const id = uid(`like-${song.title}`)
-  S.config.playlists.push({ id, person, welt: '*', stil: '*', type: 'mix', examples: { like: [{ id: song.id, title: song.title, artist: song.artist }] },
-    mix: { size: 50, perArtist: 3, every: 'week' }, status: 'aktiv', created: today(), source: 'song' })
+  const id = uid(`like-${like[0].title}`)
+  S.config.playlists.push({ id, person, welt: '*', stil: '*', type: 'mix',
+    examples: { like: like.map((x) => ({ id: x.id, title: x.title, artist: x.artist })) },
+    mix: { size: 50, perArtist: 3, every: 'week' }, status: 'aktiv', created: today(), source })
   changed()
-  toast(t('Mix created – songs that sound like “{title}”, new every week', { title: song.title }), { undo: true })
+  toast(message, { undo: true })
   go(`#/playlist/${encodeURIComponent(id)}`)
+}
+
+/** Keep “More like this” as a mix from this song: songs that sound like it, new every week – or open the existing one.
+ *  song: { id, title, artist } */
+export function startLike(song, person = defaultOwner()?.id) {
+  keepExamples([song], { person, source: 'song',
+    message: t('Mix created – songs that sound like “{title}”, new every week', { title: song.title }) })
 }

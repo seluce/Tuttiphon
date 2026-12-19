@@ -38,6 +38,7 @@
     wizard: () => import('./pages/Wizard.svelte'),
     setup: () => import('./pages/Setup.svelte'),
     discover: () => import('./pages/Discover.svelte'),
+    soundmap: () => import('./pages/SoundMap.svelte'),
     welten: () => import('./pages/Welten.svelte'),
     welt: () => import('./pages/Welt.svelte'),
     richtungen: () => import('./pages/Richtungen.svelte'),
@@ -69,6 +70,7 @@
       case 'playlist': return b ? { C: Playlist, props: { id: b } } : null
       case 'neu': return lazy('wizard', { query: route.query })   // i18n-ignore: route
       case 'entdecken': return lazy('discover')
+      case 'karte': return lazy('soundmap')   // i18n-ignore: route
       case 'welten': return lazy('welten')
       case 'welt': return b ? lazy('welt', { id: b }) : null
       case 'richtungen': return admin ? lazy('richtungen') : { C: AdminOnly }

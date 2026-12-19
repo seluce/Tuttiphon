@@ -85,6 +85,8 @@ import Shield from '@lucide/svelte/icons/shield'
 import HardDrive from '@lucide/svelte/icons/hard-drive'
 import Route from '@lucide/svelte/icons/route'
 import Brain from '@lucide/svelte/icons/brain'
+import MapIcon from '@lucide/svelte/icons/map'
+import LassoSelect from '@lucide/svelte/icons/lasso-select'
 import CirclePlus from '@lucide/svelte/icons/circle-plus'
 import Repeat from '@lucide/svelte/icons/repeat'
 import User from '@lucide/svelte/icons/user'
@@ -135,7 +137,7 @@ export const ICONS = {
   dice: Dices, upload: Upload, download: Download, puzzle: Puzzle, 'check-circle': CircleCheck, trending: TrendingUp, palette: Palette, plug: Plug,
   smartphone: Smartphone, info: Info, key: KeyRound, zap: Zap, mic: Mic, headphones: Headphones, sunrise: Sunrise,
   flag: Flag, calendar: Calendar, share: Share2, trophy: Trophy, eraser: Eraser, text: ScrollText, archive: Archive,
-  'folder-search': FolderSearch, server: Server, shield: Shield, 'shield-check': ShieldCheck, bell: Bell, drive: HardDrive, route: Route, brain: Brain,
+  'folder-search': FolderSearch, server: Server, shield: Shield, 'shield-check': ShieldCheck, bell: Bell, drive: HardDrive, route: Route, brain: Brain, map: MapIcon, lasso: LassoSelect,
   new: CirclePlus, repeat: Repeat, user: User, 'arrow-up': ArrowUp, 'arrow-down': ArrowDown,
   'thumbs-up': ThumbsUp, 'thumbs-down': ThumbsDown, loader: LoaderCircle, 'skip-back': SkipBack, 'skip-forward': SkipForward,
   fingerprint: FingerprintPattern,

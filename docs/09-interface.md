@@ -53,7 +53,8 @@ frontend/
 | `editor.js` | option lists and `openEditor()` (edit sheet of a playlist) |
 | `artist.js` | `openArtist()` (band window), `startRadio()` |
 | `player.svelte.js` | listening: state `player` (list, current track, time), `playList()`, `playTrack()`, `continueWith()`, `toggle()`, `next()`, `prev()`, `seek()`, `stop()` – see [Listening](#listening-and-the-song-window) |
-| `song.js` | `openSong(track)` – song window, `startLike(song)` – a mix from this song |
+| `song.js` | `openSong(track)` – song window, `keepExamples(like, {person, source, message})` – a weekly mix from examples, `startLike(song)` – one from this song |
+| `soundmap.js` | helpers of the sound map: colours per music world `palette()`, `lightTheme()`, the grid `buckets()`/`nearest()` for finding a dot, `inside()` for the drawn line |
 | `sound.svelte.js` | results of the AI sound analysis: `keyName()` (key in the page's language), the catalog of instruments and themes `loadCatalog()`/`soundCatalog()`/`instrumentLabel()`/`themeLabel()` (`GET /api/sound/catalog`, loaded once per language), `narrowsLibrary(sound)` (instruments or themes allow “All × Everything”) |
 | `discover.js` | `accept()` – create a suggestion as a playlist |
 | `takeover.js` | `openTakeover()` – take over a handmade playlist |
@@ -119,6 +120,7 @@ link) replaces it, so “back” afterwards leads to the page before. The steps 
 | `#/playlists`, `#/playlist/<id>` | overview, detail page | everyone (users: their own + the family's) |
 | `#/neu?person=…&welt=…&stil=…&type=…&step=…` (from the search also `mood=…`, `instr=…`, `theme=…`, `name=…`, `every=day\|week\|month`) | `Wizard.svelte` – see [Assistant](#assistant-new-playlist) | everyone |
 | `#/entdecken` | suggestions, missing bands, music world × vibe table | everyone |
+| `#/karte` | `SoundMap.svelte` – the sound map, linked from Discover (the navigation marks Discover) | everyone |
 | `#/welten`, `#/welt/<id>` | music worlds (users: view, “Like”) | everyone |
 | `#/richtungen` | vibes | administrator |
 | `#/personen`, `#/person/<id>`, `#/person/neu` | people (with the family and its setup), profile, assistant for a new person | profile: own; rest: administrator |
@@ -374,6 +376,30 @@ field as a small label with a sparkle icon, e.g. “Played often”, “From lis
 have no size of their own, read as on their Discover card (“one whole album a week, from n never played”, “the next
 episode of n series, new every day”).
 
+### Sound map
+
+`pages/SoundMap.svelte` (`#/karte`, the button “Sound map” in the header of Discover) shows every song with a sound
+vector as a dot – what sounds alike lies close together ([Intelligence](06-intelligence.md#sound-map-appsoundmappy)),
+the colour is its music world (`palette()` in `lib/soundmap.js`, golden-angle hues, lighter in the dark theme; a
+legend below the map, “No music world” grey). `GET /api/soundmap` delivers columns (id, x, y, band, title, world); the
+page keeps the last map until it is left and loaded again (module cache), and while the first map is being drawn it
+asks again every 5 s. Without analysed songs or with too few: a notice instead of the map.
+
+`pages/soundmap/MapView.svelte` draws on a canvas (`devicePixelRatio`, `ResizeObserver`; squares when zoomed out, round
+dots when zoomed in; dots grouped by colour): move by dragging, zoom with the wheel, two fingers or the buttons (+, −,
+whole map – that fits the box to the dots). A tap without moving (less than 6 px) opens the song window of the nearest
+dot within 10 px (mouse) or 18 px (touch) – `nearest()` over a 128 × 128 grid; the mouse shows title and band. Which dots
+are bright, the others faint: the marked area, otherwise the search, otherwise “What I listen to”.
+
+- **Search** (in the page, over the map's bands and titles): a band lights up its songs and zooms onto them, a song
+  zooms onto it with a ring; a chip names it (a tap on a song's name opens it), × clears it.
+- **What I listen to** (only with a person of your own): `GET /api/soundmap/heard` once – the songs your person has
+  played light up, with their number.
+- **Mark an area**: the drawn line marks the songs inside it (`inside()`, map units – the line stays when zooming);
+  a bar names songs, bands and the biggest bands, “Keep as mix” sends them to `POST /api/soundmap/area` and keeps the
+  examples it returns with `keepExamples()` (`source: "karte"`, a weekly mix of 50 songs, 3 per band, for
+  `defaultOwner()`, with “Undo”), “Discard” removes the line.
+
 ### Search
 
 `shell/Search.svelte` in the header (the `/` key jumps into it, arrow keys, Enter, Esc). The interface searches
@@ -421,8 +447,8 @@ band and cover to the Media Session (lock screen and headphone buttons on the ph
 The **song window** (`components/sheets/SongSheet.svelte`, `openSong(track)`) shows the row from the list right away
 and loads the rest from `GET /api/song`: cover, title, band (opens the band window), album, year, length; “Play”
 or “Pause”; “More like this” (`GET /api/song/more`) – similar songs play after this one (`continueWith()`), the list
-is shown in the window, “Keep as mix” creates a mix that sounds like this song (`startLike()` in `lib/song.js`:
-`examples.like` = this song, “All × Everything”, weekly, 50 songs, 3 per band; for `defaultOwner()`, or opens the
+is shown in the window, “Keep as mix” creates a mix that sounds like this song (`startLike()` → `keepExamples()` in
+`lib/song.js`: `examples.like` = this song, “All × Everything”, weekly, 50 songs, 3 per band; for `defaultOwner()`, or opens the
 existing one with only this song; without anyone to create it for, users go to the welcome assistant and an
 administrator – when there is no person at all – to “Add person”, `#/person/neu`); “Sound journey” opens a song search
 (`components/SongPicker.svelte`, the songs of `/api/search`, never the song itself) – the song picked is the destination,

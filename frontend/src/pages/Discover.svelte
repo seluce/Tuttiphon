@@ -104,7 +104,9 @@
 <div class="page">
   <PageHead title={t('Discover')} eyebrow={admin ? t('For all of you') : t('For you')} sub={admin
     ? t('Ready-made playlists from your library – matching your preferences and the season. One click creates them, ✕ hides a suggestion for six months.')
-    : t('Ready-made playlists from your library – matching your taste and the season. “Create” adds them, ✕ hides a suggestion for six months.')} />
+    : t('Ready-made playlists from your library – matching your taste and the season. “Create” adds them, ✕ hides a suggestion for six months.')}>
+    {#snippet actions()}<a class="btn" href="#/karte"><Icon name="map" size={16} />{t('Sound map')}</a>{/snippet}
+  </PageHead>
 
   {#if sg && !error && filterPersons.length > 1}
     <div class="seg mb-1.5">

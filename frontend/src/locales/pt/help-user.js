@@ -46,7 +46,8 @@ export default {
     'Playlist ou mix?',
   'Your playlists':
     'As suas playlists',
-  'Listening in your music app': 'Ouvir na sua app de música',
+  'Listening in your music app':
+    'Ouvir na sua app de música',
   'Music worlds & bands':
     'Mundos musicais e bandas',
   'Your statistics & your month':
@@ -131,7 +132,8 @@ export default {
     '<b>iPhone:</b> no Safari, <b>Partilhar → Adicionar ao ecrã principal</b>.',
   '<b>Android:</b> in the Chrome menu, <b>⋮ → Install app</b> or “Add to Home screen”.':
     '<b>Android:</b> no menu do Chrome, <b>⋮ → Instalar app</b> ou «Adicionar ao ecrã principal».',
-  'I don’t see a new playlist in the music app.': 'Não vejo uma playlist nova na app de música.',
+  'I don’t see a new playlist in the music app.':
+    'Não vejo uma playlist nova na app de música.',
   'Why does a smart playlist only change when I open it?':
     'Porque é que uma playlist inteligente só muda quando a abro?',
   'That’s how Navidrome works: smart playlists are reshuffled when their owner loads them. Mixes, on the other hand, are put together by Tuttiphon itself.':
@@ -168,7 +170,8 @@ export default {
     'Como coloco playlists automaticamente no telemóvel para ouvir offline?',
   'Create the playlist as a daily, weekly or monthly mix and make it available offline in the music app once. When Tuttiphon renews the mix, apps like Symfonium fetch the new songs by themselves at the next sync.':
     'Crie a playlist como mix diário, semanal ou mensal e disponibilize-a offline na app de música uma vez. Quando o Tuttiphon renova o mix, apps como o Symfonium vão buscar sozinhas as músicas novas na sincronização seguinte.',
-  'Why doesn’t the music app show new lyrics yet?': 'Porque é que a app de música ainda não mostra as letras novas?',
+  'Why doesn’t the music app show new lyrics yet?':
+    'Porque é que a app de música ainda não mostra as letras novas?',
   'Navidrome only reads new .lrc/.txt files at the next scan – “Update everything” does that automatically. After that, the music app may need a sync.':
     'O Navidrome só incorpora os ficheiros .lrc/.txt novos na leitura seguinte – «Atualizar tudo» faz isso automaticamente. Depois, a app de música pode precisar de uma sincronização.',
   'The recap is still empty.':
@@ -201,7 +204,8 @@ export default {
     'É adicionada uma nova playlist de resumo todos os meses?',
   'Someone forgot their Navidrome password.':
     'Alguém se esqueceu da palavra-passe do Navidrome.',
-  'I don’t see my new playlist in my music app.': 'Não vejo a minha playlist nova na minha app de música.',
+  'I don’t see my new playlist in my music app.':
+    'Não vejo a minha playlist nova na minha app de música.',
   'Music apps only sync with Navidrome now and then. Wait a bit or refresh the library in the music app. Also: be signed in there with your own account – only it sees your playlists.':
     'As apps de música só sincronizam com o Navidrome de vez em quando. Aguarde um pouco ou atualize a biblioteca na app de música. E ainda: tenha lá sessão iniciada com a sua própria conta – só ela vê as suas playlists.',
   'What’s the difference between a playlist and a mix?':
@@ -370,6 +374,8 @@ export default {
     '<b>Viagem de carro</b> e <b>Do que todos gostam</b> – para a família: música de que todos gostam.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Mesmo no fundo, «Também pode gostar» mostra bandas que ainda não estão na biblioteca – se gostar de alguma, avise o administrador.',
+  'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.':
+    'O <a class="link" href="#/karte">mapa sonoro</a> mostra todas as músicas pelo som – o que soa parecido fica perto. Toque num ponto para ouvir, destaque o que ouve, ou contorne uma zona e guarde-a como o seu mix.',
   '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
     '<b>«canções infantis calmas»</b> ou <b>«festa rock»</b> – se algo corresponder, aparece <b>Criar como mix</b> no topo.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':

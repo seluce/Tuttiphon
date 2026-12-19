@@ -118,6 +118,48 @@ export default {
     'Todo mezclado',
   'now':
     'ahora',
+  'Sound map':
+    'Mapa sonoro',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+    'Todas las canciones de la biblioteca según su sonido – lo que suena parecido está cerca, los colores son los mundos musicales. Toca un punto para escuchar.',
+  'The sound map could not be loaded':
+    'No se pudo cargar el mapa sonoro',
+  'Loading the sound map …':
+    'Cargando el mapa sonoro …',
+  'No sound map yet':
+    'Aún no hay mapa sonoro',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+    'El mapa sonoro sale del análisis de sonido con IA – aparece en cuanto hay canciones analizadas.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.':
+    'El mapa sonoro aparece cuando haya {needed} canciones analizadas – por ahora {count}.',
+  'The sound map is being drawn – the first time takes about a minute.':
+    'Se está dibujando el mapa sonoro – la primera vez tarda alrededor de un minuto.',
+  'Find a band or song …':
+    'Buscar un grupo o una canción …',
+  'What I listen to':
+    'Lo que escucho',
+  'Mark an area':
+    'Rodear una zona',
+  '{n} song you have played is lit up.':
+    '{n} canción que has escuchado se ilumina.',
+  '{n} songs you have played are lit up.':
+    '{n} canciones que has escuchado se iluminan.',
+  'You have not played any song of the map yet.':
+    'Aún no has escuchado ninguna canción del mapa.',
+  'Draw a line around the songs your mix should sound like.':
+    'Rodea las canciones a las que debe sonar tu mix.',
+  'Discard':
+    'Descartar',
+  'No music world':
+    'Sin mundo musical',
+  'Mix created – songs like this area of the sound map, new every week':
+    'Mix creado – canciones como las de esta zona del mapa sonoro, nuevo cada semana',
+  'Zoom in':
+    'Acercar',
+  'Zoom out':
+    'Alejar',
+  'Whole map':
+    'Mapa completo',
   'Overall':
     'Total',
   'This week':

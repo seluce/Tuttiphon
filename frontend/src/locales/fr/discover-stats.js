@@ -118,6 +118,48 @@ export default {
     'Tout mélangé',
   'now':
     'maintenant',
+  'Sound map':
+    'Carte sonore',
+  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+    'Tous les titres de la bibliothèque selon leur son – ce qui se ressemble est proche, les couleurs sont les univers musicaux. Appuyez sur un point pour écouter.',
+  'The sound map could not be loaded':
+    'La carte sonore n’a pas pu être chargée',
+  'Loading the sound map …':
+    'Chargement de la carte sonore …',
+  'No sound map yet':
+    'Pas encore de carte sonore',
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+    'La carte sonore vient de l’analyse sonore par IA – elle apparaît dès que des titres sont analysés.',
+  'The sound map appears once {needed} songs are analysed – {count} so far.':
+    'La carte sonore apparaît dès que {needed} titres sont analysés – {count} pour l’instant.',
+  'The sound map is being drawn – the first time takes about a minute.':
+    'La carte sonore est en cours de dessin – la première fois, cela prend environ une minute.',
+  'Find a band or song …':
+    'Trouver un groupe ou un titre …',
+  'What I listen to':
+    'Ce que j’écoute',
+  'Mark an area':
+    'Entourer une zone',
+  '{n} song you have played is lit up.':
+    '{n} titre que vous avez écouté est mis en valeur.',
+  '{n} songs you have played are lit up.':
+    '{n} titres que vous avez écoutés sont mis en valeur.',
+  'You have not played any song of the map yet.':
+    'Vous n’avez encore écouté aucun titre de la carte.',
+  'Draw a line around the songs your mix should sound like.':
+    'Entourez les titres auxquels votre mix doit ressembler.',
+  'Discard':
+    'Abandonner',
+  'No music world':
+    'Sans univers musical',
+  'Mix created – songs like this area of the sound map, new every week':
+    'Mix créé – des titres comme ceux de cette zone de la carte sonore, renouvelé chaque semaine',
+  'Zoom in':
+    'Agrandir',
+  'Zoom out':
+    'Réduire',
+  'Whole map':
+    'Carte entière',
   'Overall':
     'Global',
   'This week':
