@@ -615,6 +615,7 @@ def validate_config(cfg):
 
 
 EXAMPLES_MAX = 10   # a mix from examples (sonic.examples()): songs per side, "like these" and "but not like these"
+AREA_BANDS = 3      # … made from an area of the sound map: its biggest bands, for its name and description
 
 
 def _example_songs(songs, least):
@@ -622,6 +623,13 @@ def _example_songs(songs, least):
     return isinstance(songs, list) and least <= len(songs) <= EXAMPLES_MAX and all(
         isinstance(x, dict) and isinstance(x.get("id"), str) and 0 < len(x["id"]) <= 100
         and all(isinstance(x.get(k, ""), str) and len(x.get(k, "")) <= 300 for k in ("title", "artist")) for x in songs)
+
+
+def _area_bands(bands):
+    """The biggest bands of the area of the sound map a mix from examples came from (examples.area): none, or 1 to
+    AREA_BANDS names."""
+    return bands is None or (isinstance(bands, list) and 0 < len(bands) <= AREA_BANDS
+                             and all(isinstance(x, str) and 0 < len(x) <= 300 for x in bands))
 
 
 def _validate_config(cfg):
@@ -661,7 +669,8 @@ def _validate_config(cfg):
         taste_mix = p.get("type") == "mix" and isinstance(p.get("mix"), dict) and p["mix"].get("flavor") == "geschmack"
         examples = p.get("examples")
         if examples is not None and not (isinstance(examples, dict) and _example_songs(examples.get("like"), 1)
-                                         and _example_songs(examples.get("unlike", []), 0) and p.get("type") == "mix"):
+                                         and _example_songs(examples.get("unlike", []), 0) and p.get("type") == "mix"
+                                         and _area_bands(examples.get("area"))):
             raise ValueError(_("config: playlist '{id}': a mix from examples needs 1 to {n} songs it sounds like",
                                id=p.get('id'), n=EXAMPLES_MAX))
         special = p.get("fav") or p.get("review") or p.get("together") or p.get("daytime") or p.get("unheard") \

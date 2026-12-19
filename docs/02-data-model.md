@@ -449,6 +449,7 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 |---|---|---|---|
 | `examples.like` | list | songs the mix sounds like: `{id, title, artist}` – title and band find the song again when its id changed (converted, moved) | 1–10 entries (`config.EXAMPLES_MAX`); `id` text up to 100 characters, `title` and `artist` text up to 300 |
 | `examples.unlike` | list | songs it should not sound like, in the same form | 0–10 entries |
+| `examples.area` | list | made from an area of the sound map: its biggest bands, they name the mix (“Sound map · A & B …”) as long as there is no `unlike`; the editor drops it when the songs change | 1–3 texts (`config.AREA_BANDS`) up to 300 characters |
 
 **From listening** – with these fields, “All × Everything” is allowed ([Playlists](04-playlists.md#playlists-from-listening))
 

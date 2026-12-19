@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
-from .config import (CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
+from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, pass_key, paths, paths_info,
                      normalize_persons, rating_users, read_bytes, read_text, save_env, save_from_ui, update_config, user_password,
                      weak_password, write_atomic)
@@ -936,7 +936,8 @@ def api_soundmap_heard(query=None):
 def api_soundmap_area(body):
     """A part of the sound map as the examples of a mix (“Keep as mix”): the songs the account marked, split into
     areas by sound – one per MAP_PER_EXAMPLE songs, 1 … EXAMPLES_MAX – and from each the song closest to its centre,
-    a band only once while another one is at hand. -> {"like": [{id, title, artist}], "songs", "bands"}"""
+    a band only once while another one is at hand; the biggest bands of the part name the mix.
+    -> {"like": [{id, title, artist}], "area": [band …], "songs", "bands"}"""
     ids = body.get("ids")
     if not isinstance(ids, list) or not ids:
         raise ValueError(_("Mark an area of the map first."))
@@ -948,13 +949,15 @@ def api_soundmap_area(body):
     if not rows:
         raise ValueError(_("Mark an area of the map first."))
     count = max(1, min(EXAMPLES_MAX, round(len(rows) / MAP_PER_EXAMPLE)))
+    bands = Counter(lib._main_artist(lib.songs[i]) for i in rows)
     used, like = set(), []
     for part in soundmap.parts([lib.songs[i]["id"] for i in rows], count):
         songs = [lib.songs[index[sid]] for sid in part]
         pick = next((x for x in songs if lib._main_artist(x) not in used), songs[0])
         used.add(lib._main_artist(pick))
         like.append({"id": pick["id"], "title": pick.get("title") or "", "artist": lib._main_artist(pick)})
-    return {"like": like, "songs": len(rows), "bands": len({lib._main_artist(lib.songs[i]) for i in rows})}
+    biggest = sorted(bands, key=lambda a: (-bands[a], a.lower()))[:AREA_BANDS]   # they name the mix
+    return {"like": like, "area": biggest, "songs": len(rows), "bands": len(bands)}
 
 
 def api_suggestions(query=None):

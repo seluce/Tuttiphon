@@ -67,7 +67,8 @@
   const startName = p.name || ''
   const foldOpen = !raw && !!(p.addArtists.length || p.excludeArtists.length)
 
-  // a mix from examples: sounds like these songs, but not like those – “not like” only next to songs it sounds like
+  // a mix from examples: sounds like these songs, but not like those – “not like” only next to songs it sounds like.
+  // Changed songs drop examples.area (the bands of a part of the sound map): from then on the songs name the mix.
   const like = $state(clone(p.examples?.like || []))
   const unlike = $state(clone(p.examples?.unlike || []))
   const examplesOpen = !!p.examples

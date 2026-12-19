@@ -220,6 +220,8 @@ class EndpointTest(Base):
         self.assertEqual(len(bands), len(set(bands)))                        # a band only once while others are at hand
         self.assertTrue(all(self.ids[x["id"]][1] in ("metal", "folk") and x["id"] != "Harfe-0" for x in got["like"]))
         self.assertEqual(got["like"][0]["title"], f"Lied {got['like'][0]['id']}")
+        # the biggest bands name the mix: 20 songs each, Harfe 19 (kid-safe mode) – then by name
+        self.assertEqual(got["area"], ["Blech", "Dudel", "Iron Test"])
         many = web.api_soundmap_area({"ids": list(self.ids)})
         self.assertLessEqual(len(many["like"]), web.EXAMPLES_MAX)
         for bad in ({}, {"ids": []}, {"ids": "Stahl-1"}, {"ids": ["unknown", 3]}, {"ids": ["Harfe-0"]}):

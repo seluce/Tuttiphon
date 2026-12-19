@@ -397,8 +397,9 @@ are bright, the others faint: the marked area, otherwise the search, otherwise �
   played light up, with their number.
 - **Mark an area**: the drawn line marks the songs inside it (`inside()`, map units – the line stays when zooming);
   a bar names songs, bands and the biggest bands, “Keep as mix” sends them to `POST /api/soundmap/area` and keeps the
-  examples it returns with `keepExamples()` (`source: "karte"`, a weekly mix of 50 songs, 3 per band, for
-  `defaultOwner()`, with “Undo”), “Discard” removes the line.
+  examples it returns with `keepExamples()` (`examples.area` = the biggest bands, they name it; `source: "karte"`, a
+  weekly mix of 50 songs, 3 per band, for `defaultOwner()`, with “Undo”), “Discard” removes the line. The editor
+  drops `area` as soon as the songs of a mix from examples change.
 
 ### Search
 

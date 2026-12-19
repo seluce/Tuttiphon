@@ -118,13 +118,36 @@ class ExampleMixTest(unittest.TestCase):
         self.assertTrue(any(x.startswith("Sounds like “Eisen Lied 0” by Eisen and “Harfe Lied 0” by Harfe – ") for x in lines))
         self.assertTrue(any(x.startswith("But not like “Stahl Lied 0” by Stahl – ") for x in lines))
 
+    def test_a_mix_from_the_sound_map_is_named_after_its_bands(self):
+        area = {**self.p, "examples": {"like": self.p["examples"]["like"], "area": ["Eisen", "Harfe", "Dudel"]}}
+        self.assertEqual(rules.playlist_name(self.cfg, area), "Sound map · Eisen & Harfe …")
+        self.assertEqual(rules.playlist_name(self.cfg, {**area, "welt": "metal", "person": "jonas"}),
+                         "Jonas · Sound map · Eisen & Harfe … · Metal")
+        self.assertIn("songs like the area of the sound map around Eisen, Harfe & Dudel", rules.describe(self.cfg, area))
+        lines = rules.summary(self.cfg, area)
+        self.assertIn("From the sound map: the area around Eisen, Harfe and Dudel", lines)
+        self.assertTrue(any(x.startswith("Sounds like “Eisen Lied 0” by Eisen") for x in lines))   # the examples too
+        one = {**area, "examples": {**area["examples"], "area": ["Eisen"]}}
+        self.assertEqual(rules.playlist_name(self.cfg, one), "Sound map · Eisen")
+        # “but not like” added in the editor: the songs name it again
+        self.assertTrue(rules.playlist_name(self.cfg, {**self.p, "examples": {**self.p["examples"], "area": ["Eisen"]}})
+                        .startswith("Sounds like “Eisen Lied 0”"))
+
+    @env.german
+    def test_the_name_in_german(self):
+        area = {**self.p, "examples": {"like": self.p["examples"]["like"], "area": ["Eisen", "Harfe", "Dudel"]}}
+        self.assertEqual(rules.playlist_name(self.cfg, area), "Klangkarte · Eisen & Harfe …")
+        self.assertIn("Songs wie die Gegend der Klangkarte rund um Eisen, Harfe & Dudel", rules.describe(self.cfg, area))
+
     def test_validation(self):
         def check(p):
             config.validate_config({**self.cfg, "playlists": [p]})
         check(self.p)                                                           # “All × Everything” is fine with examples
         song = ref(self.lib, "Eisen-0")
+        check({**self.p, "examples": {"like": [song], "area": ["Eisen", "Harfe", "Dudel"]}})   # from the sound map
         for bad in ({"like": []}, {"like": [song] * 11}, {"like": [{"title": "ohne id"}]}, {"unlike": [song]},
-                    {"like": [{**song, "title": 5}]}, [song]):
+                    {"like": [{**song, "title": 5}]}, [song], {"like": [song], "area": []}, {"like": [song], "area": "Eisen"},
+                    {"like": [song], "area": ["a", "b", "c", "d"]}, {"like": [song], "area": [""]}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 check({**self.p, "examples": bad})
         with self.assertRaises(ValueError):

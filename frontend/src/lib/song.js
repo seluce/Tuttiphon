@@ -19,8 +19,9 @@ const sameSongs = (a, b) => a.length === b.length && a.every((x) => b.some((y) =
 /** Keep songs as a mix from examples: the songs that sound like them, new every week – or open the same mix if it
  *  exists. For your own person (administrators without one: the family's); without a person of your own, the welcome
  *  comes first – for administrators when there is no person at all: adding one. like: [{ id, title, artist }],
- *  source: where it was made (stored), message: the toast. */
-export function keepExamples(like, { person = defaultOwner()?.id, source, message }) {
+ *  area: the biggest bands of the part of the sound map it comes from (they name it), source: where it was made
+ *  (stored), message: the toast. */
+export function keepExamples(like, { person = defaultOwner()?.id, area = null, source, message }) {
   const have = S.config.playlists.find((p) => p.person === person && sameSongs(p.examples?.like || [], like)
     && !p.examples.unlike?.length && (p.welt || '*') === '*' && (p.stil || '*') === '*' && (p.status || 'aktiv') !== 'papierkorb')
   closeSheet()
@@ -29,7 +30,7 @@ export function keepExamples(like, { person = defaultOwner()?.id, source, messag
   snapshot()
   const id = uid(`like-${like[0].title}`)
   S.config.playlists.push({ id, person, welt: '*', stil: '*', type: 'mix',
-    examples: { like: like.map((x) => ({ id: x.id, title: x.title, artist: x.artist })) },
+    examples: { like: like.map((x) => ({ id: x.id, title: x.title, artist: x.artist })), ...(area?.length ? { area } : {}) },
     mix: { size: 50, perArtist: 3, every: 'week' }, status: 'aktiv', created: today(), source })
   changed()
   toast(message, { undo: true })

@@ -170,7 +170,7 @@
     keeping = true
     try {
       const r = await api('/api/soundmap/area', { body: { ids: marked.map((i) => ready.points.id[i]) } })
-      keepExamples(r.like, { source: 'karte', message: t('Mix created – songs like this area of the sound map, new every week') })   // i18n-ignore: source
+      keepExamples(r.like, { area: r.area, source: 'karte', message: t('Mix created – songs like this area of the sound map, new every week') })   // i18n-ignore: source
     } catch (e) {
       toast(e.message, { error: true })
     } finally {

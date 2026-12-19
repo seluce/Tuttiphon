@@ -160,15 +160,17 @@ The most important fields of an entry in `config.json → playlists` (complete l
 2. rules taken over (`rules`) → `originalName`.
 3. otherwise the person's prefix +
    - radio: `Radio · A & B …` (at most two seed bands, then “…”),
-   - mix from examples: `Sounds like “A” & “B” …` (at most two titles, then “…”; German “Klingt wie „A“ & „B“ …”),
-     the worlds and the vibe after it with “ · ”,
+   - mix from examples: `Sounds like “A” & “B” …` (at most two titles, then “…”; German “Klingt wie „A“ & „B“ …”) –
+     made from an area of the sound map (`examples.area`, without “but not like”) `Sound map · A & B …` after its
+     biggest bands (German “Klangkarte · …”); the worlds and the vibe after it with “ · ”,
    - mix: `Daily Mix · <worlds> · <vibe>` (or Weekly/Monthly; without world and vibe “Everything”),
    - otherwise `base_name()`: without a vibe `<worlds> · All Sorts` (German “Querbeet” – “Mix” is only for real
      mixes) or `<worlds> · The Hits`; without a world only the vibe name; otherwise `settings.namePattern`
      (default `{welt} · {stil}`), for hits with “ (Hits)” after the vibe name. Several worlds are joined with “ + ”.
 
 `describe()` returns the short description `<worlds or settings.allName> × <vibe or Everything>` (radio:
-“A and similar bands”; from examples: “songs like “A”, “B” & “C” …, not like “D””; mix: “Daily Mix – …, max. 3 per band, renewed daily”). It follows the marker
+“A and similar bands”; from examples: “songs like “A”, “B” & “C” …, not like “D””, from the sound map: “songs like the
+area of the sound map around A, B & C”; mix: “Daily Mix – …, max. 3 per band, renewed daily”). It follows the marker
 `Tuttiphon: ` in the comment of every generated playlist. This marker (`config.MARKER`) is how
 Tuttiphon recognizes its own files and Navidrome playlists.
 
@@ -1010,7 +1012,9 @@ It is renewed like any mix; settings and selection as in [Mixes](#mixes-appmixer
 playlist except the recap, favorite bands, album, mixtape and next episode; songs chosen there make it a mix. “More like
 this” in the song window keeps a song as such a mix (“All × Everything”, `size` 50, `perArtist` 3, `every` week,
 `source: "song"`), and so does “Keep as mix” on the sound map for a marked area – its examples are the most typical
-song of each part of it (`source: "karte"`, [Intelligence](06-intelligence.md#sound-map-appsoundmappy)).
+song of each part of it, its biggest bands (`examples.area`) name it (`source: "karte"`,
+[Intelligence](06-intelligence.md#sound-map-appsoundmappy)). Changing its songs in the editor drops `area` – from
+then on the songs name it.
 
 ## Playlists from listening
 

@@ -331,15 +331,26 @@ def is_mix(playlist):
     return playlist.get("type") == "mix"
 
 
-EXAMPLES_SHOWN = 3   # titles of a mix's examples in its description in Navidrome (in its name: 2)
+EXAMPLES_SHOWN = 3   # titles of a mix's examples (bands of its area) in its description in Navidrome (in its name: 2)
+
+
+def _shortlist(items, limit):
+    """“A” & “B” … – at most `limit` of the items, then “…”."""
+    shown = items[:limit]
+    text = ", ".join(shown[:-1]) + " & " + shown[-1] if len(shown) > 1 else "".join(shown)
+    return text + (" …" if len(items) > limit else "")
 
 
 def example_titles(songs, limit=2):
     """“Only Time” & “Numb” … – the titles of a mix's examples for its name and description (server language)."""
-    titles = [_s("“{word}”", word=x.get("title") or "?") for x in songs or []]
-    shown = titles[:limit]
-    text = ", ".join(shown[:-1]) + " & " + shown[-1] if len(shown) > 1 else "".join(shown)
-    return text + (" …" if len(titles) > limit else "")
+    return _shortlist([_s("“{word}”", word=x.get("title") or "?") for x in songs or []], limit)
+
+
+def map_area(playlist):
+    """The biggest bands of the area of the sound map a mix from examples was made from – None if it was not (or its
+    examples were changed since: then the songs name it)."""
+    ex = playlist.get("examples") or {}
+    return ex.get("area") if ex.get("area") and not ex.get("unlike") else None
 
 
 def example_names(songs):
@@ -363,8 +374,10 @@ def playlist_name(cfg, playlist):
         parts = [" + ".join(_find(cfg["welten"], w)["name"] for w in welt_ids(playlist))]
         if playlist.get("stil", ALL) != ALL:
             parts.append(_find(cfg["stile"], playlist["stil"])["name"])
-        return prefix + " · ".join([_s("Sounds like {songs}", songs=example_titles(playlist["examples"].get("like")))]
-                                   + [x for x in parts if x])
+        area = map_area(playlist)   # from the sound map: "Sound map · Mando Diao & The Killers …"
+        first = _s("Sound map · {bands}", bands=_shortlist(area, 2)) if area else \
+            _s("Sounds like {songs}", songs=example_titles(playlist["examples"].get("like")))
+        return prefix + " · ".join([first] + [x for x in parts if x])
     if is_mix(playlist):
         welten = [_find(cfg["welten"], w)["name"] for w in welt_ids(playlist)]
         stil = None if playlist.get("stil", ALL) == ALL else _find(cfg["stile"], playlist["stil"])["name"]
@@ -405,6 +418,8 @@ def describe(cfg, playlist):
         like = example_titles(ex.get("like"), EXAMPLES_SHOWN)
         text = _s("songs like {songs}, not like {other}", songs=like, other=example_titles(ex["unlike"], EXAMPLES_SHOWN)) \
             if ex.get("unlike") else _s("songs like {songs}", songs=like)
+        if map_area(playlist):
+            text = _s("songs like the area of the sound map around {bands}", bands=_shortlist(ex["area"], EXAMPLES_SHOWN))
     if playlist.get("fav"):
         text = _s("New from the favorite bands, last {days} days", days=int(playlist["fav"].get("days") or 60))
     if playlist.get("together"):
@@ -1176,6 +1191,8 @@ def summary(cfg, playlist, ctx=None):
                 _("Changes by itself on the first of the month – it always stays one playlist")]
     ex = playlist.get("examples")
     if ex:
+        if map_area(playlist):
+            lines.append(_("From the sound map: the area around {bands}", bands=join_and(ex["area"])))
         lines.append(_("Sounds like {songs} – the songs closest to them in sound come, the closest more often",
                        songs=join_and(example_names(ex.get("like")))))
         if ex.get("unlike"):

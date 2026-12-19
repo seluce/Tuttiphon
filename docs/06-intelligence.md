@@ -676,7 +676,8 @@ columns, 0.7 MB compressed.
 **A part of the map as a mix:** `POST /api/soundmap/area` with the marked songs – `parts(ids, count)` splits them
 into areas of their own (spherical k-means over just these songs, one area per 25 songs, at most `EXAMPLES_MAX`), and
 from each the song closest to its centre (a band only once while another one is at hand) becomes an example of a
-[mix from examples](04-playlists.md#mix-from-examples). 512 songs in 0.11 s.
+[mix from examples](04-playlists.md#mix-from-examples); the three bands with the most songs in the part name it
+(“Sound map · A & B …”). 512 songs in 0.11 s.
 
 ### For Navidrome: the plugin (`app/sonic.py`)
 
