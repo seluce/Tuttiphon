@@ -434,8 +434,10 @@ export default {
     'Ordre',
   'Max. songs':
     'Titres max.',
-  'All year in the music apps, not just in season': 'Toute l’année dans les applis de musique, pas seulement en saison',
-  'Add something new every week': 'Ajouter du nouveau chaque semaine',
+  'All year in the music apps, not just in season':
+    'Toute l’année dans les applis de musique, pas seulement en saison',
+  'Add something new every week':
+    'Ajouter du nouveau chaque semaine',
   'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
     'Chaque semaine s’ajoutent des titres de quelques albums de ses groupes que ce compte n’a jamais écoutés, quel que soit leur nombre d’étoiles. Une fois écouté, un titre repart.',
   'Add or remove individual bands':
@@ -444,6 +446,16 @@ export default {
     'Inclure en plus',
   'Never in this playlist':
     'Jamais dans cette playlist',
+  'Sounds like particular songs':
+    'Sonne comme certains titres',
+  'Like these songs':
+    'Comme ces titres',
+  'The mix takes the songs that sound most like these – the closest more often.':
+    'Le mix prend les titres qui leur ressemblent le plus – les plus proches plus souvent.',
+  'But not like these':
+    'Mais pas comme ceux-ci',
+  'What sounds about as much like one of these as like the songs above stays out.':
+    'Ce qui ressemble à peu près autant à l’un d’eux qu’aux titres ci-dessus reste dehors.',
   '{n} song':
     '{n} titre',
   '{n} songs':
@@ -528,10 +540,12 @@ export default {
     'Uniquement des titres que ce compte n’a jamais écoutés – ce qui sonne comme ses goûts revient bien plus souvent. Renouvelé chaque semaine par défaut, au plus un titre par album.',
   'Album of the week: one whole album this account has never played, picked by its taste – favorite bands first – in album order. New every Monday; during the week it stays the same.':
     'Album de la semaine : un album entier que ce compte n’a jamais écouté, choisi selon ses goûts – groupes favoris d’abord – dans l’ordre de l’album. Renouvelé chaque lundi ; pendant la semaine, il reste le même.',
-  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.': 'Mixtape de la semaine : 12 titres de groupes différents autour d’un titre que ce compte aime – ils vont ensemble comme un album, surtout des mêmes années, avec un début fort et une fin calme. Nouvelle chaque lundi ; pendant la semaine, elle reste la même.',
+  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.':
+    'Mixtape de la semaine : 12 titres de groupes différents autour d’un titre que ce compte aime – ils vont ensemble comme un album, surtout des mêmes années, avec un début fort et une fin calme. Nouvelle chaque lundi ; pendant la semaine, elle reste la même.',
   'This week: {n} songs, one whole album out of {pool} never played':
     'Cette semaine : {n} titres, un album entier parmi {pool} jamais écoutés',
-  'This week: {n} songs by {bands} bands, around one of {pool} liked songs': 'Cette semaine : {n} titres de {bands} groupes, autour d’un titre parmi {pool} appréciés',
+  'This week: {n} songs by {bands} bands, around one of {pool} liked songs':
+    'Cette semaine : {n} titres de {bands} groupes, autour d’un titre parmi {pool} appréciés',
   'Today: the next episode of {n} series':
     'Aujourd’hui : le prochain épisode de {n} série',
   'Today: the next episode of each of {n} series':

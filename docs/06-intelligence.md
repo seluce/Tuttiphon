@@ -15,7 +15,7 @@ mixes use the results and how mixes learn from listening, in [04-playlists.md](0
 |---|---|---|---|
 | Sound analysis | `app/audio.py` | `state/audio.json` | step `analyse`, night analysis |
 | AI sound analysis | `app/ml.py`, `app/ml_worker.py` | `state/ml.json`, `state/sound_vectors.json` | step `analyse` (after the sound analysis), night analysis |
-| Sound similarity | `app/similar.py` | – (computed from `state/sound_vectors.json`) | mixes, radio, “More like this”, artist window, classification |
+| Sound similarity | `app/similar.py` | – (computed from `state/sound_vectors.json`) | mixes, radio, mixes from examples, “More like this”, artist window, classification |
 | Similar bands and tags | `app/bandinfo.py`, `app/lastfm.py` | `state/bands.json`, `state/lastfm.json` | step `analyse` |
 | Merging features, classification, radio, “You’re still missing” | `app/classify.py` | – (computed from the files above) | step `analyse`, home page “To review”, Settings → Intelligence |
 | Scene catalog | `app/scenes.py` | `app/scenes.json` (shipped with the program) | music worlds, classification, suggestions |
@@ -585,6 +585,7 @@ dimension. Rounding costs less than 0.0001 in the cosine.
 |---|---|
 | Mixes | [smooth transitions](#smooth-transitions-in-mixes) (`mixer.smooth()`) |
 | Radio | `classify.radio_artists()`: bands whose centroid has a cosine ≥ 0.4 (`RADIO_SOUND_MIN`) to a seed band count 0.8 × the cosine in addition to the similar bands; in the mix `mixer.radio_sound()` weights each song by its closeness to the closest seed band: × 0.6 (cosine −0.1 and below) … × 1.4 (0.6 and above) |
+| Mix from examples | `sonic.examples()`: per example its closest songs of the playlist (300, `EXAMPLE_SONGS`), weighted 1.4 … 0.6 by place; out what sounds about as much like a “but not like” song (cosine − 0.1) – [Playlists](04-playlists.md#mix-from-examples) |
 | “More like this” | `classify.rank_like()`: distance = (1 − cosine to the song) + 0.5 × the previous feature distance (arousal, mood, tempo) + a little chance; songs without a vector count as unrelated (1). The pool is the radio of the song's band, so it includes the bands that sound alike |
 | Artist window | `soundsLike` in `GET /api/artist` (`classify.artist_profile()`): up to 8 bands with a cosine ≥ 0.35 (`SOUNDS_LIKE_MIN`) |
 | Classification | sound of the band against the sound of each music world ([Signals](#signals-and-match-rate)) |

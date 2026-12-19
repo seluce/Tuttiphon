@@ -126,7 +126,7 @@
       p.welt = rest.length ? (rest.length === 1 ? rest[0] : rest) : '*'
       if (rest.length) return   // other worlds remain – so does the playlist
       p.status = 'papierkorb'
-      if ((p.stil || '*') === '*' && !p.fav && !p.review && !p.together && !p.radio && !narrowsLibrary(p.sound)) p.stil = S.config.stile[0].id
+      if ((p.stil || '*') === '*' && !p.fav && !p.review && !p.together && !p.radio && !p.examples && !narrowsLibrary(p.sound)) p.stil = S.config.stile[0].id
     })
     const name = w.name
     forgetScene(w.scene)

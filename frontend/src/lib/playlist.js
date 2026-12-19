@@ -53,7 +53,7 @@ export function fixTogether(x) {
     if (x.together.length >= 2) return x
   }
   delete x.together
-  if (!weltIds(x).length && (x.stil || '*') === '*' && !x.radio && !x.fav && !x.review) {
+  if (!weltIds(x).length && (x.stil || '*') === '*' && !x.radio && !x.fav && !x.review && !x.examples) {
     x.type = 'mix'
     x.mix = { ...x.mix, flavor: 'geschmack' }
   }

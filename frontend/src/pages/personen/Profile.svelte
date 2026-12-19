@@ -96,7 +96,7 @@
       if (Array.isArray(x.together) && x.together.includes(p.id)) {   // family mix: without this person
         x.together = x.together.filter((id) => id !== p.id)
         if (x.together.length < 2) delete x.together
-        if (!x.together && !x.fav && !x.review && !x.radio && !(x.mix?.flavor === 'geschmack')
+        if (!x.together && !x.fav && !x.review && !x.radio && !x.examples && !(x.mix?.flavor === 'geschmack')
           && (!x.welt || x.welt === '*') && (x.stil || '*') === '*') x.mix = { ...x.mix, flavor: 'geschmack' }
       }
     })

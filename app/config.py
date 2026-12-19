@@ -42,6 +42,15 @@ BACKUP_DIR = DATA_DIR / "backup"
 # Built interface (npm run build → web/). TUTTIPHON_WEB only for tests with their own build folder.
 WEB_DIR = Path(env_var("WEB") or ROOT / "web")
 DEFAULT_PLAYLIST_DIR = "00_SmartPlaylists"   # in the music folder
+
+
+def sandbox():
+    """Test servers (tools/testserver.sh): TUTTIPHON_SANDBOX names a folder that takes the playlist files instead of
+    the real playlist folder, and Navidrome is only read. None for a real instance."""
+    folder = env_var("SANDBOX")
+    return Path(folder).resolve() if folder else None
+
+
 # Storage locations: environment (docker-compose) > settings > default
 PATH_ENV = {"music": "MUSIC_DIR", "playlists": "PLAYLIST_DIR", "archive": "ARCHIVE_DIR"}
 
@@ -605,6 +614,16 @@ def validate_config(cfg):
         raise ValueError(_("config: invalid value ({error})", error=f"{type(e).__name__}: {e}")) from None
 
 
+EXAMPLES_MAX = 10   # a mix from examples (sonic.examples()): songs per side, "like these" and "but not like these"
+
+
+def _example_songs(songs, least):
+    """The examples of a mix: a list of {"id", "title", "artist"} – at least `least`, at most EXAMPLES_MAX."""
+    return isinstance(songs, list) and least <= len(songs) <= EXAMPLES_MAX and all(
+        isinstance(x, dict) and isinstance(x.get("id"), str) and 0 < len(x["id"]) <= 100
+        and all(isinstance(x.get(k, ""), str) and len(x.get(k, "")) <= 300 for k in ("title", "artist")) for x in songs)
+
+
 def _validate_config(cfg):
     if not isinstance(cfg, dict):
         raise ValueError(_("config: {kind} invalid", kind="config"))
@@ -640,9 +659,14 @@ def _validate_config(cfg):
                                       and all(isinstance(x, str) and x for x in radio["seed"])):
             raise ValueError(_("config: playlist '{id}': radio needs at least one starting band", id=p.get('id')))
         taste_mix = p.get("type") == "mix" and isinstance(p.get("mix"), dict) and p["mix"].get("flavor") == "geschmack"
+        examples = p.get("examples")
+        if examples is not None and not (isinstance(examples, dict) and _example_songs(examples.get("like"), 1)
+                                         and _example_songs(examples.get("unlike", []), 0) and p.get("type") == "mix"):
+            raise ValueError(_("config: playlist '{id}': a mix from examples needs 1 to {n} songs it sounds like",
+                               id=p.get('id'), n=EXAMPLES_MAX))
         special = p.get("fav") or p.get("review") or p.get("together") or p.get("daytime") or p.get("unheard") \
-            or p.get("album") or p.get("episodes") or p.get("mixtape")   # favorite bands, recap, family mix, the morning,
-        #                                              never played, album of the week, next episode, mixtape of the week
+            or p.get("album") or p.get("episodes") or p.get("mixtape") or examples   # favorite bands, recap, family mix,
+        #                    the morning, never played, album of the week, next episode, mixtape of the week, from examples
         # an instrument narrows the whole library enough (“ruhige Klaviermusik”, combined search)
         special = special or (isinstance(p.get("sound"), dict) and (p["sound"].get("instruments") or p["sound"].get("themes")))
         if not wl and p.get("stil") == "*" and not radio and not taste_mix and not special:   # “Your sound” picks from everything

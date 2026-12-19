@@ -282,8 +282,7 @@ export default {
     'Nowo uwzględnione:',
   'One playlist will then have a different name, also in the music apps: {list}':
     'Jedna playlista będzie miała wtedy inną nazwę, także w aplikacjach muzycznych: {list}',
-  '{n} playlists will then have different names, also in the music apps: {list}':
-    { few: '{n} playlisty będą miały wtedy inne nazwy, także w aplikacjach muzycznych: {list}', many: '{n} playlist będzie miało wtedy inne nazwy, także w aplikacjach muzycznych: {list}' },
+  '{n} playlists will then have different names, also in the music apps: {list}': { few: '{n} playlisty będą miały wtedy inne nazwy, także w aplikacjach muzycznych: {list}', many: '{n} playlist będzie miało wtedy inne nazwy, także w aplikacjach muzycznych: {list}' },
   '“{from}” → “{to}”':
     '„{from}” → „{to}”',
   'Scene: {name}':
@@ -426,8 +425,10 @@ export default {
     'Kolejność',
   'Max. songs':
     'Maks. piosenek',
-  'All year in the music apps, not just in season': 'Cały rok w aplikacjach muzycznych, nie tylko w sezonie',
-  'Add something new every week': 'Co tydzień dodawaj coś nowego',
+  'All year in the music apps, not just in season':
+    'Cały rok w aplikacjach muzycznych, nie tylko w sezonie',
+  'Add something new every week':
+    'Co tydzień dodawaj coś nowego',
   'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
     'Co tydzień dochodzą piosenki z kilku albumów jej zespołów, których to konto nigdy nie odtwarzało – bez względu na liczbę gwiazdek. Po odtworzeniu piosenka znowu znika.',
   'Add or remove individual bands':
@@ -436,6 +437,16 @@ export default {
     'Dodatkowo uwzględnij',
   'Never in this playlist':
     'Nigdy w tej playliście',
+  'Sounds like particular songs':
+    'Brzmi jak wybrane piosenki',
+  'Like these songs':
+    'Jak te piosenki',
+  'The mix takes the songs that sound most like these – the closest more often.':
+    'Mix bierze piosenki, które brzmią najbardziej jak te – najbliższe częściej.',
+  'But not like these':
+    'Ale nie jak te',
+  'What sounds about as much like one of these as like the songs above stays out.':
+    'Co brzmi mniej więcej tak samo podobnie do jednej z nich jak do piosenek powyżej, zostaje poza mixem.',
   '{n} song':
     '{n} piosenka',
   '{n} songs': { few: '{n} piosenki', many: '{n} piosenek' },
@@ -519,10 +530,12 @@ export default {
     'Tylko piosenki, których to konto nigdy nie odtwarzało – to, co brzmi jak jego gust, pojawia się dużo częściej. Domyślnie nowy co tydzień, najwyżej jedna piosenka z albumu.',
   'Album of the week: one whole album this account has never played, picked by its taste – favorite bands first – in album order. New every Monday; during the week it stays the same.':
     'Album tygodnia: jeden cały album, którego to konto nigdy nie odtwarzało, wybrany według jego gustu – najpierw ulubione zespoły – w kolejności z albumu. Nowy w każdy poniedziałek; w ciągu tygodnia pozostaje taki sam.',
-  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.': 'Mixtape tygodnia: 12 piosenek różnych zespołów wokół piosenki, którą to konto lubi – pasują do siebie jak album, przeważnie z tych samych lat, z mocnym początkiem i spokojnym zakończeniem. Nowy w każdy poniedziałek; w ciągu tygodnia pozostaje taki sam.',
+  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.':
+    'Mixtape tygodnia: 12 piosenek różnych zespołów wokół piosenki, którą to konto lubi – pasują do siebie jak album, przeważnie z tych samych lat, z mocnym początkiem i spokojnym zakończeniem. Nowy w każdy poniedziałek; w ciągu tygodnia pozostaje taki sam.',
   'This week: {n} songs, one whole album out of {pool} never played':
     'W tym tygodniu jeden cały album (piosenki: {n}) spośród {pool} nigdy nieodtwarzanych',
-  'This week: {n} songs by {bands} bands, around one of {pool} liked songs': 'W tym tygodniu: piosenki ({n}) różnych zespołów ({bands}), wokół jednej z lubianych piosenek ({pool})',
+  'This week: {n} songs by {bands} bands, around one of {pool} liked songs':
+    'W tym tygodniu: piosenki ({n}) różnych zespołów ({bands}), wokół jednej z lubianych piosenek ({pool})',
   'Today: the next episode of {n} series':
     'Dziś: następny odcinek {n} serii',
   'Today: the next episode of each of {n} series': { few: 'Dziś: następny odcinek każdej z {n} serii', many: 'Dziś: następny odcinek każdej z {n} serii' },

@@ -144,6 +144,7 @@ The most important fields of an entry in `config.json → playlists` (complete l
 | `addArtists`, `excludeArtists` | single bands added or never included |
 | `type: "mix"`, `mix` | mix instead of smart playlist, with [options](#options) |
 | `radio` | `{"seed": [Bands], "bands": 25}` – [Radio](#radio) |
+| `examples` | `{"like": [songs], "unlike": [songs]}` – [Mix from examples](#mix-from-examples) |
 | `sound` | its own sound filter (otherwise the vibe's) |
 | `name` | custom name; replaces the built name completely (without prefix) |
 | `status` | `aktiv`, `pausiert`, `papierkorb` (active, paused, trash; plus `deletedAt`) |
@@ -159,13 +160,15 @@ The most important fields of an entry in `config.json → playlists` (complete l
 2. rules taken over (`rules`) → `originalName`.
 3. otherwise the person's prefix +
    - radio: `Radio · A & B …` (at most two seed bands, then “…”),
+   - mix from examples: `Sounds like “A” & “B” …` (at most two titles, then “…”; German “Klingt wie „A“ & „B“ …”),
+     the worlds and the vibe after it with “ · ”,
    - mix: `Daily Mix · <worlds> · <vibe>` (or Weekly/Monthly; without world and vibe “Everything”),
    - otherwise `base_name()`: without a vibe `<worlds> · All Sorts` (German “Querbeet” – “Mix” is only for real
      mixes) or `<worlds> · The Hits`; without a world only the vibe name; otherwise `settings.namePattern`
      (default `{welt} · {stil}`), for hits with “ (Hits)” after the vibe name. Several worlds are joined with “ + ”.
 
 `describe()` returns the short description `<worlds or settings.allName> × <vibe or Everything>` (radio:
-“A and similar bands”; mix: “Daily Mix – …, max. 3 per band, renewed daily”). It follows the marker
+“A and similar bands”; from examples: “songs like “A”, “B” & “C” …, not like “D””; mix: “Daily Mix – …, max. 3 per band, renewed daily”). It follows the marker
 `Tuttiphon: ` in the comment of every generated playlist. This marker (`config.MARKER`) is how
 Tuttiphon recognizes its own files and Navidrome playlists.
 
@@ -711,7 +714,7 @@ multiplies the weight by the song's learned factor (see [Mixes that learn](#mixe
 `minRating`, `addArtists`, `excludeArtists`, `mix`, `type`, `rules`, `rulesOp`, the definitions of the selected worlds
 and the vibe – without `name`, `icon`, `color`, `description` and `group`, so renaming or a new icon does not
 reshuffle the mixes –, the person's account and dislikes, the settings `minDuration`, `allMinRating`, `excludeTitles`,
-`hitsShare` and – only if set on the playlist – the playlist's `radio`, `sound`, `minDuration` and `notPlayedDays`
+`hitsShare` and – only if set on the playlist – the playlist's `radio`, `examples`, `sound`, `minDuration` and `notPlayedDays`
 (so the fingerprint of mixes without these fields does not change). If any of this changes, a new selection is made
 immediately. `state/mixes.json` contains, per playlist ID,
 `{"day", "key", "ids"}` – for “Album of the week”, “Mixtape of the week” and “Next episode” also `albums`, the number
@@ -853,7 +856,7 @@ played anyway), sound filters with `schlaf`/`ruhig`, vibes with the filter `minR
 (`fresh.candidates()`): the mix's own rules without its inherited minimum rating (a `minRating` set on the mix itself
 stays), plus the songs by up to 25 similar bands (`NEAR`) outside its worlds – `classify.radio_artists()` of up to 30 of
 its bands (`SEEDS`), the most played by the account first; not for separate worlds (children's music keeps to itself),
-not for radios, never bands of `excludedArtists` and always with the rules of *All* (separate worlds, dislikes, hidden
+not for radios and mixes from examples, never bands of `excludedArtists` and always with the rules of *All* (separate worlds, dislikes, hidden
 topics, kid-safe mode). Weight: (0.5 + 0.25 × stars) × 1.5 for a band the account never heard (`NEW_BAND`) × the taste
 cubed (as “Your sound”). The person's “New songs in the queue” (`newEvery`) is only for the plugin's answers.
 
@@ -984,6 +987,30 @@ mix, `mixer.radio_sound()` multiplies each song's weight by 0.6 … 1.4 dependin
 closest seed band (songs without a sound vector stay as they are). The interface creates radios as a
 weekly mix (`size` 50, `perArtist` 3, `every` week).
 
+### Mix from examples
+
+`examples: {"like": [songs], "unlike": [songs]}` – a mix that sounds like these songs, but not like those (song =
+`{id, title, artist}`). The rules stay those of the playlist's worlds and vibe (with *All* × *Everything* the whole
+library); `rules.apply_sound()` then keeps only the songs that sound like the examples (`sonic.examples()`, with the
+AI's sound vectors – [Intelligence](06-intelligence.md#sound-similarity-appsimilarpy)):
+
+- **Every example brings its own songs:** the songs of the playlist closest to it – 300 (`EXAMPLE_SONGS`), in a small
+  selection a quarter of its songs, at least 50. So a close-knit example (one band's sound) does not crowd out a broad
+  one, and two examples bring about the same number of songs.
+- **The closest more often:** in the mix, `mixer.example_sound()` multiplies each song's weight by 1.4 (the closest to
+  an example) … 0.6 (the last of its songs, `EXAMPLE_WEIGHT`) – the best of its examples counts.
+- **But not like these:** a song that sounds about as much like one of the `unlike` songs as like its nearest example
+  (cosine to it > cosine to the example − 0.1, `EXAMPLE_MARGIN`) stays out, and so do the `unlike` songs themselves.
+- **Songs found again:** an example whose id is gone (converted to Opus, moved) is found by band and title
+  (`sonic.example_song()`); one gone for good no longer counts.
+- **Without any sound** (neither the song nor its album or band analysed): the songs of its band and of up to 10
+  similar bands (`classify.radio_artists()`).
+
+It is renewed like any mix; settings and selection as in [Mixes](#mixes-appmixerpy). The editor offers it for every
+playlist except the recap, favorite bands, album, mixtape and next episode; songs chosen there make it a mix. “More like
+this” in the song window keeps a song as such a mix (“All × Everything”, `size` 50, `perArtist` 3, `every` week,
+`source: "song"`).
+
 ## Playlists from listening
 
 These kinds pick their songs from what is listened to and liked – without music world and vibe (“All × Everything” is
@@ -1046,7 +1073,8 @@ sync sets them as above.
 complete playlist entry that can be applied with one click.
 
 **What is not suggested.** Key `key_of()` = `person|world|vibe|hits[|mix][|radio:…]` plus a mark for each special
-format (`|fav`, `|review:<period>`, `|together`, `|sound`, `|daytime:<when>`, `|unheard`, `|album`, `|episodes`) and the
+format (`|fav`, `|review:<period>`, `|together`, `|sound`, `|daytime:<when>`, `|unheard`, `|album`, `|episodes`,
+`|examples:<song ids>`) and the
 mix's `|flavor:<flavor>` – so the Daily Mix (`ausgewogen`) and the Discoveries (`entdecken`) over the same worlds are
 two ideas. Formats there is one of per person ignore their worlds, which follow the listening: good morning
 (`daytime`), “What everyone likes” (`together`) and the car ride (a mix with a `sound` filter) count with world `*`; a

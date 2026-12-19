@@ -246,7 +246,7 @@ export default {
   'Play': 'Abspielen',
   'More like this': 'Mehr davon',
   'Similar songs from your library – they play after this one.': 'Ähnliche Songs aus eurer Bibliothek – sie laufen nach diesem.',
-  'Keep as radio mix': 'Als Radio-Mix behalten',
+  'Keep as mix': 'Als Mix behalten',
   'Your library has nothing similar to this song.': 'Zu diesem Song gibt es in eurer Bibliothek nichts Ähnliches.',
   'Sound journey': 'Klangreise',
   'To which song? Search …': 'Zu welchem Song? Suchen …',
@@ -303,10 +303,11 @@ export default {
   // components/TrackList.svelte
   'Play {title}': '{title} abspielen',
   'More about {title}': 'Mehr zu {title}',
-  // components/ArtistChips.svelte, ArtistPicker.svelte, ChipEditor.svelte, SongPicker.svelte
+  // components/ArtistChips.svelte, ArtistPicker.svelte, ChipEditor.svelte, SongPicker.svelte, SongChips.svelte
   'Add band …': 'Band hinzufügen …',
   'remove': 'entfernen',
   '– nobody yet –': '– noch niemand –',
+  '– no song yet –': '– noch kein Song –',
   'Search bands …': 'Bands suchen …',
   'Search songs …': 'Songs suchen …',
   'add … with Enter': 'hinzufügen … mit Enter',
@@ -326,6 +327,8 @@ export default {
   'Every run with its result – a click shows the complete log.': 'Jeder Lauf mit Ergebnis – ein Klick zeigt das komplette Protokoll.',
   // lib/artist.js
   'Radio · {name} created – {name} and similar bands, new every week': 'Radio · {name} angelegt – {name} und ähnliche Bands, jede Woche neu',
+  // lib/song.js
+  'Mix created – songs that sound like “{title}”, new every week': 'Mix angelegt – Songs, die wie „{title}“ klingen, jede Woche neu',
   // lib/push.js
   'Notifications are not allowed for Tuttiphon.': 'Benachrichtigungen sind für Tuttiphon nicht erlaubt.',
   // lib/state.svelte.js

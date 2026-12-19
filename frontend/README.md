@@ -93,6 +93,7 @@ closes it; `go()` and links from a sheet replace that entry.
 | `ChipEditor` | `items` (reactive array), `onchange`, `placeholder`, `suggestions` |
 | `ArtistPicker` / `ArtistChips` | `onpick`, `exclude` / `items`, `onchange` |
 | `SongPicker` | `onpick(song)`, `exclude` (song ids), `placeholder` – the songs of `/api/search` |
+| `SongChips` | `items` (`{id, title, artist}`, changed directly), `onchange`, `exclude`, `max`, `placeholder` – songs as chips with the song search |
 | `SoundEditor` | `obj` (gets `obj.sound`: moods, instruments, themes, energy/tempo/danceability), `onchange` |
 | `SoundPicker` | `kind` (`instruments` or `themes`), `value` (ids), `onchange(ids)` – instruments or themes of the AI (`lib/sound.svelte.js`), hidden without AI results |
 | `Carousel` | `wide`, content |

@@ -53,7 +53,7 @@ frontend/
 | `editor.js` | option lists and `openEditor()` (edit sheet of a playlist) |
 | `artist.js` | `openArtist()` (band window), `startRadio()` |
 | `player.svelte.js` | listening: state `player` (list, current track, time), `playList()`, `playTrack()`, `continueWith()`, `toggle()`, `next()`, `prev()`, `seek()`, `stop()` – see [Listening](#listening-and-the-song-window) |
-| `song.js` | `openSong(track)` – song window |
+| `song.js` | `openSong(track)` – song window, `startLike(song)` – a mix from this song |
 | `sound.svelte.js` | results of the AI sound analysis: `keyName()` (key in the page's language), the catalog of instruments and themes `loadCatalog()`/`soundCatalog()`/`instrumentLabel()`/`themeLabel()` (`GET /api/sound/catalog`, loaded once per language), `narrowsLibrary(sound)` (instruments or themes allow “All × Everything”) |
 | `discover.js` | `accept()` – create a suggestion as a playlist |
 | `takeover.js` | `openTakeover()` – take over a handmade playlist |
@@ -421,8 +421,9 @@ band and cover to the Media Session (lock screen and headphone buttons on the ph
 The **song window** (`components/sheets/SongSheet.svelte`, `openSong(track)`) shows the row from the list right away
 and loads the rest from `GET /api/song`: cover, title, band (opens the band window), album, year, length; “Play”
 or “Pause”; “More like this” (`GET /api/song/more`) – similar songs play after this one (`continueWith()`), the list
-is shown in the window, “Keep as radio mix” creates a radio of the band (`startRadio()` in `lib/artist.js`: for
-`defaultOwner()`, or opens the existing one; without anyone to create it for, users go to the welcome assistant and an
+is shown in the window, “Keep as mix” creates a mix that sounds like this song (`startLike()` in `lib/song.js`:
+`examples.like` = this song, “All × Everything”, weekly, 50 songs, 3 per band; for `defaultOwner()`, or opens the
+existing one with only this song; without anyone to create it for, users go to the welcome assistant and an
 administrator – when there is no person at all – to “Add person”, `#/person/neu`); “Sound journey” opens a song search
 (`components/SongPicker.svelte`, the songs of `/api/search`, never the song itself) – the song picked is the destination,
 `GET /api/song/journey` brings the 25 songs from this song to it, each a little more like the destination, as a list to
@@ -646,6 +647,13 @@ for you”, and with
 new?” instead of music world and vibe, for `together` instead of the type the choice of whose taste counts (“What
 everyone likes – whose taste counts?”: the people other than the family, at least two – only on a playlist of the
 family).
+
+**Sounds like particular songs** (a fold above “Add or remove individual bands”, open when the playlist has examples;
+not for recap, favorite bands, album, mixtape and next episode): “Like these songs” and – once there is one – “But not
+like these”, each a list of song chips with the song search (`components/SongChips.svelte`, at most 10, a song in only
+one of the two lists). Songs there set `examples` and make the playlist a mix (`TypeField` shows the note for mixes by
+sound) and allow “All × Everything”; without a song under “Like these songs” `examples` goes, the other list waits
+in the sheet ([Mix from examples](04-playlists.md#mix-from-examples)).
 
 Smart playlists: below “Order” and “Max. songs” the switch “Add something new every week” (`weeklyNew`, on by default,
 saved only as `false`) with a hint – only where `/api/preview` reports `canGrow` (inherited minimum rating, random order,
@@ -1008,7 +1016,9 @@ playlists, “To review”, suggestions – otherwise the first pages would all 
 data copy at the end (`teardown.js`). They never trigger anything that writes to Navidrome or the NAS.
 
 Test servers get their own folder for instance registration and the run lock via `TUTTIPHON_SHARED_DIR` – otherwise
-they would register as another Tuttiphon instance in the real playlist folder (`.tuttiphon/`). In a
+they would register as another Tuttiphon instance in the real playlist folder (`.tuttiphon/`). Their playlists go into
+their own folder (`TUTTIPHON_SANDBOX`), and they only read Navidrome – applying there cannot reach the real
+Navidrome. In a
 Git worktree without `data/`, `tools/testserver.sh` copies the data of the main folder.
 
 **When testing by hand** the same applies: saving in the test copy is harmless, but don't start runs and don't

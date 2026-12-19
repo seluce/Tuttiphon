@@ -560,7 +560,8 @@ def merge_user_changes(current_cfg, incoming, m):
             if len(p["together"]) < 2:
                 p.pop("together")
                 # without members “All × Everything” would be invalid – then it becomes a mix by the own taste
-                if p.get("welt", "*") == "*" and p.get("stil", "*") == "*" and not (p.get("radio") or p.get("fav") or p.get("review")):
+                if p.get("welt", "*") == "*" and p.get("stil", "*") == "*" \
+                        and not (p.get("radio") or p.get("fav") or p.get("review") or p.get("examples")):
                     p["type"] = "mix"
                     p["mix"] = {**(p.get("mix") if isinstance(p.get("mix"), dict) else {}), "flavor": "geschmack"}
     before = sum(1 for p in current_cfg["playlists"] if p.get("person") in mine)

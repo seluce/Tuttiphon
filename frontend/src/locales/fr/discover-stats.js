@@ -424,8 +424,8 @@ export default {
     'Plus de titres comme celui-ci',
   'Similar songs from your library – they play after this one.':
     'Des titres similaires de votre bibliothèque – ils sont joués après celui-ci.',
-  'Keep as radio mix':
-    'Garder en mix radio',
+  'Keep as mix':
+    'Garder en mix',
   'Your library has nothing similar to this song.':
     'Votre bibliothèque n’a rien de semblable à ce titre.',
   'Sound journey':
@@ -538,6 +538,8 @@ export default {
     'retirer',
   '– nobody yet –':
     '– personne pour l’instant –',
+  '– no song yet –':
+    '– aucun titre pour l’instant –',
   'Search bands …':
     'Rechercher des groupes…',
   'Search songs …':
@@ -568,6 +570,8 @@ export default {
     'Chaque exécution avec son résultat – un clic affiche le journal complet.',
   'Radio · {name} created – {name} and similar bands, new every week':
     'Radio · {name} créée – {name} et des groupes similaires, renouvelée chaque semaine',
+  'Mix created – songs that sound like “{title}”, new every week':
+    'Mix créé – des titres qui sonnent comme « {title} », renouvelé chaque semaine',
   'Notifications are not allowed for Tuttiphon.':
     'Les notifications ne sont pas autorisées pour Tuttiphon.',
   'Today':

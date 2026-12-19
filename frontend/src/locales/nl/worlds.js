@@ -434,8 +434,10 @@ export default {
     'Volgorde',
   'Max. songs':
     'Max. nummers',
-  'All year in the music apps, not just in season': 'Het hele jaar in de muziek-apps, niet alleen in het seizoen',
-  'Add something new every week': 'Elke week iets nieuws toevoegen',
+  'All year in the music apps, not just in season':
+    'Het hele jaar in de muziek-apps, niet alleen in het seizoen',
+  'Add something new every week':
+    'Elke week iets nieuws toevoegen',
   'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
     'Elke week komen er nummers uit een paar albums van de bands erin bij die dit account nog nooit heeft gespeeld, ongeacht hun sterren. Eenmaal gespeeld, gaat een nummer weer weg.',
   'Add or remove individual bands':
@@ -444,6 +446,16 @@ export default {
     'Ook opnemen',
   'Never in this playlist':
     'Nooit in deze playlist',
+  'Sounds like particular songs':
+    'Klinkt als bepaalde nummers',
+  'Like these songs':
+    'Zoals deze nummers',
+  'The mix takes the songs that sound most like these – the closest more often.':
+    'De mix neemt de nummers die er het meest op lijken – de dichtstbijzijnde vaker.',
+  'But not like these':
+    'Maar niet zoals deze',
+  'What sounds about as much like one of these as like the songs above stays out.':
+    'Wat ongeveer even veel op een van deze lijkt als op de nummers hierboven, blijft weg.',
   '{n} song':
     '{n} nummer',
   '{n} songs':
@@ -528,10 +540,12 @@ export default {
     'Alleen nummers die dit account nooit heeft gespeeld – wat klinkt als zijn smaak, komt veel vaker. Standaard elke week nieuw, hoogstens één nummer per album.',
   'Album of the week: one whole album this account has never played, picked by its taste – favorite bands first – in album order. New every Monday; during the week it stays the same.':
     'Album van de week: één heel album dat dit account nooit heeft gespeeld, gekozen op zijn smaak – favoriete bands eerst – in albumvolgorde. Elke maandag nieuw; tijdens de week blijft het gelijk.',
-  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.': 'Mixtape van de week: 12 nummers van verschillende bands rond een nummer dat dit account mooi vindt – ze horen bij elkaar als een album, meestal uit dezelfde jaren, met een sterk begin en een rustig einde. Elke maandag nieuw; tijdens de week blijft hij gelijk.',
+  'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.':
+    'Mixtape van de week: 12 nummers van verschillende bands rond een nummer dat dit account mooi vindt – ze horen bij elkaar als een album, meestal uit dezelfde jaren, met een sterk begin en een rustig einde. Elke maandag nieuw; tijdens de week blijft hij gelijk.',
   'This week: {n} songs, one whole album out of {pool} never played':
     'Deze week: {n} nummers, één heel album uit {pool} nooit gespeelde',
-  'This week: {n} songs by {bands} bands, around one of {pool} liked songs': 'Deze week: {n} nummers van {bands} bands, rond een van {pool} geliefde nummers',
+  'This week: {n} songs by {bands} bands, around one of {pool} liked songs':
+    'Deze week: {n} nummers van {bands} bands, rond een van {pool} geliefde nummers',
   'Today: the next episode of {n} series':
     'Vandaag: de volgende aflevering van {n} serie',
   'Today: the next episode of each of {n} series':

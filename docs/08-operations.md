@@ -768,14 +768,19 @@ Never test against the real data. `tools/testserver.sh <port> <work-dir> [--auth
 backup), `--family` gives the copy a family entry if it has none (only in its configuration, no Navidrome account),
 turns off auto-apply and folder watch there, and starts a server with `TUTTIPHON_NO_SCHEDULER=1` on
 `127.0.0.1:<port>`. It puts the instance status and run lock into the work folder with
-`TUTTIPHON_SHARED_DIR=<work-dir>/shared`, not into the real playlist folder. With `--auth` it gives the copy a
+`TUTTIPHON_SHARED_DIR=<work-dir>/shared`, not into the real playlist folder. Playlist files go into
+`<work-dir>/sandbox` (`TUTTIPHON_SANDBOX`; the first time it copies the real playlist folder there, so the states match),
+and Navidrome is only read: the `scan` step is skipped, and every call that would change something there is refused
+with an error. With `--auth` it gives the copy a
 random administrator password with `localadmin.set_password()` if the copy has none yet (as if set in the browser),
 and prints session cookies for the local administrator and a user account
 (`--user <account>`, otherwise `TUTTIPHON_TEST_USER` from `dev.local.env`, otherwise the first account with the role
 “user” in the copied configuration).
 
-The test server works with a copy of the data, but talks to the **real** Navidrome and the **real**
-music folder. So don't trigger any writing actions there: no runs, no “Apply now”, no takeover,
-no “Keep this mix”, no covers, no Deezer without dry run. Because the test server has its own shared folder,
-no real instance locks it either. Stop it via the PID (see [Stopping](#stopping)).
+The test server works with a copy of the data, but reads the **real** Navidrome and the **real**
+music folder. Playlists and Navidrome are protected (above); lyrics, covers in album folders, conversions and the
+archive are not. So don't trigger any writing actions there: no runs, no takeover, no covers, no Deezer without dry
+run. Even with auto-apply off, a test server can apply on its own (kid-safe mode after new rude songs, see
+[Data model](02-data-model.md#state)) – that only writes into its sandbox. Because the test server has its own
+shared folder, no real instance locks it either. Stop it via the PID (see [Stopping](#stopping)).
 The browser tests use the same approach ([Interface](09-interface.md)).

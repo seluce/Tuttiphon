@@ -1034,6 +1034,81 @@ def path(cfg, lib, start_id, end_id, count=25, who=None):
     return out
 
 
+# ---------------------------------------------------------------------------- a mix from examples
+
+EXAMPLE_SONGS = 300     # a mix from examples: the songs of the mix closest to each example may come …
+EXAMPLE_SHARE = 4       # … in a small music world at most a quarter of its songs per example …
+EXAMPLE_MIN = 50        # … but at least this many
+EXAMPLE_WEIGHT = (1.4, 0.6)   # the closest to an example come this much more often, the last of its songs less often
+EXAMPLE_MARGIN = 0.1    # "but not like these": a song that sounds about as much (up to this much less) like one of them
+#                         as like its nearest example stays out
+EXAMPLE_BANDS = 10      # an example without any sound: its band and this many similar bands (radio)
+
+
+def example_song(lib, ref):
+    """Index of an example ({"id", "title", "artist"}) in the song list – by its id, otherwise (converted, moved) by band
+    and title. None when it is gone."""
+    i = lib.index_of().get(ref.get("id"))
+    if i is not None:
+        return i
+    title, artist = rules._title_key(ref.get("title")), (ref.get("artist") or "").lower()
+    if not title:
+        return None
+    return next((j for j, s in enumerate(lib.songs) if artist in ((s.get("artist") or "").lower(),
+                                                                  (lib._main_artist(s) or "").lower())
+                 and rules._title_key(s.get("title")) == title), None)
+
+
+def examples(lib, ids, ex):
+    """A mix from examples (playlist "examples": {"like": [song], "unlike": [song]}): the songs among ids that sound like
+    the examples -> {index: weight}. Every example brings its own closest songs – so a close-knit example (one band's
+    sound) does not crowd out a broad one –, the closest more often (EXAMPLE_WEIGHT). A song that sounds about as much
+    like one of the "unlike" songs as like its nearest example stays out (EXAMPLE_MARGIN). An example without any sound
+    (neither the song nor its album or band analysed): the songs of its band and of similar bands."""
+    ids = ids if isinstance(ids, frozenset) else frozenset(ids)
+    key = (ml.songs_key(lib), similar.stamp(), json.dumps(ex, sort_keys=True, ensure_ascii=False), hash(ids))
+    hit = _recall("examples", key)
+    if hit is not None:
+        return hit
+    like = [i for i in (example_song(lib, r) for r in ex.get("like", [])) if i is not None]
+    unlike = [i for i in (example_song(lib, r) for r in ex.get("unlike", [])) if i is not None]
+    k = max(EXAMPLE_MIN, min(EXAMPLE_SONGS, len(ids) // EXAMPLE_SHARE))
+    hi, lo = EXAMPLE_WEIGHT
+    idx, got = similar.index(lib), _all_batch()
+    rows = None
+    if idx is not None and got:
+        index = lib.index_of()
+        sids, batch = got
+        rows = [index.get(sid) for sid in sids]   # row of the batch -> song index (None: not in this list)
+    out, pos, neg, near = {}, None, None, []
+    for i in like:
+        vec = _sound(lib, idx, i) if rows else None
+        if vec is None:   # nothing to compare with: its band and similar bands
+            bands = set(classify.radio_artists([lib._main_artist(lib.songs[i])], lib, limit=EXAMPLE_BANDS))
+            for j in ids:
+                if lib._main_artist(lib.songs[j]) in bands:
+                    out[j] = max(out.get(j, 0.0), 1.0)
+            continue
+        close = batch.closeness(vec)
+        pos = close if pos is None else list(map(max, pos, close))
+        best = heapq.nlargest(k, ((sc, r) for r, (j, sc) in enumerate(zip(rows, close)) if j in ids))
+        near.append(best)
+    for i in unlike:
+        vec = _sound(lib, idx, i) if rows else None
+        if vec is not None:
+            close = batch.closeness(vec)
+            neg = close if neg is None else list(map(max, neg, close))
+    for best in near:
+        for rank, (_sc, r) in enumerate(best):
+            if neg is not None and neg[r] > pos[r] - EXAMPLE_MARGIN:
+                continue
+            j = rows[r]
+            out[j] = max(out.get(j, 0.0), hi - (hi - lo) * rank / max(1, k - 1))
+    for i in unlike:
+        out.pop(i, None)
+    return _remember("examples", key, out)
+
+
 def as_songs(lib, scored):
     """[(index, similarity)] -> what the plugin hands to Navidrome."""
     out = []

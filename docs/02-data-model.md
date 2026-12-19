@@ -384,7 +384,7 @@ unchanged (`rules`). The interface's playlist editor removes empty fields instea
 | `person` | string | – (required) | the person the playlist belongs to – it must exist (`_validate_owners()`). Its account owns the playlist in Navidrome; the family's playlists are public there | interface, takeover |
 | `status` | string | `aktiv` | `aktiv` (active), `pausiert` (paused) or `papierkorb` (trash); only active playlists are in Navidrome | interface |
 | `created` | date | – | creation date (`YYYY-MM-DD`); not evaluated | interface, takeover |
-| `source` | string | – | origin: `assistent`, `vorschlag`, `willkommen`, `radio`, `statistik`, `tabelle`, `eigene`, `handgemacht`; not evaluated | interface, takeover |
+| `source` | string | – | origin: `assistent`, `vorschlag`, `willkommen`, `radio`, `song`, `statistik`, `tabelle`, `eigene`, `handgemacht`; not evaluated | interface, takeover |
 | `deletedAt` | date | – | day the playlist went to the trash; the interface removes it for any other status (e.g. “Restore”). After 30 days, [long-term maintenance](05-maintenance.md#long-term-maintenance) removes the playlist; if the field is missing on a playlist in the trash, it sets it to the day of its pass | interface, long-term maintenance |
 
 **Content**
@@ -442,6 +442,13 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 |---|---|---|---|
 | `radio.seed` | list | seed bands | at least one non-empty string |
 | `radio.bands` | number | how many bands in total (including the seed bands), default 25 | whole number 1–100 |
+
+**From examples** (mix only; “All × Everything” is allowed – [Playlists](04-playlists.md#mix-from-examples))
+
+| Field | Type | Meaning | Validation |
+|---|---|---|---|
+| `examples.like` | list | songs the mix sounds like: `{id, title, artist}` – title and band find the song again when its id changed (converted, moved) | 1–10 entries (`config.EXAMPLES_MAX`); `id` text up to 100 characters, `title` and `artist` text up to 300 |
+| `examples.unlike` | list | songs it should not sound like, in the same form | 0–10 entries |
 
 **From listening** – with these fields, “All × Everything” is allowed ([Playlists](04-playlists.md#playlists-from-listening))
 
@@ -701,6 +708,7 @@ The code reads these directly from the process environment; entered in `.env`, t
 | `TUTTIPHON_FPCALC` | program file of Chromaprint's `fpcalc` for the audio fingerprints (default: `fpcalc` from the search path; Docker image: Debian package `libchromaprint-tools`) |
 | `TUTTIPHON_DOCKER` | `1` = this instance counts as Docker (otherwise only if `/.dockerenv` exists) |
 | `TUTTIPHON_SHARED_DIR` | folder for instance heartbeats and the run lock instead of `<playlist folder>/.tuttiphon/` (test servers must not touch the real playlist folder; `tools/testserver.sh` sets it) |
+| `TUTTIPHON_SANDBOX` | folder of a test server for its playlist files instead of the real playlist folder; Navidrome is only read (no scan, no sync, calls that change something are refused; `tools/testserver.sh` sets it) |
 | `TUTTIPHON_NO_SCHEDULER` | `1` = no daily refresh, no folder watch, no daily tidy-up, no per-minute instance heartbeat, no recap counter snapshot at startup (for tests). A run that is started still reports itself in `.tuttiphon/` at its start and end |
 
 `TUTTIPHON_HOSTS` and `TUTTIPHON_TRUSTED_PROXIES`, on the other hand, are read via `load_env()` – they work in the

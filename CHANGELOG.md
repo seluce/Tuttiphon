@@ -7,6 +7,13 @@ released.
 
 ## Unreleased
 
+- **Test servers** (`tools/testserver.sh`) write their playlists into their own folder and only read Navidrome – no
+  scan, no sync, every call that would change something there is refused. Before, kid-safe mode could make a test
+  server apply its playlists to the real Navidrome even with auto-apply off.
+- **Mix from examples:** in the playlist editor, “Sounds like particular songs” takes songs the mix should sound like
+  – and, if you like, songs it should not sound like. Every example brings its own closest songs, the closest come
+  more often, and the mix renews itself like any other. In the song window, “More like this” now keeps the song as such
+  a mix (“Keep as mix”) instead of a radio of the whole band; the band radio stays in the band window.
 - **Sound journey:** in the song window, pick another song – Tuttiphon builds the way there in 25 songs, each a little
   more like the destination. Listen in right away or keep it as a playlist. It keeps to your dislikes and kid-safe mode.
 - **Mixtape of the week:** a new suggestion under “For you” next to the album of the week – every Monday 12 songs of

@@ -1,7 +1,7 @@
 <!--
   Kind of playlist: smart playlist (Navidrome shuffles on every load) or mix (Tuttiphon picks the songs and renews
   the list daily/weekly/monthly – in between it stays the same, ideal for offline).
-  p is changed directly (p.type), then onchange(). Sound vibes are only available as a mix.
+  p is changed directly (p.type), then onchange(). Sound vibes and mixes from examples are only available as a mix.
 -->
 <script>
   import Field from './Field.svelte'
@@ -10,10 +10,11 @@
   import { t } from '../lib/i18n.svelte.js'
 
   let { p, onchange } = $props()
-  const sound = $derived(!!soundOf(p))
-  const ownSound = $derived(!!p.sound)   // the playlist's own sound filter, e.g. a mood from the search – not the vibe's
+  // the playlist's own sound filter (e.g. a mood from the search) or songs it sounds like – not the vibe's
+  const ownSound = $derived(!!p.sound || !!p.examples)
+  const sound = $derived(ownSound || !!soundOf(p))
 
-  // sound vibe: Navidrome cannot filter by sound -> always a mix
+  // sound vibe or songs it sounds like: Navidrome cannot filter by sound -> always a mix
   $effect.pre(() => {
     if (sound && p.type !== 'mix') {
       p.type = 'mix'

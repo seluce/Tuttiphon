@@ -144,7 +144,7 @@ def settings_key(cfg, playlist):
     # Radio bands, own sound filter and minimum length count too – only appended when set, so the fingerprint of
     # existing mixes without these fields does not change (otherwise all would be picked anew mid-period)
     extra = {k: playlist[k] for k in ("radio", "sound", "minDuration", "notPlayedDays", "together", "review", "daytime",
-                                      "unheard", "album", "episodes", "mixtape")
+                                      "unheard", "album", "episodes", "mixtape", "examples")
              if playlist.get(k) is not None}
     if extra:
         parts.append(extra)
@@ -383,6 +383,17 @@ def radio_sound(lib, pool, seeds, adjust):
         if near:
             sid = lib.songs[i]["id"]
             adjust[sid] = adjust.get(sid, 1.0) * (0.6 + 0.8 * min(1.0, max(0.0, (max(near) + 0.1) / 0.7)))
+
+
+def example_sound(lib, pool, ex, adjust):
+    """A mix from examples: weight factor by how close a song is to one of them (sonic.examples(): 1.4 for the closest
+    … 0.6) – multiplied into adjust. Songs of the pool that are not among the closest of the whole pool (songs new to the
+    account came in) count as the last."""
+    from .sonic import EXAMPLE_WEIGHT, examples
+    near = examples(lib, pool, ex)
+    for i in pool:
+        sid = lib.songs[i]["id"]
+        adjust[sid] = adjust.get(sid, 1.0) * near.get(i, EXAMPLE_WEIGHT[1])
 
 
 MORNING_POWER = 3   # like "Your sound": the sound of the mornings decides strongly
@@ -1048,6 +1059,8 @@ def _choose(cfg, base, plib, playlist, pool, never, learns, today):
             adjust[sid] = adjust.get(sid, 1.0) * f
     if playlist.get("radio"):   # radio: songs that sound like the seed bands come more often
         radio_sound(plib, both, playlist["radio"].get("seed", []), adjust)
+    if playlist.get("examples"):   # from examples: the songs closest to one of them come more often
+        example_sound(plib, both, playlist["examples"], adjust)
     if playlist.get("daytime") == "morning":   # Good morning: what sounds like the person's mornings comes much more often
         morning_sound(cfg, base, plib, both, playlist, today, adjust)
     snd = rules.sound_of(cfg, playlist) or {}

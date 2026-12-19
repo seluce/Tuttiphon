@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 
 from . import progress
+from .config import sandbox
 from .i18n import _, _s
 
 CLIENT = "tuttiphon"
@@ -83,6 +84,12 @@ def _check_url(url):
         raise NavidromeError(_("Navidrome address invalid ({url}) – it starts with http:// or https://", url=url))
 
 
+def _read_only(call):
+    """Test servers (config.sandbox()) only read Navidrome – a call that would change something there is refused."""
+    if sandbox():
+        raise NavidromeError(_("Test server: Navidrome is only read here – {call} was not sent", call=call))
+
+
 class Navidrome:
     def __init__(self, url, user, password):
         _check_url(url)
@@ -91,6 +98,8 @@ class Navidrome:
         self.url, self.user, self._password = url.rstrip("/"), user, password
 
     def call(self, endpoint, timeout=60, post=False, **params):
+        if not endpoint.startswith(("get", "search", "ping")):   # createPlaylist, setRating, startScan …
+            _read_only(endpoint)
         salt = secrets.token_hex(8)
         query = {
             "u": self.user,
@@ -235,6 +244,8 @@ class NativeApi:
         self.token = body["token"]
 
     def _raw(self, method, path, body=None, auth=True, data=None, content_type="application/json"):
+        if method != "GET" and path != "/auth/login":
+            _read_only(f"{method} {path.split('?')[0]}")
         headers = {"Content-Type": content_type, "Accept-Encoding": "gzip"}
         if auth:
             headers["X-ND-Authorization"] = f"Bearer {self.token}"

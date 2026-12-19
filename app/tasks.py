@@ -10,7 +10,7 @@ from pathlib import Path
 import traceback
 
 from . import deezer, events, instances, playlists, progress, rules
-from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_text, update_config, write_atomic
+from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_text, sandbox, update_config, write_atomic
 from .i18n import N_, _, _s, _sn, english, join, said
 from .library import CACHE
 from .navidrome import Navidrome
@@ -584,6 +584,9 @@ class TaskRunner:
         if dry_run:   # dry run: do not touch Navidrome
             self.log(_s("(dry run) Full Navidrome scan and sync skipped.") if full_scan
                      else _s("(dry run) Navidrome scan and sync skipped."))
+            return True
+        if sandbox():   # test server (tools/testserver.sh): Navidrome stays as it is
+            self.log(_s("Test server: Navidrome scan and sync skipped – Navidrome is only read here."))
             return True
         env = load_env()
         nav = admin_client(env)

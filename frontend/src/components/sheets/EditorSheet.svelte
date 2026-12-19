@@ -21,6 +21,7 @@
   import Mosaic from '../Mosaic.svelte'
   import Stack from '../Stack.svelte'
   import ArtistChips from '../ArtistChips.svelte'
+  import SongChips from '../SongChips.svelte'
   import TypeField from '../TypeField.svelte'
   import MixFields from '../MixFields.svelte'
   import Switch from '../Switch.svelte'
@@ -66,6 +67,15 @@
   const startName = p.name || ''
   const foldOpen = !raw && !!(p.addArtists.length || p.excludeArtists.length)
 
+  // a mix from examples: sounds like these songs, but not like those – “not like” only next to songs it sounds like
+  const like = $state(clone(p.examples?.like || []))
+  const unlike = $state(clone(p.examples?.unlike || []))
+  const examplesOpen = !!p.examples
+  function setExamples() {
+    if (like.length) p.examples = { like: $state.snapshot(like), ...(unlike.length ? { unlike: $state.snapshot(unlike) } : {}) }
+    else delete p.examples
+  }
+
   let counts = $state.raw(null)
   let prev = $state.raw(null)   // { res } | { invalid } | { error }
   let auto = $state('')         // automatic name from the preview
@@ -79,9 +89,14 @@
   // Favorite bands, recap, family mix and the morning from the listening clock choose on their own – “All × Everything”
   // is right there; so is a mix whose own sound filter requires instruments or themes (e.g. “calm piano music”)
   const special = $derived(p.fav ? 'fav' : p.review ? 'review' : p.together ? 'together' : null)
-  const isInvalid = () => !p.rules && !p.fav && !p.review && !p.together && !p.radio && !p.daytime && !p.unheard && !p.album && !p.mixtape && !p.episodes && !narrowsLibrary(p.sound)
-    && !(p.type === 'mix' && p.mix?.flavor === 'geschmack') && weltIds(p).length === 0 && (p.stil || '*') === '*'
+  /** “All × Everything” allowed for this kind of playlist (radio, from examples, the formats above …)? */
+  const everythingOk = () => !!(p.rules || p.fav || p.review || p.together || p.radio || p.daytime || p.unheard || p.album || p.mixtape || p.episodes || p.examples
+    || narrowsLibrary(p.sound) || (p.type === 'mix' && p.mix?.flavor === 'geschmack'))
+  const isInvalid = () => !everythingOk() && weltIds(p).length === 0 && (p.stil || '*') === '*'
   const invalid = $derived(isInvalid())
+  // “Everything” as the vibe: with a music world – or where “All × Everything” is allowed (otherwise the list would
+  // show the first vibe for a playlist that has none)
+  const withEverything = $derived(ids.length > 0 || everythingOk())
   // “What everyone likes” belongs to the family – its members are the other people
   const togetherOptions = $derived(S.config.personen.filter((x) => !x.family))
   /** For whom: the people you may create playlists for – “What everyone likes” stays with the family */
@@ -93,9 +108,9 @@
     if (next.length >= 2) p.together = next
   }
 
-  // sound vibe chosen → only available as a mix
+  // sound vibe chosen or songs it sounds like → only available as a mix
   $effect.pre(() => {
-    if (soundOf(p) && p.type !== 'mix') {
+    if ((soundOf(p) || p.examples) && p.type !== 'mix') {
       p.type = 'mix'
       p.mix ??= { size: 40, perArtist: 3, every: 'week' }
     }
@@ -347,7 +362,7 @@
       {/if}
     </Field>
     <label class="f">{t('Vibe – what plays?')}
-      <Select options={stilOptions(counts, ids.length > 0)} value={p.stil} onchange={(v) => set('stil', v)} />
+      <Select options={stilOptions(counts, withEverything)} value={p.stil} onchange={(v) => set('stil', v)} />
     </label>
     {#if mix}
       {#if p.unheard}
@@ -391,6 +406,24 @@
   {#if !raw && findStil(p.stil)?.season && S.config.settings.seasonRest !== false}
     <Switch checked={!!p.yearRound} onchange={(v) => { if (v) p.yearRound = true; else delete p.yearRound }}
       label={t('All year in the music apps, not just in season')} />
+  {/if}
+
+  {#if !raw && special !== 'review' && special !== 'fav' && !p.album && !p.mixtape && !p.episodes}
+    <details class="fold" open={examplesOpen}>
+      <summary><Icon name="sparkles" size={18} />{t('Sounds like particular songs')}</summary>
+      <div class="in">
+        <Field label={t('Like these songs')}>
+          <SongChips items={like} exclude={unlike.map((x) => x.id)} onchange={setExamples} />
+          <div class="hint">{t('The mix takes the songs that sound most like these – the closest more often.')}</div>
+        </Field>
+        {#if like.length}
+          <Field label={t('But not like these')}>
+            <SongChips items={unlike} exclude={like.map((x) => x.id)} onchange={setExamples} />
+            <div class="hint">{t('What sounds about as much like one of these as like the songs above stays out.')}</div>
+          </Field>
+        {/if}
+      </div>
+    </details>
   {/if}
 
   {#if !raw && special !== 'review'}

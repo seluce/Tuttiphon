@@ -32,6 +32,7 @@ def key_of(p):
         + (f"|daytime:{p['daytime']}" if p.get("daytime") else "") + ("|unheard" if p.get("unheard") else "") \
         + ("|album" if p.get("album") else "") + ("|episodes" if p.get("episodes") else "") \
         + ("|mixtape" if p.get("mixtape") else "") \
+        + ("|examples:" + "+".join(sorted(x.get("id", "") for x in p["examples"].get("like", []))) if p.get("examples") else "") \
         + (f"|flavor:{mix['flavor']}" if mix.get("flavor") else "")
     return f"{p.get('person')}|{w}|{p.get('stil', ALL)}|{'hits' if p.get('hits') else ''}" + ("|mix" if p.get("type") == "mix" else "") + radio + special
 
@@ -642,7 +643,7 @@ def unused_playlists(cfg, lib, only_persons=None, today=None):
 
 # What a playlist selects and orders – everything else (name, file, cover, visibility …) does not count when comparing
 CONTENT_FIELDS = ("welt", "stil", "type", "hits", "radio", "fav", "review", "together", "daytime", "unheard",
-                  "album", "episodes", "mixtape", "minRating", "minDuration", "notPlayedDays", "addArtists", "excludeArtists", "sound", "mix",
+                  "album", "episodes", "mixtape", "examples", "minRating", "minDuration", "notPlayedDays", "addArtists", "excludeArtists", "sound", "mix",
                   "sort", "sortRaw", "limit", "rulesExtra", "rulesOp", "yearRound", "weeklyNew")
 
 

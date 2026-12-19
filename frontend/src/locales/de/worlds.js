@@ -256,6 +256,11 @@ export default {
   'Add or remove individual bands': 'Einzelne Bands dazu oder raus',
   'Also include': 'Zusätzlich aufnehmen',
   'Never in this playlist': 'Nie in dieser Playlist',
+  'Sounds like particular songs': 'Klingt wie bestimmte Songs',
+  'Like these songs': 'Wie diese Songs',
+  'The mix takes the songs that sound most like these – the closest more often.': 'Der Mix nimmt die Songs, die am ehesten so klingen – die ähnlichsten öfter.',
+  'But not like these': 'Aber nicht wie diese',
+  'What sounds about as much like one of these as like the songs above stays out.': 'Was etwa so sehr nach einem davon klingt wie nach den Songs oben, bleibt draußen.',
 
   // components/MixFields.svelte – settings of a mix
   '{n} song': '{n} Song',

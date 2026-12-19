@@ -1,6 +1,6 @@
 <!--
-  Song sheet: cover, title, band, album – play, "More like this" (similar songs to listen to, kept as a radio mix on
-  request), "Sound journey" (from this song step by step to another one, kept as a fixed playlist on request), sound (tempo with its source, key with its Camelot code, the instruments and themes from the AI sound
+  Song sheet: cover, title, band, album – play, "More like this" (similar songs to listen to, kept as a mix from this
+  song on request), "Sound journey" (from this song step by step to another one, kept as a fixed playlist on request), sound (tempo with its source, key with its Camelot code, the instruments and themes from the AI sound
   analysis, moods, genres), the playlists the song appears in, and the lyrics to read along. If the lyrics have timestamps,
   they follow along while playing: the current line is highlighted, tapping a line jumps there.
   Opened via lib/song.js → openSong(track).
@@ -14,7 +14,8 @@
   import { MOODS, creatablePersons, defaultOwner } from '../../lib/state.svelte.js'
   import { closeSheet, toast } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
-  import { openArtist, startRadio } from '../../lib/artist.js'
+  import { openArtist } from '../../lib/artist.js'
+  import { startLike } from '../../lib/song.js'
   import { mmss } from '../../lib/format.js'
   import { keyName } from '../../lib/sound.svelte.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
@@ -154,7 +155,7 @@
         <TrackList tracks={more} from={t('More like this · {title}', { title: s.title })} compact />
         <div class="flex flex-wrap items-center justify-between gap-2 mt-1">
           <span class="hint">{t('Similar songs from your library – they play after this one.')}</span>
-          <button class="btn sm" onclick={() => startRadio(s.artist)}><Icon name="radio" size={15} />{t('Keep as radio mix')}</button>
+          <button class="btn sm" onclick={() => startLike({ id: track.id, title: s.title, artist: s.artist })}><Icon name="pin" size={15} />{t('Keep as mix')}</button>
         </div>
       {:else}
         <div class="hint">{t('Your library has nothing similar to this song.')}</div>

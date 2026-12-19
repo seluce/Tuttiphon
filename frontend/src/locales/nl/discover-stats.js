@@ -424,8 +424,8 @@ export default {
     'Meer zoals dit',
   'Similar songs from your library – they play after this one.':
     'Vergelijkbare nummers uit je bibliotheek – ze spelen na dit nummer.',
-  'Keep as radio mix':
-    'Bewaren als radiomix',
+  'Keep as mix':
+    'Bewaren als mix',
   'Your library has nothing similar to this song.':
     'Je bibliotheek heeft niets wat op dit nummer lijkt.',
   'Sound journey':
@@ -538,6 +538,8 @@ export default {
     'verwijderen',
   '– nobody yet –':
     '– nog niemand –',
+  '– no song yet –':
+    '– nog geen nummer –',
   'Search bands …':
     'Bands zoeken …',
   'Search songs …':
@@ -568,6 +570,8 @@ export default {
     'Elke run met zijn resultaat – een klik toont het volledige logboek.',
   'Radio · {name} created – {name} and similar bands, new every week':
     'Radio · {name} gemaakt – {name} en vergelijkbare bands, elke week nieuw',
+  'Mix created – songs that sound like “{title}”, new every week':
+    'Mix gemaakt – nummers die klinken als “{title}”, elke week nieuw',
   'Notifications are not allowed for Tuttiphon.':
     'Meldingen zijn voor Tuttiphon niet toegestaan.',
   'Today':

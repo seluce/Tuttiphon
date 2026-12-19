@@ -415,8 +415,8 @@ export default {
     'Więcej takich',
   'Similar songs from your library – they play after this one.':
     'Podobne piosenki z twojej biblioteki – grają po tej.',
-  'Keep as radio mix':
-    'Zachowaj jako mix radiowy',
+  'Keep as mix':
+    'Zachowaj jako mix',
   'Your library has nothing similar to this song.':
     'Twoja biblioteka nie ma nic podobnego do tej piosenki.',
   'Sound journey':
@@ -529,6 +529,8 @@ export default {
     'usuń',
   '– nobody yet –':
     '– jeszcze nikt –',
+  '– no song yet –':
+    '– jeszcze żadnej piosenki –',
   'Search bands …':
     'Szukaj zespołów …',
   'Search songs …':
@@ -559,6 +561,8 @@ export default {
     'Każdy przebieg z wynikiem – kliknięcie pokazuje pełny dziennik.',
   'Radio · {name} created – {name} and similar bands, new every week':
     'Utworzono Radio · {name} – {name} i podobne zespoły, nowe co tydzień',
+  'Mix created – songs that sound like “{title}”, new every week':
+    'Utworzono mix – piosenki brzmiące jak „{title}”, nowy co tydzień',
   'Notifications are not allowed for Tuttiphon.':
     'Powiadomienia nie są dozwolone dla Tuttiphon.',
   'Today':

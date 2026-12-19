@@ -4,7 +4,9 @@
 #   tools/testserver.sh <port> <work-dir> [--auth [--user <account>]] [--web <dir>] [--family]
 #
 # Copies data/ to <work-dir>/data (only the first time), switches off auto-apply and folder watching
-# there, and starts Tuttiphon without schedules on 127.0.0.1:<port>.
+# there, and starts Tuttiphon without schedules on 127.0.0.1:<port>. The server writes its playlists into
+# <work-dir>/sandbox (the first time a copy of the real playlist folder, so the states match) and only reads Navidrome:
+# no scan, no sync, every call that would change something there is refused (TUTTIPHON_SANDBOX).
 #   --auth        turn on sign-in (a random administrator password in the copy, as if set in the browser) and print
 #                 session cookies:
 #                 admin = local administrator, user = a user account (--user <account>, otherwise TUTTIPHON_TEST_USER
@@ -52,8 +54,24 @@ w["enabled"] = False; s["watch"] = w
 json.dump(c, open(p, "w"), ensure_ascii=False, indent=1)
 PY
 fi
+sandbox="$(readlink -f "$work")/sandbox"
+if [ ! -d "$sandbox" ]; then
+  mkdir -p "$sandbox"
+  env -u TUTTIPHON_SANDBOX TUTTIPHON_DATA="$data" python3 - "$sandbox" <<'PY'
+import sys
+from pathlib import Path
+from app import config, playlists
+real = playlists.playlist_dir(config.load_config())   # the real playlist folder – only read
+target = Path(sys.argv[1]) / real.name
+target.mkdir(exist_ok=True)
+if real.is_dir():
+    for f in real.iterdir():
+        if f.is_file() and not f.name.startswith("."):
+            config.write_atomic(target / f.name, config.read_bytes(f))
+PY
+fi
 if [ "$family" = 1 ]; then
-  TUTTIPHON_DATA="$data" TUTTIPHON_SHARED_DIR="$(readlink -f "$work")/shared" python3 - <<'PY'
+  TUTTIPHON_DATA="$data" TUTTIPHON_SHARED_DIR="$(readlink -f "$work")/shared" TUTTIPHON_SANDBOX="$sandbox" python3 - <<'PY'
 from app import config
 def family(c):   # as POST /api/family, without the Navidrome account (the copy never writes to Navidrome)
     if any(p.get("family") for p in c["personen"]):
@@ -67,8 +85,9 @@ config.update_config(family)
 PY
 fi
 # TUTTIPHON_SHARED_DIR: instance registration and run lock in the work dir instead of the real playlist folder
+# TUTTIPHON_SANDBOX: playlists into the work dir, Navidrome only read
 export TUTTIPHON_DATA="$data" TUTTIPHON_NO_SCHEDULER=1 TUTTIPHON_WEB="$web" \
-       TUTTIPHON_SHARED_DIR="$(readlink -f "$work")/shared"
+       TUTTIPHON_SHARED_DIR="$(readlink -f "$work")/shared" TUTTIPHON_SANDBOX="$sandbox"
 [ -n "${TUTTIPHON_BASE:-}" ] && export TUTTIPHON_BASE
 if [ "$auth" = 1 ]; then
   python3 - "$user" <<'PY'

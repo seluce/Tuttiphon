@@ -16,7 +16,7 @@ import re
 import shutil
 
 from . import fresh, mixer, progress, rules
-from .config import (BACKUP_DIR, DEFAULT_PLAYLIST_DIR, MARKER, STATE_DIR, load_config, paths, plain_playlist_file, read_text, slug,
+from .config import (BACKUP_DIR, DEFAULT_PLAYLIST_DIR, MARKER, STATE_DIR, load_config, paths, plain_playlist_file, read_text, sandbox, slug,
                      write_atomic)
 from .i18n import N_, _, _s
 from .navidrome import Navidrome, NavidromeError, native_session
@@ -30,7 +30,14 @@ MONTHS = [N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"), N_("May"), N_("Jun"), N_("
 
 def playlist_dir(cfg):
     """Playlist folder – always inside the music folder (Navidrome only reads playlists there; a bent value must not
-    write anywhere else)."""
+    write anywhere else). On a test server a folder of the same name in its sandbox instead (config.sandbox())."""
+    real = real_playlist_dir(cfg)
+    box = sandbox()
+    return box / real.name if box else real
+
+
+def real_playlist_dir(cfg):
+    """The playlist folder Navidrome reads – on a test server too (relative paths in .m3u)."""
     p = paths(cfg)
     music, path = p["music"].resolve(), p["playlists"].resolve()
     if path == music or music in path.parents:
@@ -288,8 +295,9 @@ def plan(cfg, ctx, log=None, failed=None):
 
 def music_root_rel(cfg):
     """Path from the playlist folder to the music root (for relative paths in .m3u)."""
-    # both resolved – playlist_dir() already is; through a symlink the path would otherwise lead out of the library
-    return os.path.relpath(paths(cfg)["music"].resolve(), playlist_dir(cfg)).replace(os.sep, "/")
+    # both resolved – real_playlist_dir() already is; through a symlink the path would otherwise lead out of the
+    # library. The real folder also on a test server: its .m3u stay the same as in Navidrome's folder.
+    return os.path.relpath(paths(cfg)["music"].resolve(), real_playlist_dir(cfg)).replace(os.sep, "/")
 
 
 def render(cfg, ctx, p, nsp, keep=False, order=None):

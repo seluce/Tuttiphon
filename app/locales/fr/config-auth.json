@@ -115,6 +115,7 @@
  "config: playlist '{id}': “album of the week” only exists as a mix": "config : playlist '{id}' : « Album de la semaine » n’existe qu’en mix",
  "config: playlist '{id}': “next episode” only exists as a mix": "config : playlist '{id}' : « Prochain épisode » n’existe qu’en mix",
  "config: playlist '{id}': “mixtape of the week” only exists as a mix": "config : playlist '{id}' : « Mixtape de la semaine » n’existe qu’en mix",
+ "config: playlist '{id}': a mix from examples needs 1 to {n} songs it sounds like": "config : playlist '{id}' : un mix à partir d’exemples a besoin de 1 à {n} titres auxquels il ressemble",
  "This is the family's account – it plays the family playlists on shared devices. Please sign in with your own account.": "C’est le compte de la famille – il sert à lire les playlists de la famille sur les appareils partagés. Veuillez vous connecter avec votre propre compte.",
  "config: there can only be one family": "config : il ne peut y avoir qu’une seule famille",
  "config: person '{id}' needs a Navidrome account": "config : la personne '{id}' a besoin d’un compte Navidrome",

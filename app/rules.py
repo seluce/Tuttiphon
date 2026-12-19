@@ -331,6 +331,22 @@ def is_mix(playlist):
     return playlist.get("type") == "mix"
 
 
+EXAMPLES_SHOWN = 3   # titles of a mix's examples in its description in Navidrome (in its name: 2)
+
+
+def example_titles(songs, limit=2):
+    """“Only Time” & “Numb” … – the titles of a mix's examples for its name and description (server language)."""
+    titles = [_s("“{word}”", word=x.get("title") or "?") for x in songs or []]
+    shown = titles[:limit]
+    text = ", ".join(shown[:-1]) + " & " + shown[-1] if len(shown) > 1 else "".join(shown)
+    return text + (" …" if len(titles) > limit else "")
+
+
+def example_names(songs):
+    """[“Only Time” by Enya, …] – the examples of a mix for its summary."""
+    return [_("“{title}” by {artist}", title=x.get("title") or "?", artist=x.get("artist") or "?") for x in songs or []]
+
+
 def playlist_name(cfg, playlist):
     if playlist.get("name"):
         return playlist["name"]
@@ -343,6 +359,12 @@ def playlist_name(cfg, playlist):
     if playlist.get("radio"):
         seeds = playlist["radio"].get("seed", [])
         return prefix + "Radio · " + " & ".join(seeds[:2]) + (" …" if len(seeds) > 2 else "")
+    if playlist.get("examples"):   # "Sounds like “Only Time” & “Numb” …" – a music world or vibe after it
+        parts = [" + ".join(_find(cfg["welten"], w)["name"] for w in welt_ids(playlist))]
+        if playlist.get("stil", ALL) != ALL:
+            parts.append(_find(cfg["stile"], playlist["stil"])["name"])
+        return prefix + " · ".join([_s("Sounds like {songs}", songs=example_titles(playlist["examples"].get("like")))]
+                                   + [x for x in parts if x])
     if is_mix(playlist):
         welten = [_find(cfg["welten"], w)["name"] for w in welt_ids(playlist)]
         stil = None if playlist.get("stil", ALL) == ALL else _find(cfg["stile"], playlist["stil"])["name"]
@@ -378,6 +400,11 @@ def describe(cfg, playlist):
     text = f"{' + '.join(welten) or cfg['settings'].get('allName', _s('All'))} × {stil or _s('Everything')}"
     if playlist.get("radio"):
         text = _s("{bands} and similar bands", bands=" & ".join(playlist["radio"].get("seed", [])))
+    ex = playlist.get("examples")
+    if ex:
+        like = example_titles(ex.get("like"), EXAMPLES_SHOWN)
+        text = _s("songs like {songs}, not like {other}", songs=like, other=example_titles(ex["unlike"], EXAMPLES_SHOWN)) \
+            if ex.get("unlike") else _s("songs like {songs}", songs=like)
     if playlist.get("fav"):
         text = _s("New from the favorite bands, last {days} days", days=int(playlist["fav"].get("days") or 60))
     if playlist.get("together"):
@@ -1147,6 +1174,13 @@ def summary(cfg, playlist, ctx=None):
         return [_("Recap: the {n} most played songs from {start:%b %-d} to {end:%b %-d, %Y}, most played first",
                   n=options(playlist)["size"], start=start, end=end),
                 _("Changes by itself on the first of the month – it always stays one playlist")]
+    ex = playlist.get("examples")
+    if ex:
+        lines.append(_("Sounds like {songs} – the songs closest to them in sound come, the closest more often",
+                       songs=join_and(example_names(ex.get("like")))))
+        if ex.get("unlike"):
+            lines.append(_("But not like {songs} – what sounds about as much like them stays out",
+                           songs=join_and(example_names(ex["unlike"]))))
     if playlist.get("radio"):
         lines.append(_("Radio: {seeds} – plus up to {n} similar bands from your library (according to ListenBrainz and "
                        "Deezer, otherwise by genres)", seeds=" & ".join(playlist["radio"].get("seed", [])), n=playlist["radio"].get("bands") or 25))
@@ -1335,14 +1369,21 @@ def sound_of(cfg, playlist):
 
 
 def apply_sound(cfg, lib, playlist, ids):
-    """Only songs whose sound matches the filter (sound analysis + the mood of the band tags)."""
+    """Only songs whose sound matches the filter (sound analysis + the mood of the band tags) – in a mix from examples
+    only those that sound like them (sonic.examples())."""
     snd = sound_of(cfg, playlist)
-    if not snd:
+    ex = playlist.get("examples")
+    if not snd and not ex:
         return ids
     if not ids:
         return frozenset()
-    fits = _sound_matches(lib, snd)
-    return frozenset(i for i in ids if i in fits)
+    if snd:
+        fits = _sound_matches(lib, snd)
+        ids = frozenset(i for i in ids if i in fits)
+    if ex:
+        from .sonic import examples
+        ids = frozenset(examples(lib, ids, ex))
+    return ids
 
 
 _sound_memo = OrderedDict()   # (song list, measurements, filter) -> songs that fit

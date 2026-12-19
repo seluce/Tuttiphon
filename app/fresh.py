@@ -136,10 +136,10 @@ def _stars(song):
 
 def _near(cfg, plib, playlist, ctx, ids, played):
     """Songs by bands similar to those of the mix that are not in its music worlds. Children's music and other separate
-    worlds keep to themselves, a radio has its similar bands already."""
+    worlds keep to themselves, a radio has its similar bands already, a mix from examples goes by their sound."""
     from . import classify, rules
     worlds = [w for w in cfg["welten"] if w["id"] in rules.welt_ids(playlist)]
-    if not worlds or playlist.get("radio") or any(w.get("separate") for w in worlds):
+    if not worlds or playlist.get("radio") or playlist.get("examples") or any(w.get("separate") for w in worlds):
         return frozenset()
     songs, count, plays = plib.songs, Counter(), Counter()
     for i in ids:
