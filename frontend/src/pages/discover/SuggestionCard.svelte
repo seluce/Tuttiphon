@@ -92,8 +92,8 @@
     {@render x(true)}
   </div>
 {:else}
-  {@const p = s.playlist}
-  {@const mix = p.type === 'mix'}
+  {const p = $derived(s.playlist)}
+  {const mix = $derived(p.type === 'mix')}
   <div class="scard" data-guide="vorschlag">
     <div class="relative min-w-0">
       <Mosaic covers={s.covers} marks={plEmoji(p)} />

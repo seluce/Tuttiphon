@@ -24,7 +24,7 @@
 <Card title={t('Accounts & passwords')} icon="users" guide="passwoerter">
   {#each env.users || [] as u (u.name)}
     <!-- works = stored and not rejected by Navidrome the last time it was used (rejected: changed in Navidrome) -->
-    {@const works = u.ok && !u.rejected}
+    {const works = $derived(u.ok && !u.rejected)}
     <div class="member-row">
       <Icon name={works ? 'check' : u.ok ? 'alert' : 'lock'} size={18} class={works ? 'ok-t' : 'warn-t'} />
       <div class="flex-1 min-w-0">

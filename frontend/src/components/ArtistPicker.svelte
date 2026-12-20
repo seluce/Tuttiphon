@@ -39,7 +39,7 @@
   {#if open && items.length}
     <div class="search-results">
       {#each items as [a, n, id], i (a)}
-        <div class="sr-item" class:sel={i === Math.min(sel, items.length - 1)} role="option" aria-selected={i === sel} tabindex="-1"
+        <div class={['sr-item', { sel: i === Math.min(sel, items.length - 1) }]} role="option" aria-selected={i === sel} tabindex="-1"
           onmousedown={(e) => { e.preventDefault(); pick(a) }}>
           <Avatar name={a} {id} size={34} />
           <div class="ell"><div class="ell">{a}</div><div class="tiny muted">{plural(n, 'song', 'songs')}</div></div>

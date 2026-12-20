@@ -20,10 +20,10 @@
 
 <div class="tracks">
   {#each tracks as tr, i (i)}
-    {@const on = isCurrent(tr.id)}
+    {const on = $derived(isCurrent(tr.id))}
     <!-- the whole row plays: a button lies over it; band name and "…" are buttons of their own above it
          (no buttons inside a button) -->
-    <div class="trk play-row" class:compact class:on class:hide-m={folded && i >= fold}>
+    <div class={['trk play-row', { compact, on, 'hide-m': folded && i >= fold }]}>
       <button type="button" class="hit" aria-label={t('Play {title}', { title: tr.title })} onclick={() => playList(tracks, i, from)}></button>
       {#if !compact}
         <span class="no">

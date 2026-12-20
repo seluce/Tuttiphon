@@ -207,11 +207,17 @@ test.describe('Back button and updates', () => {
     await expect(page).toHaveURL(/#\/playlists$/)
   })
 
-  test('a page whose file is gone (update in between) offers a reload', async ({ page }) => {
-    // the file of the help page cannot be loaded – as after an update while the app was open
-    await page.route(/\/assets\/Help-[^/]*\.js$/, (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: '' }))
-    await visit(page, '#/hilfe')
-    await expect(page.getByText('Diese Seite konnte nicht geladen werden')).toBeVisible({ timeout: 15000 })
-    await expect(page.getByRole('button', { name: 'Neu laden' })).toBeVisible()
+  test.describe('the file of a page is gone', () => {
+    // page.route() does not see what the app's service worker fetches – once it controls the page, it would load the
+    // file past the route
+    test.use({ serviceWorkers: 'block' })
+
+    test('a page whose file is gone (update in between) offers a reload', async ({ page }) => {
+      // the file of the help page cannot be loaded – as after an update while the app was open
+      await page.route(/\/assets\/Help-[^/]*\.js$/, (r) => r.fulfill({ status: 404, contentType: 'text/plain', body: '' }))
+      await visit(page, '#/hilfe')
+      await expect(page.getByText('Diese Seite konnte nicht geladen werden')).toBeVisible({ timeout: 15000 })
+      await expect(page.getByRole('button', { name: 'Neu laden' })).toBeVisible()
+    })
   })
 })

@@ -11,8 +11,8 @@
 
 <div class="toggles">
   {#each stile as s (s.id)}
-    {@const on = p.likes.stile.includes(s.id)}
-    <button class="toggle" class:on aria-pressed={on}
+    {const on = $derived(p.likes.stile.includes(s.id))}
+    <button class={['toggle', { on }]} aria-pressed={on}
       onclick={() => { toggleIn(p.likes.stile, s.id); onchange() }}><Glyph value={s.icon} size={15} class="mr-1.5" />{s.name}{#if on}<Icon name="check" size={15} />{/if}</button>
   {/each}
 </div>

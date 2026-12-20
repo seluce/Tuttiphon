@@ -62,7 +62,7 @@
   <Row full label={t('Providers & order')} hint={t('Asked in order; synced lyrics win – if the first finds only plain text, Tuttiphon asks the next ones for a synced version.')}>
     <div class="grid gap-1.5">
       {#each ly.providers as pv, i (pv.id)}
-        {@const [name, desc] = PROVIDERS[pv.id] || [pv.id, '']}
+        {const [name, desc] = $derived(PROVIDERS[pv.id] || [pv.id, ''])}
         <SecItem on={pv.on} onswitch={(v) => { pv.on = v; changed() }} rank={i + 1} label={name} {desc}>
           <MoveButtons list={ly.providers} {i} />
         </SecItem>

@@ -22,8 +22,8 @@
 </script>
 
 {#snippet card(p)}
-  {@const n = countOf(p)}
-  {@const welten = weltenOf(p)}
+  {const n = $derived(countOf(p))}
+  {const welten = $derived(weltenOf(p))}
   <a class="card no-underline grid gap-3.5 transition-[border-color] duration-200" href="#/person/{p.id}">
     <div class="flex gap-3.5 items-center">
       <PersonAvatar {p} size={64} />

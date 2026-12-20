@@ -77,9 +77,9 @@
   <div class="btns justify-between mb-1.5">
     {#if people.length > 1}
       <div class="seg">
-        <button class:on={filter === 'alle'} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
+        <button class={{ on: filter === 'alle' }} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
         {#each people as p (p.id)}
-          <button class:on={filter === p.id} onclick={() => (filter = p.id)}>
+          <button class={{ on: filter === p.id }} onclick={() => (filter = p.id)}>
             <Glyph value={p.icon} size={15} />{admin ? p.name : p.family ? t('Family') : t('Yours')}
           </button>
         {/each}

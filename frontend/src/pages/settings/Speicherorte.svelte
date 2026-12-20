@@ -56,7 +56,7 @@
 <Card title={t('Where is what?')} icon="drive">
   <p class="muted small">{t('Normally everything fits on its own. In the Docker container you set the folders as volumes in docker-compose.yaml – then they are shown here for viewing only.')}</p>
   {#each Object.entries(LABEL) as [key, [icon, label, hint]] (key)}
-    {@const i = info[key] || {}}
+    {const i = $derived(info[key] || {})}
     <div class="grid grid-cols-[32px_minmax(0,1fr)] gap-3.5 py-3 border-t border-line">
       <div class="hi"><Icon name={icon} size={18} /></div>
       <div class="min-w-0 grid gap-1.5">

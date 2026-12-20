@@ -172,7 +172,7 @@
 {#snippet check()}<span class="ck"><Icon name="check" size={16} /></span>{/snippet}
 
 {#snippet opt(id, label, n, icon = undefined)}
-  <button class="toggle" class:on={d.stil === id} disabled={n === 0} onclick={() => (d.stil = id)}>
+  <button class={['toggle', { on: d.stil === id }]} disabled={n === 0} onclick={() => (d.stil = id)}>
     {#if icon !== undefined}<Glyph value={icon} size={15} class={TG} />{/if}{label}
     {#if n != null}<span class="n">{fmt(n)}</span>{/if}
   </button>
@@ -186,7 +186,7 @@
     <div class="stepper" {@attach showChosen(step)}>
       {#each STEPS as label, i (i)}
         {#if i >= first}
-          <button class:on={i === step} class:done={i < step} onclick={() => { if (i <= 2 || valid) show(i) }}>
+          <button class={{ on: i === step, done: i < step }} onclick={() => { if (i <= 2 || valid) show(i) }}>
             <span class="n">{i < step ? '✓' : i + 1 - first}</span>{label}
           </button>
         {/if}
@@ -197,7 +197,7 @@
       {#if step === 0}
         <div class="pick g-cards grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
           {#each persons as p (p.id)}
-            <button class="pickcard person" class:on={d.person === p.id} onclick={() => { d.person = p.id; counts = null; show(1) }}>
+            <button class={['pickcard person', { on: d.person === p.id }]} onclick={() => { d.person = p.id; counts = null; show(1) }}>
               {@render check()}
               <PersonAvatar {p} size={72} />
               <h3>{p.name}</h3>
@@ -211,7 +211,7 @@
       {:else if step === 1}
         <p class="muted mb-4">{t('Who should play? Choose one or more music worlds – or “All” for the whole library.')}</p>
         <div class="pick g-cards worlds max-mobile:grid-cols-2 max-mobile:gap-2.5">
-          <button class="pickcard" class:on={!ids.length} onclick={() => { d.welt = []; counts = null }}>
+          <button class={['pickcard', { on: !ids.length }]} onclick={() => { d.welt = []; counts = null }}>
             {@render check()}
             <div class="collage" style:background={'var(--grad)'}>
               <div class="on-top"><span class="ico"><Glyph value="globe" size={28} /></span><h3>{t('All')}</h3></div>
@@ -224,8 +224,8 @@
             </div>
           </button>
           {#each sorted as w (w.id)}
-            {@const wi = info[w.id]}
-            <button class="pickcard" class:on={ids.includes(w.id)} onclick={() => toggleWelt(w.id)}>
+            {const wi = $derived(info[w.id])}
+            <button class={['pickcard', { on: ids.includes(w.id) }]} onclick={() => toggleWelt(w.id)}>
               {@render check()}
               <Collage artists={wi?.artists || []} icon={w.icon} title={w.name} />
               <div class="pbody">
@@ -239,7 +239,7 @@
           {/each}
         </div>
       {:else if step === 2}
-        {@const c = counts || {}}
+        {const c = $derived(counts || {})}
         <p class="muted mb-4">{t('What should play? The numbers show how many songs match each one.')}</p>
         <div class="grid gap-[22px]">
           {#if ids.length}<div class="toggles">{@render opt('*', t('Everything from the music world'), c['*'])}</div>{/if}

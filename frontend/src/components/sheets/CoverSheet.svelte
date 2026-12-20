@@ -103,13 +103,13 @@
     <p class="muted small">{t('The image appears in Navidrome and – after the next sync – in the music apps. Tuttiphon renews designed covers by itself when the playlist changes – so for mixes with every new selection.')}</p>
     <div class="cover-grid">
       {#each Object.entries(styles || {}) as [k, label] (k)}
-        <button type="button" class="cover-opt" class:on={current === k} class:busy={busyKey === k} disabled={busy || loaded[k] === 'err'}
+        <button type="button" class={['cover-opt', { on: current === k, busy: busyKey === k }]} disabled={busy || loaded[k] === 'err'}
           onclick={() => apply(k)}>
-          <div class="ph" class:skel={!loaded[k]}>
+          <div class={['ph', { skel: !loaded[k] }]}>
             {#if loaded[k] === 'err'}
               <span class="tiny muted p-2.5 text-center">{t('not possible here')}</span>
             {:else}
-              <img alt={label} class:hidden={!loaded[k]} src="/cover?id={encodeURIComponent(id)}&style={k}&t={stamp}"
+              <img alt={label} class={{ hidden: !loaded[k] }} src="/cover?id={encodeURIComponent(id)}&style={k}&t={stamp}"
                 onload={() => (loaded[k] = 'ok')} onerror={() => (loaded[k] = 'err')} />
             {/if}
           </div>
@@ -122,7 +122,7 @@
       {/each}
     </div>
     <div class="btns">
-      <button class="btn" class:primary={current === 'eigenes'} disabled={busy} onclick={() => file.click()}>
+      <button class={['btn', { primary: current === 'eigenes' }]} disabled={busy} onclick={() => file.click()}>
         <Icon name="upload" size={17} />{current === 'eigenes' ? t('Another own image') : t('Upload own image')}
       </button>
       {#if current || ('format' in (styles || {}) && !p.cover)}<!-- a format: decline its cover before it first comes -->

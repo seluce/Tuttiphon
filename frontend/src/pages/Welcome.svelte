@@ -208,7 +208,7 @@
           <Field label={t('Your color')}>
             <div class="toggles">
               {#each COLORS as c, i (c)}
-                <button type="button" class="toggle swatch" class:on={p.color === c} aria-label={t('Color {n}', { n: i + 1 })} style:background={c} onclick={() => (p.color = c)}></button>
+                <button type="button" class={['toggle swatch', { on: p.color === c }]} aria-label={t('Color {n}', { n: i + 1 })} style:background={c} onclick={() => (p.color = c)}></button>
               {/each}
             </div>
           </Field>
@@ -224,7 +224,7 @@
           {/if}
           <div class="pick g-cards">
             {#each weltenSorted as w (w.id)}
-              <button class="pickcard" class:on={p.likes.welten.includes(w.id)} onclick={() => toggleWelt(w.id)}>
+              <button class={['pickcard', { on: p.likes.welten.includes(w.id) }]} onclick={() => toggleWelt(w.id)}>
                 <span class="ck"><Icon name="check" size={14} /></span>
                 <Collage artists={info[w.id]?.artists || []} icon={w.icon} title={w.name} />
                 <div class="pbody"><span class="muted small ell">{(info[w.id]?.artists || []).slice(0, 3).map((a) => a[0]).join(', ')}</span></div>
@@ -243,8 +243,8 @@
           {/if}
           <div class="agrid">
             {#each bandList as [name, , id] (name)}
-              {@const on = p.likes.artists.includes(name)}
-              <button class="acard" class:on onclick={() => toggleBand(name)}>
+              {const on = $derived(p.likes.artists.includes(name))}
+              <button class={['acard', { on }]} onclick={() => toggleBand(name)}>
                 <Avatar {name} {id} size={72} />
                 <div class="nm">{name}</div>
                 {#if on}<span class="acheck"><Icon name="check" size={14} /></span>{/if}
@@ -282,7 +282,7 @@
             <p class="hint mb-4">{t('“Mix” means: it regularly puts itself together anew and stays the same in between – ideal for downloading in your music app. Navidrome reshuffles the others every time they are played.')}</p>
             <div class="pick g-cards">
               {#each offers as x (x.key)}
-                <button class="pickcard" class:on={picks.has(x.key)} onclick={() => togglePick(x.key)}>
+                <button class={['pickcard', { on: picks.has(x.key) }]} onclick={() => togglePick(x.key)}>
                   <span class="ck"><Icon name="check" size={14} /></span>
                   <div class="grid grid-cols-[72px_minmax(0,1fr)] gap-3 p-3 items-center">
                     <Mosaic covers={x.covers} marks={plEmoji(x.playlist)} />

@@ -211,7 +211,7 @@
         {#if searchOpen && found.length}
           <div class="search-results">
             {#each found as x, k (x.kind + (x.b ?? x.i))}
-              <div class="sr-item" class:sel={k === Math.min(sel, found.length - 1)} role="option" aria-selected={k === sel} tabindex="-1"
+              <div class={['sr-item', { sel: k === Math.min(sel, found.length - 1) }]} role="option" aria-selected={k === sel} tabindex="-1"
                 onmousedown={(e) => { e.preventDefault(); choose(x) }}>
                 <Icon name={x.kind === 'band' ? 'users' : 'music'} size={17} class="muted shrink-0" />
                 <div class="ell">
@@ -224,11 +224,11 @@
         {/if}
       </div>
       {#if mine}
-        <button type="button" class="toggle" class:on={heardOn} aria-pressed={heardOn} disabled={heardLoading} onclick={toggleHeard}>
+        <button type="button" class={['toggle', { on: heardOn }]} aria-pressed={heardOn} disabled={heardLoading} onclick={toggleHeard}>
           <Icon name={heardLoading ? 'loader' : 'headphones'} size={16} class={heardLoading ? 'animate-spin' : ''} />{t('What I listen to')}
         </button>
       {/if}
-      <button type="button" class="toggle" class:on={lasso} aria-pressed={lasso} onclick={toggleLasso}>
+      <button type="button" class={['toggle', { on: lasso }]} aria-pressed={lasso} onclick={toggleLasso}>
         <Icon name="lasso" size={16} />{t('Mark an area')}
       </button>
     </div>

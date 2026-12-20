@@ -33,7 +33,7 @@
 <div class="card">
   <div class="card-head">
     <h2><span class="hi"><Icon name="check-circle" size={18} /></span>{t('Getting started')}</h2>
-    <span class="pill" class:ok={done === items.length}>{t('{done} of {total}', { done, total: items.length })}</span>
+    <span class={['pill', { ok: done === items.length }]}>{t('{done} of {total}', { done, total: items.length })}</span>
   </div>
   <div class="progress h-1.5"><i style="width:{(done / items.length) * 100}%"></i></div>
   <div class="grid gap-1 mt-3">

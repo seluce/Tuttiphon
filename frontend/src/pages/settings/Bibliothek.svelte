@@ -53,7 +53,7 @@
             <span class="flex-1 min-w-0">{c.title}<span class="block tiny muted font-normal">{c.text}</span>
               {#if unfinished(c)}<span class="block tiny muted font-normal">{t('So far {done} of {total} songs compared – the rest follows night after night.', { done: fmt(c.progress.done), total: fmt(c.progress.total) })}</span>{/if}
             </span>
-            <span class="pill" class:ok={!c.count && !unfinished(c)}>{c.count ? fmt(c.count) : unfinished(c) ? t('none so far') : t('all good')}</span>
+            <span class={['pill', { ok: !c.count && !unfinished(c) }]}>{c.count ? fmt(c.count) : unfinished(c) ? t('none so far') : t('all good')}</span>
           </summary>
           {#if c.items.length}
             <div class="in">

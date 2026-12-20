@@ -7,6 +7,8 @@ released.
 
 ## Unreleased
 
+- **All packages up to date:** the interface, the Docker image and the Navidrome plugin are built with the current
+  versions of their packages. Nothing changes in how Tuttiphon works.
 - **Sound map:** a new page, reached from Discover – every song of the library as a dot, what sounds alike lies
   close together, the colours are the music worlds. Tap a dot to listen; the search zooms onto a band or a song;
   “What I listen to” lights up the songs you have played; draw a line around an area and keep it as a mix that sounds

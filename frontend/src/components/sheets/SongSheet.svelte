@@ -227,12 +227,12 @@
       {#if synced}
         <div class="lyrics live" {@attach follow}>
           {#each synced as [ms, line], i (i)}
-            <button type="button" class="ln" class:now={i === cur} class:past={i < cur} onclick={() => playAt(s, ms / 1000)}>{line || '♪'}</button>
+            <button type="button" class={['ln', { now: i === cur, past: i < cur }]} onclick={() => playAt(s, ms / 1000)}>{line || '♪'}</button>
           {/each}
         </div>
         {#if !on}<div class="hint">{t('The lyrics follow along while playing. Tap a line to jump there.')}</div>{/if}
       {:else if d.lyrics}
-        <div class="lyrics" class:clamped={!full && lines.length > 14}>
+        <div class={['lyrics', { clamped: !full && lines.length > 14 }]}>
           {#each lines as l, i (i)}<p>{l}</p>{/each}
         </div>
         {#if lines.length > 14}

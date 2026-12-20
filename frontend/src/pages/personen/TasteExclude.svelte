@@ -33,8 +33,8 @@
     : t('Music that plays on {name}’s account for someone else – e.g. children’s music. It stays in the family playlists, but {name}’s discoveries, album of the week, own sound and good morning follow {name}’s own music.', { name: p.name })}</p>
   <div class="toggles">
     {#each shown as w (w.id)}
-      {@const on = list.includes(w.id)}
-      <button class="toggle" class:on aria-pressed={on} onclick={() => toggle(w.id)}>
+      {const on = $derived(list.includes(w.id))}
+      <button class={['toggle', { on }]} aria-pressed={on} onclick={() => toggle(w.id)}>
         <Glyph value={w.icon} size={15} class="mr-1.5" />{w.name}{#if on}<Icon name="check" size={15} />{/if}
       </button>
     {/each}

@@ -212,7 +212,7 @@
 </aside>
 
 <div class="app" inert={!!O.sheet}>
-  <header class="topbar" class:scrolled>
+  <header class={['topbar', { scrolled }]}>
     <div class="mobile-brand">{@render brand(18)}</div>
     {#if S.config}<Search />{/if}
     <TaskBar chip />

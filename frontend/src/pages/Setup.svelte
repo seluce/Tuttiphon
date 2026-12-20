@@ -116,7 +116,7 @@
 
   <div class="stepper" {@attach showChosen(step)}>
     {#each STEPS as label, i (i)}
-      <button class:on={i === step} class:done={i < step} disabled={i > 0 && locked} onclick={() => show(i)}>
+      <button class={{ on: i === step, done: i < step }} disabled={i > 0 && locked} onclick={() => show(i)}>
         <span class="n">{i < step ? '✓' : i + 1}</span>{label}
       </button>
     {/each}

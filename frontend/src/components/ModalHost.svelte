@@ -10,7 +10,7 @@
 
 <!-- {#each} instead of {#if}: when closing, m stays valid until the dialog is torn down -->
 {#each O.modal ? [O.modal] : [] as m (m)}
-  <dialog {@attach show} class="modal" class:wide={m.wide} aria-label={m.title}
+  <dialog {@attach show} class={['modal', { wide: m.wide }]} aria-label={m.title}
     oncancel={(e) => { e.preventDefault(); closeModal('cancel') }}>
     <form class="flex flex-col max-h-[88vh]" onsubmit={(e) => { e.preventDefault(); if (primary) closeModal(primary.value) }}>
       <div class="flex justify-between items-center gap-2.5 px-[22px] pt-[18px] pb-2">
@@ -25,9 +25,9 @@
         <div class="flex gap-2.5 justify-end px-[22px] py-3.5 border-t border-line flex-wrap">
           {#each m.buttons as b (b.value)}
             {#if b === primary}
-              <button type="submit" class="btn primary" class:danger={b.danger}>{b.label}</button>
+              <button type="submit" class={['btn primary', { danger: b.danger }]}>{b.label}</button>
             {:else}
-              <button type="button" class="btn" class:danger={b.danger} onclick={() => closeModal(b.value)}>{b.label}</button>
+              <button type="button" class={['btn', { danger: b.danger }]} onclick={() => closeModal(b.value)}>{b.label}</button>
             {/if}
           {/each}
         </div>

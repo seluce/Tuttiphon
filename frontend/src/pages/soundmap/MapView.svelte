@@ -238,7 +238,7 @@
 </script>
 
 <div class="map" bind:this={box}>
-  <canvas bind:this={canvas} class:lasso role="img" aria-label={t('Sound map')}
+  <canvas bind:this={canvas} class={{ lasso }} aria-label={t('Sound map')}
     onpointerdown={pointerdown} onpointermove={pointermove} onpointerup={pointerup} onpointercancel={pointerup}
     onpointerleave={() => (tip = null)}></canvas>
   <div class="zoom">

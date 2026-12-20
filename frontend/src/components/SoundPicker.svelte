@@ -36,7 +36,7 @@
   <Field label={themes ? t('Themes – one of them is enough') : t('Instruments – one of them is enough')}>
     <div class="toggles">
       {#each shown as x (x.id)}
-        <button type="button" class="toggle" class:on={chosen.has(x.id)} aria-pressed={chosen.has(x.id)} onclick={() => toggle(x.id)}>
+        <button type="button" class={['toggle', { on: chosen.has(x.id) }]} aria-pressed={chosen.has(x.id)} onclick={() => toggle(x.id)}>
           {x.label}{#if x.songs}<span class="n">{fmt(x.songs)}</span>{/if}
         </button>
       {/each}

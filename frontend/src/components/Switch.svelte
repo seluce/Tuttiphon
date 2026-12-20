@@ -7,5 +7,5 @@
 <label class="switch" {title}>
   <input type="checkbox" {checked} {disabled}
     onchange={(e) => { checked = e.currentTarget.checked; onchange?.(checked) }} />
-  {#if label}<span class:sr-only={hidelabel}>{label}</span>{/if}
+  {#if label}<span class={{ 'sr-only': hidelabel }}>{label}</span>{/if}
 </label>

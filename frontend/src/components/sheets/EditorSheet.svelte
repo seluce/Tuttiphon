@@ -247,7 +247,7 @@
   {:else if prev?.error}
     <div class="err-t col-span-2">{prev.error}</div>
   {:else if prev?.res}
-    {@const res = prev.res}
+    {const res = $derived(prev.res)}
     <Mosaic covers={res.covers} />
     <div class="grid gap-1.5 min-w-0">
       <h2 class="ell">{p.name || res.name}</h2>
@@ -285,7 +285,7 @@
     <Field label={t('For whom?')}>
       <div class="seg">
         {#each owners as x (x.id)}
-          <button type="button" class:on={p.person === x.id} onclick={() => (p.person = x.id)}>
+          <button type="button" class={{ on: p.person === x.id }} onclick={() => (p.person = x.id)}>
             <Glyph value={x.icon} size={15} class="mr-1.5" />{x.name}
           </button>
         {/each}
@@ -336,7 +336,7 @@
       <Field label={t('What everyone likes – whose taste counts?')}>
         <div class="toggles">
           {#each togetherOptions as x (x.id)}
-            <button type="button" class="toggle" class:on={p.together.includes(x.id)} onclick={() => toggleTogether(x.id)}>
+            <button type="button" class={['toggle', { on: p.together.includes(x.id) }]} onclick={() => toggleTogether(x.id)}>
               <Glyph value={x.icon} size={15} class="mr-1.5" />{x.name}
             </button>
           {/each}
@@ -350,9 +350,9 @@
     {#if withThemes}<SoundPicker kind="themes" value={p.sound?.themes || []} onchange={(ids) => setSound('themes', ids)} />{/if}
     <Field label={t('Music world – who plays? You can pick several.')}>
       <div class="toggles">
-        <button type="button" class="toggle" class:on={!ids.length} onclick={() => (p.welt = '*')}><Glyph value="globe" size={15} class="mr-1.5" />{t('All')}</button>
+        <button type="button" class={['toggle', { on: !ids.length }]} onclick={() => (p.welt = '*')}><Glyph value="globe" size={15} class="mr-1.5" />{t('All')}</button>
         {#each S.config.welten as w (w.id)}
-          <button type="button" class="toggle" class:on={ids.includes(w.id)} onclick={() => toggle(w.id)}>
+          <button type="button" class={['toggle', { on: ids.includes(w.id) }]} onclick={() => toggle(w.id)}>
             <Glyph value={w.icon} size={15} class="mr-1.5" />{w.name}
             {#if info[w.id]}<span class="n">{fmt(info[w.id].songs)}</span>{/if}
           </button>

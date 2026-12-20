@@ -55,7 +55,7 @@
       <b class="ell">{partName(p.part)}</b>
       {#if pct !== null}<span class="tabular-nums font-[650]">{pct} %</span>{/if}
     </div>
-    <div class="track" class:moving={pct === null} role="progressbar" aria-label={partName(p.part)}
+    <div class={['track', { moving: pct === null }]} role="progressbar" aria-label={partName(p.part)}
       aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct ?? undefined}><i style:width={pct === null ? null : `${pct}%`}></i></div>
     {#if count || p.left || until}
       <div class="muted small flex flex-wrap gap-x-3 gap-y-0.5">

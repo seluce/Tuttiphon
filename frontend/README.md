@@ -117,6 +117,8 @@ closes it; `go()` and links from a sheet replace that entry.
   Phone view: `max-mobile:…` (up to 900 px). Whatever gets cumbersome with classes (pseudo-elements, counters,
   animations) goes into a `<style>` block of the component.
 - Tailwind's Preflight is active: lists have no bullets (`list-disc pl-5`), images and SVGs are `block`.
+- Classes that come and go: `class={['btn', { primary: on }]}` – Svelte 5.62 deprecates `class:` directives. Values
+  in the template: `{const n = $derived(…)}` instead of `{@const …}`.
 
 ## Texts and languages
 

@@ -20,8 +20,8 @@
 {#if compact}
   <div class="toggles">
     {#each S.config.welten as w (w.id)}
-      {@const on = p.likes.welten.includes(w.id)}
-      <button class="toggle" class:on aria-pressed={on} onclick={() => toggle(w.id)}>
+      {const on = $derived(p.likes.welten.includes(w.id))}
+      <button class={['toggle', { on }]} aria-pressed={on} onclick={() => toggle(w.id)}>
         <Glyph value={w.icon} size={15} class="mr-1.5" />{w.name}{#if on}<Icon name="check" size={15} />{/if}
       </button>
     {/each}
@@ -29,7 +29,7 @@
 {:else}
   <div class="pick grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
     {#each S.config.welten as w (w.id)}
-      <button class="pickcard" class:on={p.likes.welten.includes(w.id)} aria-pressed={p.likes.welten.includes(w.id)}
+      <button class={['pickcard', { on: p.likes.welten.includes(w.id) }]} aria-pressed={p.likes.welten.includes(w.id)}
         onclick={() => toggle(w.id)}>
         <span class="ck"><Icon name="check" size={14} /></span>
         <Collage artists={info[w.id]?.artists || []} icon={w.icon} title={w.name} />

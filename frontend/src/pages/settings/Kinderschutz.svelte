@@ -128,8 +128,8 @@
             <p class="muted small">{t('Nothing found.')}</p>
           {/if}
           {#each groups.slice(0, limit) as g (g.artist)}
-            {@const open = isOpen(g)}
-            {@const allOk = g.allowed === g.songs.length}
+            {const open = $derived(isOpen(g))}
+            {const allOk = $derived(g.allowed === g.songs.length)}
             <div class="grid grid-cols-1 gap-1">
               <div class="flex gap-3 items-center">
                 <button type="button" class="contents cursor-pointer" title={g.artist} aria-label={g.artist} onclick={() => openArtist(g.artist)}><Avatar name={g.artist} id={g.artistId} size={32} /></button>
@@ -140,7 +140,7 @@
                   </span>
                   <Icon name={open ? 'up' : 'down'} size={16} class="muted shrink-0" />
                 </button>
-                <button class="btn sm" class:primary={allOk} onclick={() => setBand(g)}>{#if allOk}<Icon name="check" size={14} />{t('all allowed')}{:else}{t('allow all')}{/if}</button>
+                <button class={['btn sm', { primary: allOk }]} onclick={() => setBand(g)}>{#if allOk}<Icon name="check" size={14} />{t('all allowed')}{:else}{t('allow all')}{/if}</button>
               </div>
               {#if open}
                 <div class="grid grid-cols-1 gap-0.5 pl-[44px] max-mobile:pl-3">
@@ -150,7 +150,7 @@
                         <div class="ell">{s.title}</div>
                         <div class="tiny muted ell">{s.album}{#each s.words as [w, k] (w)}{' · '}{t('“{word}”', { word: w })}{k > 1 ? ` ×${k}` : ''}{/each}</div>
                       </div>
-                      <button class="btn sm" class:primary={allowed(s.id)} onclick={() => toggle(s.id)}>
+                      <button class={['btn sm', { primary: allowed(s.id) }]} onclick={() => toggle(s.id)}>
                         {#if allowed(s.id)}<Icon name="check" size={14} />{t('allowed')}{:else}{t('allow')}{/if}
                       </button>
                     </div>

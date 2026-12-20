@@ -50,7 +50,7 @@
 </script>
 
 {#snippet fact(text, value)}
-  {@const [before, after = ''] = text.split('{n}')}
+  {const [before, after = ''] = $derived(text.split('{n}'))}
   <span>{before}<b>{value}</b>{after}</span>
 {/snippet}
 
@@ -59,7 +59,7 @@
     ? t('Tuttiphon has been keeping track of plays since {date}. As soon as you listen, the most played music shows up here.', { date: since.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })
     : t('From now on Tuttiphon remembers every day what you listened to – Navidrome itself keeps no history.')} />
 {:else}
-  <div class="wrap-hero" class:year>
+  <div class={['wrap-hero', { year }]}>
     <div class="eyebrow">{partial ? t('{title} · counted since {date}', { title: d.title, date: since.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : d.title}</div>
     <div class="wrap-big"><b>{compact(tot.plays)}</b><span>{t('Plays')}</span></div>
     <div class="wrap-facts">
@@ -90,7 +90,7 @@
 
   <div class="card section">
     <div class="card-head"><h2>{year ? t('Over the year') : t('Day by day')}</h2></div>
-    <div class="cols" class:dense={kind === 'monat'}>
+    <div class={['cols', { dense: kind === 'monat' }]}>
       {#each d.series as x, i (x.key)}
         <div class="col" title={colTitle(x, i)}>
           <div class="cbar">

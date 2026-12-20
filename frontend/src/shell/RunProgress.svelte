@@ -63,8 +63,8 @@
 
   <ol class="grid gap-1.5">
     {#each steps as id, i (i)}
-      {@const st = stepState(i)}
-      <li class="step" class:now={st === 'running'}>
+      {const st = $derived(stepState(i))}
+      <li class={['step', { now: st === 'running' }]}>
         <span class="dot {st}">
           {#if st === 'running'}<Icon name="refresh" size={15} class="animate-spin" />
           {:else if SYM[st]}<Icon name={SYM[st]} size={15} />

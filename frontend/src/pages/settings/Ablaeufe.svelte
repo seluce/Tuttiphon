@@ -59,7 +59,7 @@
   {#key stepsKey}
     <div class="grid gap-1.5">
       {#each all as id (id)}
-        {@const [icon, label, desc] = STEP_INFO[id] || ['', id, '']}
+        {const [icon, label, desc] = $derived(STEP_INFO[id] || ['', id, ''])}
         <SecItem on={s.pipeline.includes(id)} onswitch={(v) => setStep(id, v)} {icon} {label} {desc}>
           <a class="btn sm ghost" href="#/einstellungen/{TAB_OF[id]}">{t('Settings')}</a>
         </SecItem>

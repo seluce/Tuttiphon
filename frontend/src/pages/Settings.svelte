@@ -110,7 +110,7 @@
         {#if groups.length > 1}<div class="grp-title">{g.title}</div>{/if}
         <div class="grp-items">
           {#each g.list as [id, icon, label, desc] (id)}
-            <a href="#/einstellungen/{id}" class:on={!showList && id === currentId} aria-current={!showList && id === currentId ? 'page' : undefined}
+            <a href="#/einstellungen/{id}" class={{ on: !showList && id === currentId }} aria-current={!showList && id === currentId ? 'page' : undefined}
               onclick={() => { listY = window.scrollY }}>
               <span class="emo"><Icon name={icon} size={18} /></span>
               <span class="txt"><b>{label}</b><small>{descOf(id, desc)}</small></span>

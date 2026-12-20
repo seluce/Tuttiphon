@@ -153,7 +153,7 @@
 <div class="story" role="dialog" aria-modal="true" aria-label={title}>
   {#if slides.length}
     <div class="bars" aria-hidden="true">
-      {#each slides as s, k (s)}<i class:done={k <= i}></i>{/each}
+      {#each slides as s, k (s)}<i class={{ done: k <= i }}></i>{/each}
     </div>
   {/if}
   <button class="x" onclick={close} aria-label={t('Close')}><Icon name="x" size={22} /></button>
@@ -188,14 +188,14 @@
               : t('The year in music')}</p>
             <button class="btn white mt-2" onclick={next}>{t('Let’s go')}<Icon name="right" size={17} /></button>
           {:else if slide === 'time'}
-            {@const [before, after] = split(tword(hours, '{n} hour of music', '{n} hours of music'))}
+            {const [before, after] = $derived(split(tword(hours, '{n} hour of music', '{n} hours of music')))}
             <div class="eyebrow">{t('Listening time')}</div>
             <div class="big">{#if before}<span class="unit">{before}</span>{/if}<b {@attach countUp(hours)}>{fmt(hours)}</b><span class="unit">{after}</span></div>
             <p class="lead">{tn(tot.plays, '{n} play', '{n} plays')} · {tn(tot.songs, '{n} different song', '{n} different songs')}</p>
             <p class="lead">{tn(tot.days, 'Music on {n} day', 'Music on {n} days')}</p>
             {#if hours >= 48}<p class="note-w">{tn(Math.round(hours / 24), '≈ {n} day non-stop', '≈ {n} days non-stop')}</p>{/if}
           {:else if slide === 'band'}
-            {@const top = d.topArtists[0]}
+            {const top = $derived(d.topArtists[0])}
             <div class="eyebrow">{t('Band of the year')}</div>
             <Avatar name={top.name} id={top.id} size={180} class="ring" />
             <h1>{top.name}</h1>
@@ -208,7 +208,7 @@
               {/each}
             </ol>
           {:else if slide === 'songs'}
-            {@const s = d.topSongs[0]}
+            {const s = $derived(d.topSongs[0])}
             <div class="eyebrow">{t('Song of the year')}</div>
             <div class="cover"><Cover id={s.cover} size={200} /></div>
             <h2>{s.title}</h2>
@@ -221,7 +221,7 @@
               </ol>
             {/if}
           {:else if slide === 'new'}
-            {@const [before, after] = split(tword(tot.newArtists, '{n} new band', '{n} new bands'))}
+            {const [before, after] = $derived(split(tword(tot.newArtists, '{n} new band', '{n} new bands')))}
             <div class="eyebrow">{t('Newly discovered')}</div>
             {#if tot.newArtists}
               <div class="big">{#if before}<span class="unit">{before}</span>{/if}<b {@attach countUp(tot.newArtists)}>{fmt(tot.newArtists)}</b><span class="unit">{after}</span></div>
@@ -240,13 +240,13 @@
               <svg class="clock" viewBox="-110 -110 220 220" role="img" aria-label={partText(part)}>
                 <circle r="34" class="face" />
                 {#each d.hours as n, h (h)}
-                  {@const a = (h / 24) * Math.PI * 2 - Math.PI / 2 + Math.PI / 24}
-                  {@const len = 6 + (n / maxHour) * 58}
+                  {const a = $derived((h / 24) * Math.PI * 2 - Math.PI / 2 + Math.PI / 24)}
+                  {const len = $derived(6 + (n / maxHour) * 58)}
                   <line x1={Math.cos(a) * 40} y1={Math.sin(a) * 40} x2={Math.cos(a) * (40 + len)} y2={Math.sin(a) * (40 + len)}
-                    class:top={n === maxHour} style:animation-delay="{h * 25}ms" />
+                    class={{ top: n === maxHour }} style:animation-delay="{h * 25}ms" />
                 {/each}
                 {#each [0, 6, 12, 18] as h (h)}
-                  {@const a = (h / 24) * Math.PI * 2 - Math.PI / 2}
+                  {const a = $derived((h / 24) * Math.PI * 2 - Math.PI / 2)}
                   <text x={Math.cos(a) * 22} y={Math.sin(a) * 22 + 4}>{h}</text>
                 {/each}
               </svg>

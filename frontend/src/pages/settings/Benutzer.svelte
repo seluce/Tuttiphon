@@ -59,8 +59,8 @@
       <!-- rebuilt on every load (key = object): shows the saved role even if changing it failed -->
       <div class="grid gap-2">
         {#each list as u (u)}
-          {@const person = u.person ? findPerson(u.person) : null}
-          {@const mine = isMe(u)}
+          {const person = $derived(u.person ? findPerson(u.person) : null)}
+          {const mine = $derived(isMe(u))}
           <div class="member-row flex-wrap">
             {#if person}
               <PersonAvatar p={person} size={40} />

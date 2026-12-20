@@ -110,9 +110,9 @@
 
   {#if sg && !error && filterPersons.length > 1}
     <div class="seg mb-1.5">
-      <button class:on={filter === 'alle'} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
+      <button class={{ on: filter === 'alle' }} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
       {#each filterPersons as p (p.id)}
-        <button class:on={filter === p.id} onclick={() => (filter = p.id)}><Glyph value={p.icon} size={15} />{p.name}</button>
+        <button class={{ on: filter === p.id }} onclick={() => (filter = p.id)}><Glyph value={p.icon} size={15} />{p.name}</button>
       {/each}
     </div>
   {/if}
@@ -123,7 +123,7 @@
     <Loading text={t('Looking for matching playlists in your library …')} />
   {:else if groups.length}
     {#each groups as [g, list] (g)}
-      {@const open = !folded.includes(g)}
+      {const open = $derived(!folded.includes(g))}
       <section class="section">
         <div class="section-head">
           <div class="grid min-w-0">
@@ -134,7 +134,7 @@
                 {:else if g === 'welten'}
                   <span class="hi"><Icon name="compass" size={18} /></span>{t('New music worlds discovered')}
                 {:else}
-                  {@const p = findPerson(g)}
+                  {const p = $derived(findPerson(g))}
                   <PersonAvatar {p} size={36} />{g === myPerson()?.id ? t('For you') : isFamily(g) ? t('For the family') : t('For {name}', { name: p?.name || g })}
                 {/if}
                 {#if !open}<span class="pill text-[.78rem] font-semibold">{list.length}</span>{/if}
@@ -148,7 +148,7 @@
           {/if}
         </div>
         {#if open}
-          {@const [first, more] = split(list)}
+          {const [first, more] = $derived(split(list))}
           <div class={g === 'welten' ? 'g-welt' : 'g-cards'}>
             {#each first as s (s)}<SuggestionCard {s} onaccepted={() => remove(s)} />{/each}
           </div>

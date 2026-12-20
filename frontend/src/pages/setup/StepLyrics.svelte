@@ -38,7 +38,7 @@
     </Row>
     {#key key}
       {#each ly.providers as pv (pv.id)}
-        {@const [name, desc] = PROVIDERS[pv.id] || [pv.id, '']}
+        {const [name, desc] = $derived(PROVIDERS[pv.id] || [pv.id, ''])}
         <Row label={name} hint={desc}><Switch label={name} hidelabel checked={pv.on} onchange={(v) => setProvider(pv, v)} /></Row>
       {/each}
     {/key}

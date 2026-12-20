@@ -9,7 +9,7 @@
   const scroll = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.8, behavior: smooth() })
 </script>
 
-<div class="carousel group relative" class:wide>
+<div class={['carousel group relative', { wide }]}>
   <button class="btn icon nav-btn left-[-14px]" onclick={() => scroll(-1)} aria-label={t('Scroll back')}><Icon name="left" /></button>
   <div class="track" bind:this={track}>
     {@render children()}

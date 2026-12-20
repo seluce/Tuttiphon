@@ -336,7 +336,7 @@
       <Field label={t('Vibes from tags for bands without a genre')}>
         <div class="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           {#each d.stile.slice(0, 8) as x (x.artist + '|' + x.stil)}
-            {@const st = S.config.stile.find((y) => y.id === x.stil)}
+            {const st = $derived(S.config.stile.find((y) => y.id === x.stil))}
             <div class="member-row">
               <div class="flex-1 min-w-0">
                 <b class="ell block">{x.artist} → {st?.name || x.stil}</b>

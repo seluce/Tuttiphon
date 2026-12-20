@@ -104,7 +104,7 @@
       <Field label={t('Mood – one of them is enough')}>
         <div class="toggles">
           {#each Object.entries(MOODS) as [id, label] (id)}
-            <button type="button" class="toggle" class:on={moods.includes(id)} aria-pressed={moods.includes(id)} onclick={() => toggleMood(id)}>{label}</button>
+            <button type="button" class={['toggle', { on: moods.includes(id) }]} aria-pressed={moods.includes(id)} onclick={() => toggleMood(id)}>{label}</button>
           {/each}
         </div>
       </Field>

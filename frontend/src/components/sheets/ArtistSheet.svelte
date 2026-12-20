@@ -126,7 +126,7 @@
 
     {#if a.bio}
       <div>
-        <p class="text-text-2 text-[.9rem] leading-[1.6]" class:line-clamp-4={clamped}>{a.bio}</p>
+        <p class={['text-text-2 text-[.9rem] leading-[1.6]', { 'line-clamp-4': clamped }]}>{a.bio}</p>
         <button class="link" onclick={() => (clamped = !clamped)}>{clamped ? t('read more') : t('less')}</button>
       </div>
     {/if}
@@ -160,9 +160,9 @@
       <Field label={t('In which music worlds?')}>
         <div class="toggles">
           {#each a.welten as ws (ws.id)}
-            {@const w = findWelt(ws.id)}
+            {const w = $derived(findWelt(ws.id))}
             {#if w}
-              <button class="toggle" class:on={IN(ws)} onclick={() => toggleWelt(ws, w)}
+              <button class={['toggle', { on: IN(ws) }]} onclick={() => toggleWelt(ws, w)}
                 title={STATE_TIP[ws.state] || t('not included')}>
                 <Glyph value={w.icon} size={15} class={TG} />{w.name}
                 {#if ws.state === 'automatisch'}<span class="n">{t('auto')}</span>{/if}
@@ -182,7 +182,7 @@
         <div class="in">
           <div class="toggles">
             {#each stile as s (s.id)}
-              <button class="toggle" class:on={a.stile.includes(s.id)} onclick={() => toggleStil(s)}><Glyph value={s.icon} size={15} class={TG} />{s.name}</button>
+              <button class={['toggle', { on: a.stile.includes(s.id) }]} onclick={() => toggleStil(s)}><Glyph value={s.icon} size={15} class={TG} />{s.name}</button>
             {/each}
           </div>
         </div>
@@ -197,8 +197,8 @@
             <div class="member-row">
               <span class="hi"><Glyph value={p.icon || 'user'} size={18} /></span>
               <b class="flex-1">{p.name}</b>
-              <button class="toggle" class:on={likes(p)} onclick={() => setLike(p, 'like')}><Icon name="heart" size={15} />{t('Favorite')}</button>
-              <button class="toggle no" class:on={hates(p)} onclick={() => setLike(p, 'hate')}><Icon name="ban" size={15} />{t('never')}</button>
+              <button class={['toggle', { on: likes(p) }]} onclick={() => setLike(p, 'like')}><Icon name="heart" size={15} />{t('Favorite')}</button>
+              <button class={['toggle no', { on: hates(p) }]} onclick={() => setLike(p, 'hate')}><Icon name="ban" size={15} />{t('never')}</button>
             </div>
           {/each}
         </div>

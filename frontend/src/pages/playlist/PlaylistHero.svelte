@@ -43,7 +43,7 @@
 </script>
 
 <!-- text: translated template with {n}; value is shown in bold in its place -->
-{#snippet bold(text, value)}{@const [before, after = ''] = text.split('{n}')}{before}<b>{value}</b>{after}{/snippet}
+{#snippet bold(text, value)}{const [before, after = ''] = $derived(text.split('{n}'))}{before}<b>{value}</b>{after}{/snippet}
 
 {#snippet art()}
   {#if st.cover}

@@ -45,13 +45,13 @@
 <!-- {#each} instead of {#if}: when closing, s stays valid until the sheet is torn down (otherwise {...s.props} reads null) -->
 {#each O.sheet ? [O.sheet] : [] as s (s.id)}
   <div class="back" onclick={closeSheet} role="presentation"></div>
-  <div class="sheet" class:wide={s.wide} role="dialog" aria-modal="true" aria-label={s.title || undefined} tabindex="-1"
+  <div class={['sheet', { wide: s.wide }]} role="dialog" aria-modal="true" aria-label={s.title || undefined} tabindex="-1"
     onkeydown={trap} {@attach focusPanel}>
     <div class="head flex items-center justify-between gap-2.5 px-5 py-4 border-b border-line">
       {#if s.head}{@render s.head()}{:else}<h2 class="ell">{s.title}</h2>{/if}
       <button class="btn icon ghost shrink-0" onclick={closeSheet} aria-label={t('Close')}><Icon name="x" /></button>
     </div>
-    <div class="body overflow-auto p-5 grid grid-cols-[minmax(0,1fr)] gap-5 content-start flex-1" class:last={!s.foot}>
+    <div class={['body overflow-auto p-5 grid grid-cols-[minmax(0,1fr)] gap-5 content-start flex-1', { last: !s.foot }]}>
       {#if s.component}<s.component {...s.props} />{:else}{@render s.body?.()}{/if}
     </div>
     {#if s.foot}

@@ -116,7 +116,7 @@
   {:else}
     <div class="stepper" {@attach showChosen(step)}>
       {#each STEPS as label, i (label)}
-        <button class:on={i === step} class:done={i < step} onclick={() => { if (i < step) step = i }}>
+        <button class={{ on: i === step, done: i < step }} onclick={() => { if (i < step) step = i }}>
           <span class="n">{i < step ? '✓' : i + 1}</span>{label}
         </button>
       {/each}
@@ -188,7 +188,7 @@
           <p class="muted mb-4">{t('Matching playlists for {name} – tap to select.', { name: p.name })}</p>
           <div class="pick g-cards">
             {#each mineList as s (s.key)}
-              <button class="pickcard" class:on={picks.has(s.key)} aria-pressed={picks.has(s.key)}
+              <button class={['pickcard', { on: picks.has(s.key) }]} aria-pressed={picks.has(s.key)}
                 onclick={() => { if (picks.has(s.key)) picks.delete(s.key); else picks.add(s.key) }}>
                 <span class="ck"><Icon name="check" size={14} /></span>
                 <div class="grid grid-cols-[72px_minmax(0,1fr)] gap-3 p-3 items-center">

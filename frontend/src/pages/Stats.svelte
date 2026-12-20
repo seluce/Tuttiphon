@@ -86,7 +86,7 @@
       {#if persons.length > 1}
         <div class="seg" {@attach showChosen(personId)}>
           {#each persons as p (p.id)}
-            <button class:on={personId === p.id} onclick={() => choose(p.id)}>
+            <button class={{ on: personId === p.id }} onclick={() => choose(p.id)}>
               <Glyph value={p.icon} size={16} />{p.name}
               {#if admin && !pwOk(p)}<span class="inline-flex opacity-70" title={t('Password missing')}><Icon name="lock" size={13} /></span>{/if}
             </button>
@@ -98,7 +98,7 @@
 
   <div class="seg -mt-2 mb-5" {@attach showChosen(kind)}>
     {#each KINDS as [k, label, short] (k)}
-      <a class:on={k === kind} href="#/statistik{k === 'gesamt' ? '' : '/' + k}"><span class="max-mobile:hidden">{label}</span><span class="hidden max-mobile:inline">{short}</span></a>
+      <a class={{ on: k === kind }} href="#/statistik{k === 'gesamt' ? '' : '/' + k}"><span class="max-mobile:hidden">{label}</span><span class="hidden max-mobile:inline">{short}</span></a>
     {/each}
   </div>
 

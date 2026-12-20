@@ -73,7 +73,7 @@
 {/snippet}
 
 {#snippet link([href, ic, label, re])}
-  <a {href} class:on={re.test(route.path)} aria-current={re.test(route.path) ? 'page' : undefined}>
+  <a {href} class={{ on: re.test(route.path) }} aria-current={re.test(route.path) ? 'page' : undefined}>
     <Icon name={ic} />
     <span class="lbl">{label}</span>
     {#if href === '#/playlists' && pending}<span class="count">{pending}</span>{/if}
@@ -83,7 +83,7 @@
 {#if bottom}
   <nav class="bottomnav" aria-label={t('Navigation')} data-tour="bottomnav" {@attach height}>
     {#each items.filter(Boolean).slice(0, 4) as item (item[0])}{@render link(item)}{/each}
-    <button type="button" data-tour="more" class:on={moreOn} aria-haspopup="dialog" onclick={moreMenu}><Icon name="more" /><span class="lbl">{t('More')}</span></button>
+    <button type="button" data-tour="more" class={{ on: moreOn }} aria-haspopup="dialog" onclick={moreMenu}><Icon name="more" /><span class="lbl">{t('More')}</span></button>
   </nav>
 {:else}
   <nav class="nav" aria-label={t('Navigation')} data-tour="nav">

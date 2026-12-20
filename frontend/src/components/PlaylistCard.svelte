@@ -14,7 +14,7 @@
   const off = $derived((p.status || 'aktiv') !== 'aktiv')
 </script>
 
-<a class="pcard" class:dim={off} href="#/playlist/{encodeURIComponent(p.id)}" {onclick}>
+<a class={['pcard', { dim: off }]} href="#/playlist/{encodeURIComponent(p.id)}" {onclick}>
   <div class="art">
     <PlaylistArt {p} {st} />
     {#if p.type === 'mix'}<span class="badge-mix" title={t('Mix – {when}', { when: mixWording(p)[1] })}>{t('Mix')}</span>{/if}

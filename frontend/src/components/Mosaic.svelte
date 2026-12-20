@@ -12,7 +12,7 @@
   const hide = (e) => (e.currentTarget.style.visibility = 'hidden')
 </script>
 
-<div class="mosaic {cls}" class:m4={list.length >= 4}>
+<div class={['mosaic', cls, { m4: list.length >= 4 }]}>
   {#if list.length >= 4}
     {#each list.slice(0, 4) as id, i (i)}
       <img src="/img/{id}?s={res === 300 ? 150 : 64}" loading="lazy" alt="" onerror={hide} />

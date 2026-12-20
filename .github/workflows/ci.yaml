@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
-          pip install "pillow==13.0.0" "mutagen==1.48.1" "cryptography==51.0.0"
+          pip install "pillow==13.0.0" "mutagen==1.48.1" "cryptography==51.0.1"
       - run: npm ci --no-audit --no-fund
       - name: Python compiles
         run: python3 -m py_compile app/*.py tuttiphon.py
@@ -51,7 +51,7 @@ jobs:
         run: python3 tools/check-links.py
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache-dependency-path: navidrome-plugin/go.sum
       - name: TinyGo (checked against its checksum)
         run: |

@@ -75,7 +75,7 @@
       <div class="in">
         <div class="steps">
           {#each steps as s, i (s.id)}
-            {@const st = stepState(s)}
+            {const st = $derived(stepState(s))}
             <div class="step {st}">
               <span class="st">{SYM[st] || i + 1}</span>
               <div class="min-w-0"><b>{s.title}</b><div class="d">{STEP_INFO[s.id]?.[2]}</div>

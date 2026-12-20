@@ -143,7 +143,7 @@
           {#if usage}
             <div class="card">
               <div class="card-head"><h2>{t('Is it listened to?')}</h2></div>
-              <p class="small" class:warn-t={usage.none}>{usage.main}</p>
+              <p class={['small', { 'warn-t': usage.none }]}>{usage.main}</p>
               {#if usage.last}<p class="small muted mt-1">{usage.last}</p>{/if}
               <div class="hint">{t('Counts the songs of each finished edition that were played in its period – also from the album or elsewhere. An edition counts as listened to from 3 songs.')}</div>
             </div>

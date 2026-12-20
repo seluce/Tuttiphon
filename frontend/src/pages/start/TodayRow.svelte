@@ -13,7 +13,7 @@
 
 <div class="today">
   {#each mixes as p (p.id)}
-    {@const st = plStatus(p.id) || {}}
+    {const st = $derived(plStatus(p.id) || {})}
     <a class="today-card" href="#/playlist/{encodeURIComponent(p.id)}">
       <div class="art">
         <PlaylistArt {p} {st} size={600} />

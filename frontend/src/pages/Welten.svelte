@@ -30,9 +30,9 @@
 
   <div class="g-welt max-mobile:gap-2.5">
     {#each sorted as w (w.id)}
-      {@const i = info[w.id] || {}}
-      {@const used = usedBy(w)}
-      {@const sub = `${plural(i.members || 0, 'band', 'bands')} · ${plural(i.songs || 0, 'song', 'songs')}`}
+      {const i = $derived(info[w.id] || {})}
+      {const used = $derived(usedBy(w))}
+      {const sub = $derived(`${plural(i.members || 0, 'band', 'bands')} · ${plural(i.songs || 0, 'song', 'songs')}`)}
       <!-- phone: a row with a small collage instead of a large card – 25 worlds stay a short list -->
       <a class="wcard max-mobile:flex-row max-mobile:items-center" href="#/welt/{w.id}">
         <Collage artists={i.artists || []} icon={w.icon} title={w.name} {sub}

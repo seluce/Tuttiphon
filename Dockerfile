@@ -25,7 +25,7 @@ FROM python:3.12-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg curl tzdata fonts-dejavu-core libchromaprint-tools \
  && rm -rf /var/lib/apt/lists/* \
- && pip install --no-cache-dir "pillow==13.0.0" "mutagen==1.48.1" "cryptography==51.0.0" "numpy==2.5.5" "essentia-tensorflow==2.1b6.dev1389"
+ && pip install --no-cache-dir "pillow==13.0.0" "mutagen==1.48.1" "cryptography==51.0.1" "numpy==2.5.5" "essentia-tensorflow==2.1b6.dev1389"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

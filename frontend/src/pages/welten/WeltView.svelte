@@ -64,7 +64,7 @@
       <div class="btns mt-2">
         <button class="btn white" onclick={makeMix}><Icon name="dice" size={17} />{myMix ? t('Your mix') : t('Daily Mix')}</button>
         <a class="btn" href="#/neu?welt={w.id}&step=2"><Icon name="plus" size={17} />{t('Playlist')}</a><!-- i18n-ignore: route -->
-        <button class="btn" class:primary={liked} onclick={like}><Icon name="heart" size={17} />{liked ? t('Liked') : t('Like')}</button>
+        <button class={['btn', { primary: liked }]} onclick={like}><Icon name="heart" size={17} />{liked ? t('Liked') : t('Like')}</button>
       </div>
     </div>
   </div>

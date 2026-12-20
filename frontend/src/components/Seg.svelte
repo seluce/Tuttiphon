@@ -23,7 +23,7 @@
 
 <div class="seg {cls}" role="group" {@attach showChosen(value)}>
   {#each options as [val, label] (val)}
-    <button type="button" class:on={val === value} aria-pressed={val === value}
+    <button type="button" class={{ on: val === value }} aria-pressed={val === value}
       onclick={() => { value = val; onchange?.(val) }}>{label}</button>
   {/each}
 </div>

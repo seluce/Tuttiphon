@@ -92,7 +92,7 @@
       {#if GROUP_TEXT[g]}<p class="muted small -mt-1.5 mb-3.5">{GROUP_TEXT[g]}</p>{/if}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
         {#each list as s (s.id)}
-          {@const n = used(s.id)}
+          {const n = $derived(used(s.id))}
           <button class="scard grid-cols-[52px_minmax(0,1fr)] text-left cursor-pointer text-inherit" onclick={() => openStil(s)}>
             <div class="size-[52px] rounded-[14px] grid place-items-center bg-surface-2 text-accent"><Glyph value={s.icon || 'music'} size={24} /></div>
             <div class="min-w-0">
@@ -111,7 +111,7 @@
       <p class="muted small -mt-1.5 mb-3.5">{t('These bands don’t show up in genre vibes otherwise. Assign them directly – e.g. herrH → Rock & Punk.')}</p>
       <div class="agrid">
         {#each untagged as x (x.artist)}
-          {@const mine = S.config.stile.filter((s) => (s.artists || []).includes(x.artist))}
+          {const mine = $derived(S.config.stile.filter((s) => (s.artists || []).includes(x.artist)))}
           <div class="acard">
             <button type="button" class="cursor-pointer" title={x.artist} aria-label={t('View {name}', { name: x.artist })} onclick={() => openArtist(x.artist)}>
               <Avatar name={x.artist} id={x.id} size={72} />

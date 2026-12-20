@@ -132,14 +132,14 @@
         <div role="group" aria-labelledby="{listId}-g{gi}">
           <div class="sr-group" id="{listId}-g{gi}">{g.title}</div>
           {#each g.items as item (item)}
-            {@const i = flat.indexOf(item)}
-            <div class="sr-item" class:sel={i === sel} role="option" aria-selected={i === sel} tabindex="-1" id="{listId}-{i}"
+            {const i = $derived(flat.indexOf(item))}
+            <div class={['sr-item', { sel: i === sel }]} role="option" aria-selected={i === sel} tabindex="-1" id="{listId}-{i}"
               onmousedown={(e) => { e.preventDefault(); choose(item) }}>
               {#if item.kind === 'artist'}
                 <Avatar name={item.a} id={item.id} size={34} />
                 <div class="ell"><div>{item.a}</div><div class="tiny muted">{plural(item.n, 'song', 'songs')}</div></div>
               {:else if item.kind === 'pl'}
-                {@const st = plStatus(item.p.id)}
+                {const st = $derived(plStatus(item.p.id))}
                 <div class="w-[34px] shrink-0"><Mosaic covers={st?.covers || []} marks={plEmoji(item.p)} size={34} /></div>
                 <div class="ell"><div>{plName(item.p)}</div><div class="tiny muted">{st?.count != null ? plural(st.count, 'song', 'songs') : ''}</div></div>
               {:else if item.kind === 'combo'}

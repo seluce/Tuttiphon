@@ -32,7 +32,7 @@
 
 {#if O.toast}
   {#key O.toast.id}
-    <div class="toast" class:err={O.toast.error} class:drag={start !== null} role={O.toast.error ? 'alert' : 'status'}
+    <div class={['toast', { err: O.toast.error, drag: start !== null }]} role={O.toast.error ? 'alert' : 'status'}
       style:transform={dx ? `translateX(${dx}px)` : null} style:opacity={dx ? Math.max(0.2, 1 - Math.abs(dx) / 220) : null}
       in:fly={{ y: 16, duration: 250 }} out:fly={out}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>

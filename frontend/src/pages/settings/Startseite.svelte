@@ -21,7 +21,7 @@
   <p class="muted small mb-3">{t('Turn them on and off and sort them with ↑ ↓ – the home page shows them in this order.')}</p>
   <div class="grid gap-1.5">
     {#each conf.sections as sct, i (sct.id)}
-      {@const [label, desc, icon] = START_SECTIONS[sct.id] || [sct.id, '', 'info']}
+      {const [label, desc, icon] = $derived(START_SECTIONS[sct.id] || [sct.id, '', 'info'])}
       <SecItem on={sct.on} onswitch={(v) => { sct.on = v; changed() }} {icon} {label} {desc}>
         <MoveButtons list={conf.sections} {i} />
       </SecItem>
