@@ -5,7 +5,7 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
-## Unreleased
+## 2.6.0
 
 - **All packages up to date:** the interface, the Docker image and the Navidrome plugin are built with the current
   versions of their packages. Nothing changes in how Tuttiphon works.
