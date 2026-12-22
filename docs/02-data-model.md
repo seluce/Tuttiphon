@@ -719,7 +719,7 @@ environment and in `.env` ([Keys](#keys)).
 | Path | Content | Written by | Kind |
 |---|---|---|---|
 | `secret` | key for the session cookies | `auth._secret()` | important, secret |
-| `sessions.json` | valid sessions (sign-ins) | `auth.make_token()`, `auth.end_session()` | secret; deleting it signs everyone out |
+| `sessions.json` | valid sessions (sign-ins) | `auth.make_token()`, `auth.renew_token()`, `auth.end_session()` | secret; deleting it signs everyone out |
 | `admin_password.json` | hash of the administrator password set in the browser ([below](#admin_passwordjson)) | `localadmin.set_password()` (`POST /api/setup`, `POST /api/admin-password`) | secret, permissions 0600, in the backup; deleting it = password forgotten: on the network setup mode with a new code, on the PC no sign-in |
 | `navidrome_users.json` | last known Navidrome accounts | `auth.navidrome_users()` | fallback, deletable |
 | `plugin_key.json` | the key of the Navidrome plugin: only its SHA-256 and when it was created (`{"sha256", "at"}`) | `sonic.new_key()`, `sonic.remove_key()` (`/api/plugin/key…`) | secret; deleting it = the plugin is shut out until a new key is entered in Navidrome |
@@ -802,7 +802,7 @@ password in `sessions.json`. Deleting the file signs everyone out. See [Security
 ```
 
 One entry per sign-in: the key is the random session ID from the token (`secrets.token_urlsafe(12)`),
-`u` the account (`@notfall` for the local administrator), `e` the expiry in Unix seconds; sessions of the local
+`u` the account (`@notfall` for the local administrator), `e` the expiry in Unix seconds – moved on by the [renewal](07-security.md#renewal), at most once a day; sessions of the local
 administrator additionally carry `p`, a marker of the administrator password (`auth._notfall_mark()`, derived from
 `localadmin.identity()`) – if the hash in `admin_password.json` changes, they are no longer valid. Permissions `600` (`ensure_dirs()` sets them again at startup). Expired entries are dropped on every write
 (sign-in, sign-out, role `none` – which removes all entries of the account). A token is valid only as long as its ID is listed here with the same

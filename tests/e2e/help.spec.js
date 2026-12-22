@@ -1,7 +1,7 @@
 // Help: “Show me” guides walk through the real interface, the (?) opens the explanation as a sheet,
 // the search finds guides, topics and questions.
 import { test, expect } from '@playwright/test'
-import { login, visit } from './helpers.js'
+import { escape, login, visit } from './helpers.js'
 
 const tip = (page) => page.getByRole('dialog').filter({ hasText: /\d+ \/ \d+/ })
 
@@ -107,8 +107,7 @@ test.describe('Administrator', () => {
       await visit(page, hash)
       await page.locator('h1').getByRole('link', { name: 'Hilfe' }).click()
       await expect(page.locator('.sheet')).toContainText(title)
-      await page.keyboard.press('Escape')
-      await expect(page.locator('.sheet')).toHaveCount(0)   // closed before the next page opens its own
+      await escape(page)   // closed before the next page opens its own
     }
   })
 

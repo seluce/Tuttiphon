@@ -70,8 +70,8 @@ export default {
   '<Ui icon="dice">Daily Mix</Ui> – a mix from this world with one tap, new every day.': '<Ui icon="dice">Daily Mix</Ui> – ein Mix aus dieser Welt mit einem Tipp, jeden Tag neu.',
   '<Ui icon="heart">Like</Ui> – saves the world as a favorite world in your profile.': '<Ui icon="heart">Gefällt mir</Ui> – merkt sich die Welt als Lieblingswelt in deinem Profil.',
   'If a band is missing or in the wrong world, let the administrator know – they look after the music worlds for everyone.': 'Fehlt eine Band oder ist eine falsch einsortiert, sag dem Administrator Bescheid – Musikwelten pflegt er für alle.',
-  'You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in for 90 days.':
-    'Du meldest dich mit deinem <b>Navidrome-Konto</b> an – mit demselben Namen und Passwort wie in deiner Musik-App. Angemeldet bleibst du 90 Tage.',
+  'You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in as long as you use Tuttiphon – only after 90 days without it do you sign in again.':
+    'Du meldest dich mit deinem <b>Navidrome-Konto</b> an – mit demselben Namen und Passwort wie in deiner Musik-App. Du bleibst angemeldet, solange du Tuttiphon nutzt – erst nach 90 Tagen ohne Nutzung meldest du dich neu an.',
   '<b>Sign out:</b> tap your name at the bottom left → “Sign out”. On your phone, your name is at the top right.': '<b>Abmelden:</b> unten links auf deinen Namen tippen → „Abmelden“. Am Handy steht dein Name oben rechts.',
   '<b>Tour again:</b> <a class="link" href="#/einstellungen/konto">Settings → My account</a> → <Ui icon="play">Start tour</Ui>.': '<b>Rundgang nochmal:</b> <a class="link" href="#/einstellungen/konto">Einstellungen → Mein Konto</a> → <Ui icon="play">Rundgang starten</Ui>.',
   'You can put Tuttiphon on your home screen like an app – with its own icon.': 'Tuttiphon lässt sich wie eine App auf den Startbildschirm legen – mit eigenem Symbol.',

@@ -325,7 +325,23 @@ signature = HMAC-SHA256(payload, key from state/secret), hexadecimal
 - The server re-reads `sessions.json` only when its modification time or size changes; if the file is briefly unreadable
   (NFS), the last state applies. A sign-in while it is unreadable fails (“please try again”) instead of replacing the file –
   and with it everyone else's sessions; the same goes for the signing key `state/secret`. Several instances share sessions only if they use the same data folder.
-- Validity: 90 days (`auth.SESSION_DAYS`), regardless of the checkbox on the sign-in page.
+- Validity: 90 days (`auth.SESSION_DAYS`) from the last use, regardless of the checkbox on the sign-in page.
+
+### Renewal
+
+A session in use does not end: with a request to `/api/…`, `auth.renew_token()` extends a session that was last renewed more
+than a day ago (`RENEW_AFTER`) by another 90 days, and the answer brings the new cookie. Only who was away for 90 days signs in again.
+A Tuttiphon that stays open counts as in use.
+
+- It stays the same session: same ID, only `e` changes in the token and in `sessions.json`. The previous token stays valid
+  until its own expiry – other requests may be on their way with it –, and signing out ends both. Everything under
+  [Sign-out and revocation](#sign-out-and-revocation) works as before.
+- Requests at the same time get the same new token; the file is written once.
+- Only JSON answers carry the cookie: they are sent with `Cache-Control: no-store`, so no cache in between can keep it. Images
+  and pages may be cached.
+- If `sessions.json` cannot be read or written just then, the request is answered as usual and the next one tries again.
+- An account without access (role `none`) gets no renewal. There is no upper limit: whoever has a copy of a cookie and keeps
+  using it stays signed in until the session is ended.
 
 ### Cookie
 
@@ -333,10 +349,10 @@ signature = HMAC-SHA256(payload, key from state/secret), hexadecimal
 |---|---|
 | Name | `tuttiphon` |
 | `Path` | `/` |
-| `Max-Age` | 7,776,000 (90 days) |
+| `Max-Age` | 7,776,000 (90 days), set anew with every [renewal](#renewal) |
 | `HttpOnly` | yes – invisible to JavaScript |
 | `SameSite` | `Lax` – not sent with requests from other sites (except simple link navigations) |
-| `Secure` | only if the sign-in came via https through a trusted reverse proxy (`X-Forwarded-Proto: https` from an address in `TUTTIPHON_TRUSTED_PROXIES`, see [Client address](#client-address)) – then the browser never sends the cookie unencrypted. Otherwise no: Tuttiphon itself only speaks HTTP |
+| `Secure` | only if the sign-in (or the request that renewed it) came via https through a trusted reverse proxy (`X-Forwarded-Proto: https` from an address in `TUTTIPHON_TRUSTED_PROXIES`, see [Client address](#client-address)) – then the browser never sends the cookie unencrypted. Otherwise no: Tuttiphon itself only speaks HTTP |
 
 ### Sign-out and revocation
 

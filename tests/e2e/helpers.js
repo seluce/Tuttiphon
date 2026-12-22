@@ -14,6 +14,14 @@ export async function login(context, role) {
   }, state()[`${role}Account`] || '')
 }
 
+/** Close the open sheet with Esc and wait until it is gone. Closing goes one step back in the history – opening another page
+ *  or reloading meanwhile would be undone or aborted. */
+export async function escape(page) {
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.sheet')).toHaveCount(0)
+  await page.waitForFunction(() => !history.state?.ntSheet)
+}
+
 /** Open a page, wait until it has settled, and make sure there were no JavaScript or console errors. */
 export async function visit(page, hash) {
   const errors = []

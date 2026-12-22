@@ -120,8 +120,8 @@ export default {
     '<Ui icon="heart">Mi piace</Ui> – salva il mondo come mondo preferito nel tuo profilo.',
   'If a band is missing or in the wrong world, let the administrator know – they look after the music worlds for everyone.':
     'Se una band manca o è nel mondo sbagliato, avvisa l\'amministratore – è lui che cura i mondi musicali per tutti.',
-  'You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in for 90 days.':
-    'Accedi con il tuo <b>account Navidrome</b> – con lo stesso nome e la stessa password della tua app musicale. Resti connesso per 90 giorni.',
+  'You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in as long as you use Tuttiphon – only after 90 days without it do you sign in again.':
+    'Accedi con il tuo <b>account Navidrome</b> – con lo stesso nome e la stessa password della tua app musicale. Resti connesso finché usi Tuttiphon – solo dopo 90 giorni senza usarlo accedi di nuovo.',
   '<b>Sign out:</b> tap your name at the bottom left → “Sign out”. On your phone, your name is at the top right.':
     '<b>Uscire:</b> tocca il tuo nome in basso a sinistra → «Esci». Sul telefono il tuo nome è in alto a destra.',
   '<b>Tour again:</b> <a class="link" href="#/einstellungen/konto">Settings → My account</a> → <Ui icon="play">Start tour</Ui>.':

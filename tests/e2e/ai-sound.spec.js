@@ -3,7 +3,7 @@
 // transitions, audio fingerprints and “Same recording twice”. The test copy usually has no AI results (no Essentia on a PC), so
 // the answers of the server are extended in the browser (page.route) – nothing is written.
 import { test, expect } from '@playwright/test'
-import { login, visit } from './helpers.js'
+import { escape, login, visit } from './helpers.js'
 
 /** Extend the JSON answer of an endpoint (exact path, any query) with change(data). */
 async function extend(page, path, change) {
@@ -47,7 +47,7 @@ test.describe('User', () => {
     let weak = true
     await extend(page, '/api/song', (d) => (weak
       ? { ...d, bpm: 120, bpmSource: 'measured', key: 'F# major', camelot: '2B', keyStrength: 0.3 }
-      : { ...d, key: undefined, camelot: undefined, instruments: undefined, bpmSource: undefined }))
+      : { ...d, key: undefined, camelot: undefined, instruments: undefined, themes: undefined, bpmSource: undefined }))
     expect(await visit(page, '#/playlist/kinder-rock')).toEqual([])
     const row = page.locator('.play-row').first()
     const title = (await row.locator('.tt').innerText()).trim()
@@ -142,8 +142,7 @@ test.describe('Administrator', () => {
     await expect(field.locator('.toggle')).toHaveText(['Klavier120', 'Streicher80'])   // without songs: not offered
     const themes = sheet.locator('.field', { has: page.locator('.lbl', { hasText: 'Themen – eines davon reicht' }) })
     await expect(themes.locator('.toggle')).toHaveText(['Filmmusik40', 'episch25'])
-    await page.keyboard.press('Escape')
-    await page.waitForFunction(() => !history.state?.ntSheet)   // closing goes one step back – a reload meanwhile would be aborted
+    await escape(page)
     available = false
     await page.reload()
     await expect(page.locator('main')).not.toContainText('Tuttiphon startet')

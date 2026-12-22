@@ -2247,8 +2247,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def _json(self, obj, code=200, headers=None):
+        renewed = {"Set-Cookie": self._renewed} if self._renewed else {}   # only here: these answers are never cached
         self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", code,
-                   {"Cache-Control": "no-store", **(headers or {})})
+                   {"Cache-Control": "no-store", **renewed, **(headers or {})})
 
     def _length(self, limit=MAX_BODY):
         try:
@@ -2379,8 +2380,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": kept})
         return self._json(sonic.answer(load_config(), CACHE.get(), what, query))
 
-    def _session_cookie(self, user, https):
-        cookie = f"tuttiphon={auth.make_token(user)}; Path=/; Max-Age={auth.SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax"
+    _renewed = None   # the cookie of a session renewed by this request (see _handle)
+
+    def _session_cookie(self, user, https, token=None):
+        """The cookie of a new session – or of a renewed one (token)."""
+        cookie = f"tuttiphon={token or auth.make_token(user)}; Path=/; Max-Age={auth.SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax"
         if https:   # reached via https through a trusted reverse proxy: never send the cookie unencrypted
             cookie += "; Secure"
         return cookie
@@ -2597,6 +2601,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         query = dict(urllib.parse.parse_qsl(url.query))
         path = url.path
+        self._renewed = None   # the connection may have carried another request before
         i18n.use(self.headers.get("X-Lang"))   # messages in the language of the interface (otherwise the server's)
         try:
             configured = self._admin()
@@ -2638,6 +2643,10 @@ class Handler(BaseHTTPRequestHandler):
                 auth.set_current(m)
                 if path in self.ADMIN_ONLY and m["role"] != "admin":
                     return self._json({"error": _("Only administrators may do this.")}, 403)
+                if user and path.startswith("/api/"):   # in use: the sign-in lasts another 90 days from now
+                    token = auth.renew_token(self._cookies().get("tuttiphon", ""))
+                    if token:
+                        self._renewed = self._session_cookie(user, self._client()[1], token)
             if method == "GET":
                 if path.startswith("/img/"):
                     return self._image(path, query)

@@ -24,7 +24,8 @@ from .config import (STATE_DIR, load_config, load_env, load_to_write, pass_key, 
 from .i18n import _
 from .navidrome import Navidrome, NavidromeError
 
-SESSION_DAYS = 90
+SESSION_DAYS = 90   # a session ends that many days after Tuttiphon was last used with it
+RENEW_AFTER = 86400   # seconds – renewed at most once a day (every renewal writes the file)
 USERS_WAIT = 3   # seconds a request waits for Navidrome's list of accounts – then the last state applies
 NOTFALL = "@notfall"
 ROLES = ("admin", "user", "none")
@@ -117,8 +118,36 @@ def make_token(user, days=SESSION_DAYS):
         if user == NOTFALL:
             data[sid]["p"] = _notfall_mark()
         _save_sessions(data)
+    return _token(user, exp, sid)
+
+
+def _token(user, exp, sid):
     payload = base64.urlsafe_b64encode(json.dumps({"u": user, "e": exp, "s": sid}).encode()).decode().rstrip("=")
     return f"{payload}.{_sign(payload)}"
+
+
+def renew_token(token):
+    """The token of a session in use, valid for another SESSION_DAYS – or None: it is not even a day old, no longer
+    valid, or the file cannot be read or written just now (the next request tries again). It stays the same session:
+    signing out ends the older token as well, and requests at the same time all get the same new one."""
+    try:
+        data = _decode(token)
+        exp = int(time.time()) + SESSION_DAYS * 86400
+        due = exp - RENEW_AFTER
+        if not data or data["e"] > due or not read_token(token):
+            return None
+        known = _load_sessions()[data["s"]]["e"]
+        if known <= due:   # no other request has renewed it yet
+            with _slock:
+                # read here directly: a damaged file stays where it is (load_to_write() would set it aside – everyone signed out)
+                sessions = json.loads(read_text(SESSIONS_FILE))
+                known = sessions[data["s"]]["e"]
+                if known <= due:
+                    known = sessions[data["s"]]["e"] = exp
+                    _save_sessions(sessions)
+        return _token(data["u"], known, data["s"])
+    except (OSError, ValueError, KeyError, TypeError):   # also: signed out by another request meanwhile
+        return None
 
 
 def _decode(token):

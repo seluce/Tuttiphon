@@ -120,8 +120,8 @@ export default {
     '<Ui icon="heart">Vind ik leuk</Ui> – bewaart de wereld als favoriete wereld in je profiel.',
   'If a band is missing or in the wrong world, let the administrator know – they look after the music worlds for everyone.':
     'Ontbreekt er een band of staat hij in de verkeerde wereld, laat het de beheerder weten – die beheert de muziekwerelden voor iedereen.',
-  'You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in for 90 days.':
-    'Je logt in met je <b>Navidrome-account</b> – met dezelfde naam en hetzelfde wachtwoord als in je muziek-app. Je blijft 90 dagen ingelogd.',
+  'You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in as long as you use Tuttiphon – only after 90 days without it do you sign in again.':
+    'Je logt in met je <b>Navidrome-account</b> – met dezelfde naam en hetzelfde wachtwoord als in je muziek-app. Je blijft ingelogd zolang je Tuttiphon gebruikt – pas na 90 dagen zonder gebruik log je opnieuw in.',
   '<b>Sign out:</b> tap your name at the bottom left → “Sign out”. On your phone, your name is at the top right.':
     '<b>Uitloggen:</b> tik linksonder op je naam → “Uitloggen”. Op je telefoon staat je naam rechtsboven.',
   '<b>Tour again:</b> <a class="link" href="#/einstellungen/konto">Settings → My account</a> → <Ui icon="play">Start tour</Ui>.':

@@ -36,6 +36,8 @@ released.
 - **Notifications on the phone** renew themselves when the browser or the server has lost the device. A device with a problem no
   longer keeps the others from getting theirs. Messages for administrators go only to those who are administrators now, and
   signing out ends the notifications on that device.
+- **You stay signed in** as long as you use Tuttiphon – before, every sign-in ended after 90 days, even with daily use. Only who
+  has not opened it for 90 days signs in again. Existing sign-ins renew themselves the next time Tuttiphon is opened.
 - **Stored data survives a bad moment:** sign-ins, devices, the recap, band knowledge, mixes and the results of the analyses are
   never replaced by an almost empty file because the original could not be read for a moment; a damaged one is set aside.
 - **Honest recap:** if the music folder is not mounted for a while and the songs come back, their plays no longer count anew.

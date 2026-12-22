@@ -189,7 +189,7 @@
 {/snippet}
 
 {#snippet konten()}
-  <p>{@html t('You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in for 90 days.')}</p>
+  <p>{@html t('You sign in with your <b>Navidrome account</b> – with the same name and password as in your music app. You stay signed in as long as you use Tuttiphon – only after 90 days without it do you sign in again.')}</p>
   <Bullets>
     <li>{@html t('<b>Changed your password in Navidrome?</b> Under <a class="link" href="#/einstellungen/konto">My account</a>, turn statistics off and on again with the new one.')}</li>
     <li>{@html t('<b>Sign out:</b> tap your name at the bottom left → “Sign out”. On your phone, your name is at the top right.')}</li>
