@@ -24,7 +24,7 @@ import time
 from collections import Counter, OrderedDict
 from itertools import permutations
 
-from .config import MARKER, STATE_DIR, read_text, write_atomic
+from .config import MARKER, STATE_DIR, load_to_write, read_text, write_atomic
 from .i18n import N_, _, _s
 
 FLAVORS = {   # translated where shown: _(FLAVORS[x])
@@ -166,6 +166,12 @@ def _load_state():
     return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
 
 
+def _state_to_write():
+    """_load_state() to write it again: briefly not readable is an OSError – otherwise every other mix would be chosen
+    anew in the middle of its day."""
+    return {k: v for k, v in load_to_write(MIX_STATE, {}).items() if isinstance(v, dict)}
+
+
 def remember(cfg, playlist, lib, order, day, albums=None, new=(), seed=None):
     """Remember the written selection of the day (song IDs) – so it stays the same over the day. Also records the
     selection in the mix history the mixes learn from (app/feedback.py). albums: how many albums ("Album of the week",
@@ -175,20 +181,17 @@ def remember(cfg, playlist, lib, order, day, albums=None, new=(), seed=None):
     user = (rules.person_of(cfg, playlist) or {}).get("user")
     feedback.record(playlist["id"], user, options(playlist).get("every", "day"), day, [lib.songs[i]["id"] for i in order],
                     [lib.songs[i]["id"] for i in order if i in new])
+    entry = {"day": day.isoformat(), "key": settings_key(cfg, playlist), "ids": [lib.songs[i]["id"] for i in order]}
+    if albums is not None:
+        entry["albums"] = albums
+    if seed:
+        entry["seed"] = seed
+    ids = {p["id"] for p in cfg["playlists"]}
     with _state_lock:
-        data = _load_state()
-        ids = {p["id"] for p in cfg["playlists"]}
-        data = {k: v for k, v in data.items() if k in ids}
-        data[playlist["id"]] = {"day": day.isoformat(), "key": settings_key(cfg, playlist),
-                                "ids": [lib.songs[i]["id"] for i in order]}
-        if albums is not None:
-            data[playlist["id"]]["albums"] = albums
-        if seed:
-            data[playlist["id"]]["seed"] = seed
         try:
-            write_atomic(MIX_STATE, json.dumps(data))
+            write_atomic(MIX_STATE, json.dumps({**{k: v for k, v in _state_to_write().items() if k in ids}, playlist["id"]: entry}))
         except OSError:
-            pass
+            pass   # chosen again next time
 
 
 def kept(cfg, lib, playlist, today, stays):

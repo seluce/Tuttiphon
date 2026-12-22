@@ -2,7 +2,8 @@
 
 After 15 minutes Navidrome is asked in the background whether it has scanned meanwhile (scan_stamp(), one small
 request) – only then the list is read again; until then the previous one applies, nobody waits. After a scan, new stars
-or credentials (invalidate()), however, the next request waits for the fresh list.
+or credentials (invalidate()), however, the next request waits for the fresh list – unless Navidrome is away: then the
+pages keep the previous one (PATIENCE, AWAY_RETRY); a run (old_ok=False, current()) needs the fresh one and fails.
 """
 import ctypes
 import threading
@@ -15,6 +16,8 @@ from .rules import Library
 
 MAX_AGE = 15 * 60       # seconds until Navidrome is asked whether it has scanned meanwhile
 FULL_AGE = 6 * 3600     # read again at the latest after this – for what changes without a scan (average stars, images)
+PATIENCE = 20           # the pages wait this long for a fresh list, then the previous one has to do …
+AWAY_RETRY = 60         # … and Navidrome is asked for it again after this
 
 
 def album_meta(env):
@@ -109,18 +112,61 @@ class LibraryCache:
         self._checked = 0.0      # … and when it was last known to be up to date
         self._gen = 0            # counts every new list and every invalidate() – an outdated reload is dropped
         self._refreshing = False
+        self._reading = threading.Lock()   # one full reading at a time – the list in memory stays usable meanwhile
+        self._reader = None      # reads for the pages, which wait PATIENCE seconds at most
+        self._failed = 0.0       # when Navidrome did not deliver the list
         self.source = None
 
-    def get(self, force=False):
+    def get(self, force=False, old_ok=True):
+        """The song list. After invalidate() a fresh one – old_ok: if Navidrome does not deliver it, the previous one."""
         with self._lock:
             if self._lib is not None and self._at and not force:
                 if time.time() - self._checked > MAX_AGE:
                     self._refresh_soon()
                 return self._lib
-            self._take(*_load())
-            lib = self._lib
+            wait = self._lib is not None and old_ok and not force
+            if wait:
+                if time.time() - self._failed < AWAY_RETRY:
+                    return self._lib
+                if self._reader is None or not self._reader.is_alive():
+                    self._reader = threading.Thread(target=self._try_read, daemon=True, name="songliste")
+                    self._reader.start()
+                reader = self._reader
+        if not wait:
+            return self._read()
+        reader.join(PATIENCE)
+        with self._lock:
+            if not self._at:   # nothing yet: the next requests do not wait again
+                self._failed = time.time()
+            return self._lib
+
+    def _read(self):
+        """Read the list now – or take the one another request has read since this one asked."""
+        asked = time.time()
+        with self._reading:
+            with self._lock:
+                if self._lib is not None and self._at > asked:
+                    return self._lib
+                gen = self._gen
+            try:
+                lib, source = _load()
+            except Exception:
+                self._failed = time.time()
+                raise
+            with self._lock:
+                current = self._gen == gen
+                self._take(lib, source)
+                self._failed = 0.0
+                if not current:   # invalidate() meanwhile: good for this request, the next one reads again
+                    self._at = 0.0
         release_memory()   # the previous list is free now
         return lib
+
+    def _try_read(self):
+        try:
+            self._read()
+        except Exception:   # noqa: BLE001 – Navidrome away: _failed says so
+            pass
 
     def current(self):
         """The song list as of now: asks Navidrome first and waits for a fresh list if it has scanned – for runs that

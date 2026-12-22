@@ -21,7 +21,7 @@ from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, class
 from .i18n import N_, _, _s, _sn
 from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, pass_key, paths, paths_info,
-                     normalize_persons, rating_users, read_bytes, read_text, save_env, save_from_ui, update_config, user_password,
+                     normalize_persons, rating_users, read_bytes, read_text, revision, save_env, save_from_ui, update_config, user_password,
                      weak_password, write_atomic)
 from .library import CACHE
 from .navidrome import Navidrome, NavidromeError
@@ -107,20 +107,23 @@ def nav_web_url(env):
 # --------------------------------------------------------------------------- apply automatically
 
 class AutoApply:
-    """After changes to the configuration wait a few seconds, then run playlists + scan."""
+    """After changes to the configuration wait a few seconds, then run playlists + scan. If that fails (Navidrome or the
+    share gone for a moment), it is tried again after a while – ended(), called by every run."""
+    PAUSES = (120, 300, 900, 3600)   # seconds – after that the daily refresh takes over
 
     def __init__(self):
         self.timer = None
         self.due = None
         self.gen = 0   # every new schedule/cancellation counts up -> an _fire already running sees that it is outdated
         self.forced = False   # also without "apply automatically" (kid-safe mode: new rude songs were found)
+        self.tries = 0        # failed ones in a row
         self.lock = threading.Lock()
 
     def schedule(self, delay=8, force=False):
         if force:
             self.forced = True
         if not self.forced and not load_config()["settings"].get("autoApply", True):
-            return
+            return False
         with self.lock:
             if self.timer:
                 self.timer.cancel()
@@ -129,6 +132,19 @@ class AutoApply:
             self.timer = threading.Timer(delay, self._fire, args=(self.gen,))
             self.timer.daemon = True
             self.timer.start()
+        return True
+
+    def ended(self, steps, results):
+        """A run that writes the playlists is over (not canceled). -> is another try planned?"""
+        if not any(results.get(s) == "fehler" for s in ("playlists", "scan")):   # i18n-ignore
+            self.tries = 0
+            return False
+        if self.tries >= len(self.PAUSES):
+            self.tries = 0
+            return False
+        self.tries += 1
+        # someone wanted exactly this applied: also without "apply automatically"
+        return self.schedule(self.PAUSES[self.tries - 1], force=steps == ["playlists", "scan"])
 
     def cancel(self):
         with self.lock:
@@ -137,6 +153,7 @@ class AutoApply:
             self.gen += 1
             self.timer = self.due = None
             self.forced = False
+            self.tries = 0
 
     def _fire(self, gen):
         with self.lock:
@@ -171,6 +188,8 @@ class AutoApply:
                 self.forced = False
             except RuntimeError:
                 self.schedule(20)
+        except Exception:   # noqa: BLE001 – configuration or playlist folder not readable just now: the change must not be forgotten
+            self.schedule(60)
         finally:
             with self.lock:
                 if self.timer is None:
@@ -185,6 +204,7 @@ class AutoApply:
 
 
 AUTO = AutoApply()
+RUNNER.applied = AUTO.ended
 
 
 def _kidsafe_after_index(new):
@@ -245,7 +265,7 @@ def _warm_now():
         return
     try:
         try:
-            CACHE.get()
+            CACHE.get(old_ok=False)
         except Exception:   # noqa: BLE001 – Navidrome away or not set up yet: the watcher tries again later
             _warmed["failed"] = time.time()
             return
@@ -374,8 +394,8 @@ def _status_full():
     }
     try:
         nav = admin_client(env)
-        ping = nav.ping()
-        out["navidrome"] = {"ok": True, "version": ping.get("serverVersion"), "scan": nav.scan_status()}
+        ping = nav.ping(timeout=8)   # the pages wait for the status
+        out["navidrome"] = {"ok": True, "version": ping.get("serverVersion"), "scan": nav.scan_status(timeout=8)}
     except NavidromeError as e:
         out["navidrome"] = {"ok": False, "error": str(e)}
     return out
@@ -928,7 +948,7 @@ def api_soundmap_heard(query=None):
     if not person or not person.get("user"):
         return {"ids": None}
     try:
-        plib = stats.songs_for(person["user"], CACHE.get())
+        plib = stats.songs_for(person["user"], CACHE.get(), old_ok=True)
     except (NavidromeError, ValueError):
         return {"ids": None}
     return {"ids": [s["id"] for s in plib.songs if (s.get("playCount") or 0) > 0]}
@@ -1431,9 +1451,11 @@ def api_me_password(body):
     if not isinstance(pw, str) or not pw:
         raise ValueError(_("Please enter the password."))
     try:
-        Navidrome(env["NAV_URL"], m["user"], pw).ping()
-    except NavidromeError:
-        raise ValueError(_("The password is wrong."))
+        Navidrome(env["NAV_URL"], m["user"], pw).ping(timeout=20)
+    except NavidromeError as e:
+        if auth.wrong_password(e):
+            raise ValueError(_("The password is wrong.")) from None
+        raise   # not reachable: that says nothing about the password
     if env.get(pass_key(m["user"])) != pw:
         save_env({pass_key(m["user"]): pw})
         CACHE.invalidate()
@@ -1575,7 +1597,7 @@ def api_missing(query):
         _own_person(person["id"])
     seeds = list((person or {}).get("likes", {}).get("artists", []))
     try:
-        st = stats.compute(cfg, stats.songs_for(person["user"], lib)) if person else None
+        st = stats.compute(cfg, stats.songs_for(person["user"], lib, old_ok=True)) if person else None
         seeds += [a["name"] for a in (st or {}).get("topArtists", [])[:12]]
     except (ValueError, KeyError):
         pass
@@ -1628,16 +1650,24 @@ def api_rueckblick(query):
     if kind not in ("woche", "monat", "jahr"):
         raise ValueError(_("Unknown period"))
     try:
-        lib = stats.songs_for(person["user"], CACHE.get())
+        lib = stats.songs_for(person["user"], CACHE.get(), old_ok=True)
     except ValueError:   # no stored password: the plays from the Navidrome plugin (if any) with the shared song list
         if not rueckblick.last_snapshot(person["user"]) and rueckblick.plays_between(
                 person["user"], dt.date.today() - dt.timedelta(days=400), dt.date.today())[1]:
             return _recap(cfg, CACHE.get(), [], person, kind, query.get("year"))   # its moments only from the plugin
         raise
     last = rueckblick.last_snapshot(person["user"])
-    if not last or (dt.datetime.now() - dt.datetime.fromisoformat(last["at"])).total_seconds() > 1800:
+    if not last or _older_than(last["at"], 1800):
         rueckblick.snapshot(person["user"], lib.songs)   # keep it fresh (at most every 30 min)
     return _recap(cfg, lib, lib.songs, person, kind, query.get("year"))
+
+
+def _older_than(iso, seconds):
+    """Is this moment (stored, local time) longer ago? Not readable: yes."""
+    try:
+        return (dt.datetime.now() - dt.datetime.fromisoformat(iso)).total_seconds() > seconds
+    except (TypeError, ValueError):
+        return True
 
 
 def _recap(cfg, lib, songs, person, kind, year):
@@ -1748,7 +1778,7 @@ def api_notify_test(body):
 
 def _push_account():
     m = auth.current()
-    return (m.get("user") or "lokal").lower(), m.get("role") == "admin"
+    return (m.get("user") or webpush.LOCAL).lower(), m.get("role") == "admin"
 
 
 def api_push_key(query=None):
@@ -1764,7 +1794,7 @@ def api_push_subscribe(body):
     account, admin = _push_account()
     origin = str(body.get("origin") or "")
     n = webpush.add(account, body.get("subscription"), admin=admin, origin=origin if re.fullmatch(r"https://[^/\s]{1,200}", origin) else "",
-                    lang=i18n.requested())
+                    lang=i18n.requested(), replaces=str(body.get("replaces") or ""))
     return {"ok": True, "devices": n}
 
 
@@ -1775,13 +1805,14 @@ def api_push_unsubscribe(body):
 
 
 def api_push_status(body):
-    """State of this device – and its notifications follow the language of its interface."""
+    """State of this device – and its notifications follow the language of its interface. key: the current sender key; a
+    device that subscribed with another one gets nothing any more (the page then subscribes again, lib/push.js)."""
     account = _push_account()[0]
     mine = webpush.devices(account)
     endpoint = str(body.get("endpoint") or "")
     if endpoint in mine and i18n.requested():
         webpush.set_lang(endpoint, account, i18n.requested())
-    return {"known": endpoint in mine, "devices": len(mine)}
+    return {"known": endpoint in mine, "devices": len(mine), "key": webpush.public_key() if webpush.available()[0] else None}
 
 
 def api_push_test(body):
@@ -1805,12 +1836,25 @@ def api_log(query):
     return {"file": name, "text": read_bytes(path).decode("utf-8", errors="replace")[-400_000:]}
 
 
+def api_config(query=None):
+    """The configuration as this account sees it. rev: changes with every change – /api/task tells the pages the current
+    one, so they notice what others changed."""
+    rev = revision()   # before reading: a change in between is noticed the next time
+    return {**auth.view_config(load_config()), "rev": rev}
+
+
 def api_save_config(body):
+    """{"changes"}: what this page changed (auth.apply_changes()). Without it: a complete configuration, which replaces
+    the current one."""
     m = auth.current()
-    if m["role"] == "admin":
-        save_from_ui(body)
-    else:   # only take over their own things
-        save_from_ui(lambda current: auth.merge_user_changes(current, body, m), keep_accounts=True)
+    changes = body.get("changes")
+    body.pop("rev", None)
+
+    def new(current):
+        incoming = auth.apply_changes(current, changes, m) if changes is not None else body
+        # users: only take over their own things
+        return incoming if m["role"] == "admin" else auth.merge_user_changes(current, incoming, m)
+    save_from_ui(new, keep_accounts=m["role"] != "admin")
     AUTO.schedule()
     schedule_warm()
     return {"ok": True}
@@ -1823,7 +1867,7 @@ def api_stats(query):
     if not person:
         raise ValueError(_("Unknown person"))
     _own_person(pid)
-    lib = stats.songs_for(person["user"], CACHE.get())
+    lib = stats.songs_for(person["user"], CACHE.get(), old_ok=True)
     out = _memoized("stats", lambda: stats.compute(cfg, lib), person["user"].lower(), ml.lib_key(lib))
     return {**out, "person": pid}
 
@@ -2038,7 +2082,7 @@ def _family_existing(cfg, account, password):
 
 
 def api_task_status(query):
-    st = {**RUNNER.status(int(query.get("since") or 0)), "auto": AUTO.state()}
+    st = {**RUNNER.status(int(query.get("since") or 0)), "auto": AUTO.state(), "config": revision()}
     if auth.current()["role"] != "admin":   # users: only whether something is running – no log
         st["lines"] = []
     return st
@@ -2471,7 +2515,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/changelog": lambda q: api_changelog(),
         "/api/taste": api_taste,
         "/api/search": api_search,
-        "/api/config": lambda q: auth.view_config(load_config()),
+        "/api/config": api_config,
         "/api/me": lambda q: auth.current(),
         "/api/accounts": lambda q: api_accounts(),
         "/api/library": lambda q: api_library(force=q.get("refresh") == "1"),
@@ -2652,6 +2696,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._json({"error": _("Request too large")}, 413)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True   # half an answer may be out: the browser must not take the next one for the rest
             return None
         except Exception as e:   # noqa: BLE001 – show errors instead of dropping the connection
             events.say(_s("⚠ Error at {method} {path}: {kind}: {error}", method=method, path=path, kind=type(e).__name__, error=e))
@@ -2951,7 +2996,12 @@ def startup_report():
     return out
 
 
-class _ServerV6(ThreadingHTTPServer):
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64   # connections waiting while the computer is busy (the default 5: a page alone opens 6)
+
+
+class _ServerV6(_Server):
     address_family = socket.AF_INET6
 
 
@@ -2962,8 +3012,7 @@ def serve(host="127.0.0.1", port=8765, strict=True):
         load_config()
     except ConfigDamaged as e:
         raise SystemExit(f"✕ {e}") from None
-    server = (_ServerV6 if ":" in host else ThreadingHTTPServer)((host, port), Handler)   # "::1" / "::" = IPv6
-    server.daemon_threads = True
+    server = (_ServerV6 if ":" in host else _Server)((host, port), Handler)   # "::1" / "::" = IPv6
     warm_up()
     if env_var("NO_SCHEDULER") == "1":   # only for testing: no schedules, no watching
         return server

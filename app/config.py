@@ -9,6 +9,7 @@ import secrets
 import shutil
 import string
 import threading
+import time
 from pathlib import Path
 
 from .i18n import LANGS, N_, _, _s, reading_config
@@ -120,7 +121,6 @@ def temp_copy(src, near, tag):
 
 def read_bytes(path, attempts=4):
     """Like read_text, for binary files (image cache)."""
-    import time
     for i in range(attempts):
         try:
             return path.read_bytes()
@@ -132,7 +132,6 @@ def read_bytes(path, attempts=4):
 
 def read_text(path, attempts=4):
     """Read a file – on the NFS share this can fail briefly while it is being replaced."""
-    import time
     for i in range(attempts):
         try:
             return path.read_text(encoding="utf-8")
@@ -140,6 +139,25 @@ def read_text(path, attempts=4):
             if isinstance(e, FileNotFoundError) or i == attempts - 1:
                 raise
             time.sleep(0.15 * (i + 1))
+
+
+def load_to_write(path, default):
+    """A JSON file (default: {} or []) that is written again right after – never lose what it holds: briefly not
+    readable, the OSError goes on and nothing is written; a damaged one is set aside (<name>.defekt-<time>.json) and said
+    in the server log. Not there yet: a copy of the default."""
+    try:
+        data = json.loads(read_text(path))
+    except FileNotFoundError:
+        return copy.deepcopy(default)
+    except ValueError:
+        data = None
+    if isinstance(data, type(default)):
+        return data
+    from . import events
+    broken = path.with_name(f"{path.stem}.defekt-{dt.datetime.now():%Y%m%d-%H%M%S}.json")   # file name: data
+    os.replace(path, broken)
+    events.say(_s("⚠ {file} was damaged – set aside as {name}.", file=path.name, name=broken.name))
+    return copy.deepcopy(default)
 
 
 # --------------------------------------------------------------------------- credentials
@@ -526,6 +544,65 @@ def merge_server_fields(incoming, current, keep_accounts=False):
         if w.get("auto") and w.get("scene") and w["id"] not in have and f"scene|{w['scene']}" not in gone:
             incoming.setdefault("welten", []).append(copy.deepcopy(w))
     return incoming
+
+
+ITEMS = ("welten", "stile", "personen", "playlists")
+
+
+def revision():
+    """Changes with every change of config.json – the pages see by it that they should fetch the configuration again."""
+    return "-".join(f"{x:x}" for x in _stamp(CONFIG_FILE) or ())
+
+
+def apply_changes(cfg, changes):
+    """What someone changed on their page (changesOf() in frontend/src/lib/sync.js), applied to the current
+    configuration – a page that has been open for a while does not undo what others changed meanwhile:
+      welten, stile, personen, playlists: {"items": [{"item": complete, "fields": {name: how}} – new ones instead of
+        fields with "after": id of the one before], "deleted": [ids]}
+      settings: {"item": {…}, "fields": {name: how}} · dismissed, ignored: {"add": […], "remove": […]}
+    how: true (the value of the item; missing there = removed) or {"add", "remove"} for a list of names.
+    A changed one that was deleted elsewhere comes back – a change wins over a deletion. ValueError for anything else."""
+    cfg = copy.deepcopy(cfg)
+    try:
+        for kind in ITEMS:
+            change = changes.get(kind) or {}
+            deleted = set(change.get("deleted") or [])
+            items = cfg[kind] = [x for x in cfg.get(kind) or [] if x["id"] not in deleted]
+            there = {x["id"]: x for x in items}
+            for entry in change.get("items") or []:
+                item, fields = entry["item"], entry.get("fields")
+                old = there.get(item["id"])
+                if old is not None and fields:
+                    _take_fields(old, item, fields)
+                elif old is not None:   # new, but already here: the answer to the first attempt got lost
+                    old.clear()
+                    old.update(item)
+                else:
+                    after = entry.get("after")   # unknown here: at the end
+                    items.insert(0 if after is None else next((n + 1 for n, x in enumerate(items) if x["id"] == after), len(items)), item)
+                    there[item["id"]] = item
+        settings = changes.get("settings") or {}
+        _take_fields(cfg.setdefault("settings", {}), settings.get("item") or {}, settings.get("fields") or {})
+        for key in ("dismissed", "ignored"):
+            if changes.get(key):
+                _take_fields(cfg, {}, {key: changes[key]})
+    except (TypeError, AttributeError, KeyError) as e:
+        raise ValueError(_("config: invalid value ({error})", error=f"{type(e).__name__}: {e}")) from None
+    return cfg
+
+
+def _take_fields(target, item, fields):
+    for key, how in fields.items():
+        if isinstance(how, dict):
+            add, remove, old = how.get("add") or [], how.get("remove") or [], target.get(key) or []
+            if not all(isinstance(x, str) for names in (add, remove) for x in names) or not isinstance(old, list):
+                raise TypeError(key)
+            kept = [x for x in old if x not in set(remove)]
+            target[key] = kept + [x for x in add if x not in kept]
+        elif key in item:
+            target[key] = item[key]
+        else:
+            target.pop(key, None)
 
 
 def stamp_dismissed(target, old):

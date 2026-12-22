@@ -73,11 +73,18 @@ def _slim(song):
 
 class NavidromeError(Exception):
     """code: the Subsonic error code when Navidrome answered with an error (40 = wrong username or password) –
-    check it instead of the message, which is translated."""
+    check it instead of the message, which is translated.
+    away: Navidrome did not answer at all (not reachable, no answer in time) – it says nothing about a password or an
+    image."""
 
-    def __init__(self, message="", code=None):
+    def __init__(self, message="", code=None, away=False):
         super().__init__(message)
-        self.code = code
+        self.code, self.away = code, away
+
+
+def _is_away(e):
+    """Did nobody answer? An HTTP status is an answer – except those of a proxy without Navidrome behind it."""
+    return not isinstance(e, urllib.error.HTTPError) or e.code in (502, 503, 504)
 
 
 def _check_url(url):
@@ -143,7 +150,7 @@ class Navidrome:
             data = json.loads(_fetch(req, timeout, again=endpoint.startswith(("get", "search", "ping")))[1].decode("utf-8"))
         except urllib.error.URLError as e:
             raise NavidromeError(_("Navidrome not reachable ({url}): {reason}", url=self.url,
-                                   reason=e.reason if hasattr(e, "reason") else e))
+                                   reason=e.reason if hasattr(e, "reason") else e), away=_is_away(e))
         except ValueError:
             raise NavidromeError(_("The answer from Navidrome is not JSON"))
         body = data.get("subsonic-response", {})
@@ -153,8 +160,8 @@ class Navidrome:
                                    message=err.get("message", _("unknown")), user=self.user), code=err.get("code"))
         return body
 
-    def ping(self):
-        return self.call("ping")
+    def ping(self, timeout=60):
+        return self.call("ping", timeout=timeout)
 
     def all_songs(self, page=500):
         """All songs incl. rating/listening statistics as this user sees them (~4 s for 22k songs).
@@ -174,8 +181,8 @@ class Navidrome:
                 return
             offset += page
 
-    def scan_status(self):
-        return self.call("getScanStatus").get("scanStatus", {})
+    def scan_status(self, timeout=60):
+        return self.call("getScanStatus", timeout=timeout).get("scanStatus", {})
 
     def start_scan(self, full=False):
         return self.call("startScan", fullScan="true" if full else None).get("scanStatus", {})
@@ -244,10 +251,10 @@ class Navidrome:
         query = {"u": self.user, "t": hashlib.md5((self._password + salt).encode()).hexdigest(), "s": salt,
                  "v": "1.16.1", "c": CLIENT, "id": cover_id, **({"size": size} if size else {})}
         try:
-            headers, data = _fetch(f"{self.url}/rest/getCoverArt?{urllib.parse.urlencode(query)}", 30, again=True)
+            headers, data = _fetch(f"{self.url}/rest/getCoverArt?{urllib.parse.urlencode(query)}", 20, again=True)
             ctype = headers.get("Content-Type", "")
         except urllib.error.URLError as e:
-            raise NavidromeError(_("Image not available: {error}", error=e))
+            raise NavidromeError(_("Image not available: {error}", error=e), away=_is_away(e))
         if not ctype.startswith("image/"):   # Subsonic answers an error with 200 and a JSON/XML body
             raise NavidromeError(_("Image not available: {error}", error=ctype or "?"))
         return data, ctype
@@ -302,9 +309,9 @@ class NativeApi:
                     time.sleep(int(e.headers.get("Retry-After") or 0) or 5 * (attempt + 1))
                     continue
                 raise NavidromeError(_("Navidrome API {method} {path}: HTTP {code}", method=method, path=path, code=e.code),
-                                     code=e.code)
+                                     code=e.code, away=_is_away(e))
             except urllib.error.URLError as e:
-                raise NavidromeError(_("Navidrome not reachable: {reason}", reason=e.reason))
+                raise NavidromeError(_("Navidrome not reachable: {reason}", reason=e.reason), away=True)
         raise NavidromeError(_("Navidrome API {method} {path}: too many requests", method=method, path=path))
 
     def _request(self, method, path, body=None, **kw):
@@ -366,15 +373,33 @@ class NativeApi:
 
 _sessions = {}
 _sessions_lock = threading.Lock()
+_signing_in = {}   # key -> [lock, (when, error) of the last failed sign-in]
 
 
 def native_session(url, user, password):
-    """Reusable session (avoids Navidrome's login limit)."""
+    """Reusable session (avoids Navidrome's login limit). Signing in holds up only those who want the same session –
+    and when it fails, they get its error instead of trying one after the other."""
     key = (url, user, hashlib.sha256((password or "").encode()).hexdigest())
+    asked = time.monotonic()
     with _sessions_lock:
         sess = _sessions.get(key)
+        if sess is not None:
+            return sess
+        mine = _signing_in.setdefault(key, [threading.Lock(), None])
+    with mine[0]:
+        with _sessions_lock:
+            sess = _sessions.get(key)
         if sess is None:
-            sess = _sessions[key] = NativeApi(url, user, password)
+            if mine[1] and mine[1][0] >= asked:
+                raise mine[1][1]
+            try:
+                sess = NativeApi(url, user, password)
+            except NavidromeError as e:
+                mine[1] = (time.monotonic(), e)
+                raise
+            with _sessions_lock:
+                _sessions[key] = sess
+                _signing_in.pop(key, None)
         return sess
 
 

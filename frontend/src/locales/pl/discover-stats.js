@@ -638,6 +638,10 @@ export default {
     'Cofnięto',
   '{name} – done ✓':
     '{name} – gotowe ✓',
+  '{name} – not everything worked. The history shows the details.':
+    '{name} – nie wszystko się udało. Historia pokazuje szczegóły.',
+  'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
+    'Twoich zmian nie ma jeszcze w Navidrome – Tuttiphon sam spróbuje ponownie.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Twoje zmiany są już w Navidrome ✓ – aplikacja muzyczna pokaże je po następnej synchronizacji',
   'Yes':

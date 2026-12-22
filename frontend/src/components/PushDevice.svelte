@@ -46,12 +46,12 @@
     <span class="small ok-t flex items-center gap-1.5"><Icon name="check" size={15} />{t('This device receives notifications')}</span>
     <span class="btns ml-auto">
       <button class="btn sm" disabled={busy || !st.enabled} onclick={() => run(test, t('Test message sent'))}>{t('Send test')}</button>
-      <button class="btn sm ghost" disabled={busy} onclick={() => run(disable, t('Turned off for this device'))}>{t('Turn off')}</button>
+      <button class="btn sm ghost" disabled={busy} onclick={() => run(() => disable(), t('Turned off for this device'))}>{t('Turn off')}</button>
     </span>
   </div>
   {#if st.devices > 1}<div class="hint">{tn(st.devices, '{n} device is registered.', '{n} devices are registered.')}</div>{/if}
 {:else}
-  <button class="btn sm primary justify-self-start" disabled={busy || !enabled} onclick={() => run(enable, t('Turned on for this device'))}>
+  <button class="btn sm primary justify-self-start" disabled={busy || !enabled} onclick={() => run(() => enable(S.me?.user || 'lokal'), t('Turned on for this device'))}>
     <Icon name="bell" size={15} />{t('Turn on for this device')}
   </button>
   {#if !enabled}<div class="hint">{t('Turn on notifications above first.')}</div>{/if}

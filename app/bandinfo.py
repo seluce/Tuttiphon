@@ -24,7 +24,7 @@ import urllib.request
 from collections import Counter
 
 from . import lastfm, progress
-from .config import STATE_DIR, load_env, read_text, write_atomic
+from .config import STATE_DIR, load_env, load_to_write, read_text, write_atomic
 from .i18n import _s, _sn
 from .version import VERSION
 
@@ -217,7 +217,9 @@ def load():
     if _mem["stamp"] != stamp:
         try:
             data = json.loads(read_text(STATE_FILE))
-        except (OSError, ValueError):
+        except OSError:   # briefly not readable: what is known stays, read again with the next question
+            return _mem["data"] or {"artists": {}}
+        except ValueError:
             data = {}
         if not isinstance(data, dict) or not isinstance(data.get("artists"), dict):
             data = {"artists": {}}
@@ -294,8 +296,10 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
     """Fetch the bands that are missing, expired or still lack a source turned on. use: the sources (sources()),
     budget in minutes (0/None = no limit), ids: band -> MusicBrainz ID (default: Navidrome's)."""
     with _lock:
-        data = json.loads(json.dumps(load()))   # copy
-    arts = data.setdefault("artists", {})
+        data = load_to_write(STATE_FILE, {})
+    if not isinstance(data.get("artists"), dict):
+        data["artists"] = {}
+    arts = data["artists"]
     now = time.time()
     want = [s for s in SOURCES if s in use]
 
@@ -342,7 +346,7 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
                         entry.update(dz=dz or 0, deezer=_dz_similar(dz) if dz else [])
                     entry["src"].append(src)
                     fails[src] = 0
-                except BandError as e:
+                except (BandError, ValueError, TypeError, KeyError, AttributeError) as e:   # or an answer of another shape
                     fails[src] += 1
                     if fails[src] >= GIVE_UP:
                         off.add(src)

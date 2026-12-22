@@ -235,17 +235,33 @@ def rated(env, user, pw, ratings):
                 _cache.pop(key, None)
 
 
-def songs_for(user, base_lib):
-    """Song list from a user's point of view (their plays, stars, favorites)."""
+AWAY_RETRY = 60   # seconds: Navidrome did not answer – the pages show the list in memory and ask again after this
+_away = {}        # account -> when
+
+
+def songs_for(user, base_lib, old_ok=False):
+    """Song list from a user's point of view (their plays, stars, favorites). old_ok (the pages): while Navidrome is away,
+    the list in memory – a run has to know that it did not get the current one."""
     if base_lib.user and base_lib.user.lower() == (user or "").lower():
         return base_lib
     env = load_env()
     pw = user_password(env, user)
     if not pw:
         raise ValueError(_("No password is stored for “{user}” – personal statistics need one.", user=user))
+    key = user.lower()
+    with _lock:
+        kept = _cache.get(key) if old_ok else None
+    if kept and time.time() - _away.get(key, 0) < AWAY_RETRY:
+        return kept["lib"]
     try:
-        return account_list(env, user, pw, base_lib)
+        lib = account_list(env, user, pw, base_lib)
+        _away.pop(key, None)
+        return lib
     except NavidromeError as e:
+        if e.away:
+            _away[key] = time.time()
+            if kept:
+                return kept["lib"]
         raise ValueError(str(e))
 
 

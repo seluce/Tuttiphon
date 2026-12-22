@@ -11,6 +11,7 @@
     "build": "vite build",
     "watch": "vite build --watch",
     "test:e2e": "playwright test",
+    "test:js": "node --test tests/js/*.test.js",
     "test:py": "python3 -m unittest discover -s tests/python -t .",
     "test:i18n": "node tools/i18n-check.mjs && python3 tools/i18n_check.py",
     "release": "bash tools/release.sh",

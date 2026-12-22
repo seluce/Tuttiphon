@@ -177,7 +177,10 @@ boundary is drawn by the server, which doesn't send admin data to users in the f
 | `S.offline`, `S.newVersion` | requests, `/api/status` | Tuttiphon cannot be reached (unsaved changes wait); the server runs a newer version (offer “Reload”) |
 
 **Saving.** A page changes e.g. `p.name = 'Neu'` and calls `changed()`. After 450 ms without another change, `save()`
-sends the whole configuration via `PUT /api/config` – saves run one after another, never two at once.
+sends via `PUT /api/config` what was changed – the difference to `base`, the configuration as last exchanged with the server
+(`changesOf()` in `lib/sync.js`, [API](03-api.md#configuration)). Saves run one after another, never two at once; one
+without an answer ends after 40 s (`SAVE_TIMEOUT`) and counts as “not reachable”, so it cannot hold up the later ones. When
+the page is hidden, an open change is saved right away and arrives even if the page is closed (`keepalive`, up to 60 KB).
 Afterwards the playlist status and the library are refetched after a short delay. If the server rejects it, a toast
 appears, an open side sheet closes (it would keep editing objects that are no longer in `S.config`) and the
 configuration is reloaded (the last change is then discarded). If Tuttiphon cannot be reached (no answer at all, or a
@@ -212,20 +215,25 @@ longer reactive. So after `S.config.playlists.push(p)` continue with `S.config.p
 `obj.genres ??= []` as its own statement and pass `obj.genres` afterwards – the value of the expression
 `obj.genres ??= []` is the raw array.
 
-**What the server changes itself** (`file`, `takeover`, `cover` of a playlist; bands that the step “Understand
-music” assigns to a music world on its own): after a run, `mergeServerFields()` merges this into the existing
-objects without replacing `S.config` – open edit sheets keep their references, and the next save
-doesn't overwrite the server's assignments.
+**What others change** – another device, another account, the server itself (`file`, `takeover`, `cover` of a playlist,
+bands that the step “Understand music” assigns): `GET /api/task` names the revision of the configuration. If it is a new
+one, `takeOver()` fetches the configuration and `mergeInto()` (`lib/sync.js`) merges it into the existing objects, field by
+field: what was changed here and is not saved yet stays, everything else follows the server; lists of names take the changes of
+both sides. New items appear, deleted ones go – unless they were changed here. `S.config` is never replaced, so open edit
+sheets keep their references. The state remembered for “Undo” gets the same, so undoing takes back only the own change.
+`tests/js/sync.test.js` and `tests/e2e/together.spec.js` check it.
 
 **A page's own data** (e.g. `/api/playlist`, `/api/home`, `/api/stats`) is loaded by the page itself and reloaded after
 a run: `$effect(() => { S.done; untrack(load) })`.
 
 ## Runs and auto-apply in the interface
 
-`pollTask()` polls `/api/task?since=<n>` – every second while a run is in progress or an auto-apply is pending,
+`pollTask()` polls `/api/task?since=<n>` – every second while a run is in progress or an auto-apply is due within 15 s,
 otherwise every 4 s. New log lines go to `S.logLines` (at most 5,000). When a run ends, the app first takes over the
-server's changes (`mergeServerFields()`), then saves its own pending changes, reloads status, library, playlists
-and (administrator) the history, and increments `S.done`.
+server's changes (`takeOver()`), then saves its own pending changes, reloads status, library, playlists
+and (administrator) the history, and increments `S.done`. The message at the end says how it went (`sayResult()`, from the
+`results` of the steps): “done ✓” or “now in Navidrome ✓” only when it worked; if applying failed, once that Tuttiphon
+tries again by itself – not after every further try.
 
 `shell/TaskBar.svelte` shows a small indicator at the top of the header while something is running, and a floating bar
 at the bottom (notice bar). Users only see apply runs (all steps are `playlists` or `scan`, `isApplyRun()`),
@@ -967,6 +975,10 @@ Above it, administrators find the card “Setup assistant” ([Setup assistant](
   `Notification`), `state()` asks `POST /api/push/status` with this device's push address, `enable()` gets the
   permission, subscribes with the push service using the key from `GET /api/push/key` (again if the key has
   changed) and sends the subscription together with `location.origin` to `POST /api/push/subscribe`; `disable()` unsubscribes;
+  `renew()` runs at every start: if the device was turned on for this account (`tuttiphon-push` in the browser's storage) but
+  the server does not know it, the browser has lost its subscription or the sender key has changed, it registers again by
+  itself. Signing out unsubscribes the device – whoever uses it next gets nothing of this account – and signing in again with
+  the same account turns it on again. `sw.js` reports an address the browser renewed by itself (`pushsubscriptionchange`);
   `syncLanguage()` (after a change of language in Settings → General) lets the server know the device's new language.
   `components/PushDevice.svelte` shows from this: not possible (with a reason: https missing, on iPhone first add it to the
   Home Screen, the browser can't do it, something is missing on the server), blocked, on (“Send test”, “Turn off”) or
@@ -1033,10 +1045,11 @@ and in the Favorite bands step the up to 12 most-played bands come first. In the
 | Tool | Purpose |
 |---|---|
 | `npm run test:py` | Python tests for `app/` (`tests/python/`, `unittest` from the standard library): rules and local evaluation, mixes, configuration and `.env`, sign-in and permissions, backup, run lock and instances, lyrics/folder watch, conversion to Opus and AAC with real files generated in the test, mix learning, self-check, AI sound analysis (without Essentia, with a simulated analysis process). They run in a fresh temp folder (`tests/python/env.py`, import it before any `app.*`), without network and without the NAS; tests marked with `@unittest.expectedFailure` describe known deviations |
+| `npm run test:js` | tests of the interface's plain logic with Node (`tests/js/`): saving and merging while others change the configuration too (`lib/sync.js`) |
 | `npm run build` | must complete without warnings (Svelte reports, among other things, accessibility issues and misused runes) |
 | `tools/testserver.sh <port> <folder> [--auth] [--web <build>] [--family]` | test server with a **copy** of `data/` (or of `TUTTIPHON_TEST_DATA`), auto-apply and folder watch off, no schedules; `--family` adds a family entry to the copy's configuration (e2e). `--auth` turns on sign-in (gives the copy a random administrator password with `localadmin.set_password()` if it has none yet) and prints session cookies for the local administrator and a user account (`--user <account>`) |
 | `node tools/screens.mjs --base … --out … [--cookie tuttiphon=…] [--mobile \| --mobile-small] [--light] [--text] [--fresh] [--lang en] '#/…'` | screenshots and console errors per page (`--mobile-small`: a small phone, 360 × 740 – narrow layouts break there first). Without `--fresh` the script sets the browser markers `tuttiphon-tour:<account>`/`tuttiphon-welcome:<account>` so that tour and welcome don't get in the way; with `--fresh` it leaves them out – but both only appear if the account is also not listed in `state/seen.json` of the data copy |
-| `npm run test:e2e` | Playwright: every page as administrator and as a user, computer and phone (Pixel 7), without JavaScript or console errors; sign-in page; redirect without a session (`pages.spec.js`); help: guides with page changes, Esc, the sheet behind the (?), search, jumping to a topic (`help.spec.js`); what the AI sound analysis adds – key, tempo source, instruments and themes in the song window, bands that sound alike, instruments and themes in the search, the assistant and the sound editor, a vibe that stands for a theme, smooth transitions, fingerprints and “Same recording twice” – with the server's answers extended in the browser (`page.route`), because the test copy usually has no AI results (`ai-sound.spec.js`); the setup assistant – redirect of a new installation only for administrators and once per session, all steps without saving before “Finish”, “Skip setup”, locked without a connection, the entry under Settings → General – with a new installation played in the browser and every write answered there (`setup-assistant.spec.js`) |
+| `npm run test:e2e` | Playwright: every page as administrator and as a user, computer and phone (Pixel 7), without JavaScript or console errors; sign-in page; redirect without a session (`pages.spec.js`); help: guides with page changes, Esc, the sheet behind the (?), search, jumping to a topic (`help.spec.js`); what the AI sound analysis adds – key, tempo source, instruments and themes in the song window, bands that sound alike, instruments and themes in the search, the assistant and the sound editor, a vibe that stands for a theme, smooth transitions, fingerprints and “Same recording twice” – with the server's answers extended in the browser (`page.route`), because the test copy usually has no AI results (`ai-sound.spec.js`); the setup assistant – redirect of a new installation only for administrators and once per session, all steps without saving before “Finish”, “Skip setup”, locked without a connection, the entry under Settings → General – with a new installation played in the browser and every write answered there (`setup-assistant.spec.js`); two pages changing things at the same time (`together.spec.js`); devices for notifications that renew themselves, with a played push service (`push-renewal.spec.js`) |
 
 The browser tests start their own test server on port 8790 (`tests/e2e/setup.js`), warm it up (library,
 playlists, “To review”, suggestions – otherwise the first pages would all wait for the NAS at the same time) and delete the

@@ -1,7 +1,8 @@
 // Access to the JSON interface of the Python server (app/web.py).
 // Errors arrive as an Error with readable text – callers show it directly. Extra fields on the error:
 //   status   HTTP status (0: no answer at all)
-//   offline  true if Tuttiphon could not be reached (network gone, server stopped, proxy without a server behind it)
+//   offline  true if Tuttiphon could not be reached (network gone, server stopped, proxy without a server behind it,
+//            no answer within opts.timeout)
 import { untrack } from 'svelte'
 import { lang, t } from './i18n.svelte.js'
 
@@ -12,19 +13,28 @@ function failure(text, status, offline = false) {
   return Object.assign(new Error(text), { status, offline })
 }
 
+const KEEPALIVE_MAX = 60000   // bytes – browsers refuse more (64 KB)
+
+/** opts: method, body, timeout (ms – how long to wait for the answer), keepalive (arrives even if the page is closed) */
 export async function api(path, opts = {}) {
-  let res
+  let res, late
+  const body = opts.body ? JSON.stringify(opts.body) : undefined
+  const stop = opts.timeout ? new AbortController() : null
   try {
+    if (stop) late = setTimeout(() => stop.abort(), opts.timeout)
     res = await fetch(path, {
       method: opts.method || (opts.body ? 'POST' : 'GET'),
       // X-Tuttiphon: protection against other websites sending requests to localhost (the server requires it for POST/PUT).
       // X-Lang: language of the messages the server returns (untracked: an $effect calling api() must not rerun on a
       // language switch – reloadTexts() fetches again what depends on it)
       headers: { 'X-Tuttiphon': '1', 'X-Lang': untrack(lang), 'Content-Type': 'application/json' },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      body,
+      signal: stop?.signal,
+      keepalive: !!opts.keepalive && !!body && new Blob([body]).size < KEEPALIVE_MAX,
     })
   } catch {
-    // fetch itself failed (TypeError): no connection to Tuttiphon
+    // fetch itself failed (TypeError): no connection to Tuttiphon – or no answer in time
+    clearTimeout(late)
     throw failure(t('Tuttiphon cannot be reached right now.'), 0, true)
   }
   if (res.status === 401) {
@@ -37,6 +47,8 @@ export async function api(path, opts = {}) {
   }
   const BAD = {}
   const data = await res.json().catch(() => BAD)   // no JSON (empty answer, error page of a proxy)
+  clearTimeout(late)
+  if (stop?.signal.aborted) throw failure(t('Tuttiphon cannot be reached right now.'), 0, true)
   if (!res.ok) {
     if (data?.error) throw failure(data.error, res.status)
     // no answer of Tuttiphon itself: a reverse proxy without the server behind it

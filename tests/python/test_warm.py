@@ -34,7 +34,7 @@ class WatcherTest(unittest.TestCase):
         web.CACHE._at = 1000.0
         self.addCleanup(setattr, web.CACHE, "_at", 0.0)
 
-    def get(self, force=False):
+    def get(self, force=False, old_ok=True):
         if not web.CACHE._at:   # thrown away by a run: loaded again
             self.loads.append(time.time())
             web.CACHE._at = time.time()
@@ -132,7 +132,7 @@ class PreparedPagesTest(unittest.TestCase):
         auth.set_current({"user": "niklas", "role": "admin", "own": "niklas", "persons": [], "local": False})
         self.addCleanup(auth.set_current, {"user": None, "role": "none", "own": None, "persons": [], "local": False})
         real = suggest.suggestions
-        with mock.patch.object(web.CACHE, "get", lambda force=False: lib), \
+        with mock.patch.object(web.CACHE, "get", lambda **_kw: lib), \
                 mock.patch.object(web.playlists, "native_api", side_effect=web.NavidromeError("offline")), \
                 mock.patch.object(web, "_warmed", {"stamp": None, "failed": 0.0}), \
                 mock.patch.object(web.suggest, "suggestions", side_effect=real) as computed, \

@@ -161,11 +161,9 @@ class LanguageTest(unittest.TestCase):
 
     def test_the_language_follows_the_interface(self):
         sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": {"p256dh": "a", "auth": "b"}}
-        import copy
-        store = {"v": {}}   # like the file: every load a copy
-        with mock.patch.object(webpush, "_load", lambda: copy.deepcopy(store["v"])), \
-                mock.patch.object(webpush, "_save", lambda d: store.update(v=copy.deepcopy(d))), \
-                mock.patch.object(webpush, "check", lambda s: {"endpoint": s["endpoint"], "keys": s["keys"]}):
+        webpush.SUBS_FILE.unlink(missing_ok=True)
+        self.addCleanup(webpush.SUBS_FILE.unlink, missing_ok=True)
+        with mock.patch.object(webpush, "check", lambda s: {"endpoint": s["endpoint"], "keys": s["keys"]}):
             webpush.add("Anna", sub, lang="de")
             self.assertEqual(webpush.lang_of("anna"), "de")
             webpush.set_lang(sub["endpoint"], "anna", "nl")

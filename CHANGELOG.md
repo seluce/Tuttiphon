@@ -26,6 +26,19 @@ released.
   half a measurement is never saved. A full disk no longer stops a run, but is reported.
 - **No empty mixes** when Navidrome is just starting and does not report any songs yet. Short dropouts of the connection to
   Navidrome are bridged.
+- **Several people and devices at the same time:** a page that has been open for a while no longer undoes what others changed
+  meanwhile – before, saving there could delete a playlist someone had just created on their phone. What others change now
+  appears by itself, without reloading.
+- **Changes reach Navidrome after all:** if applying them fails, Tuttiphon tries again after 2, 5, 15 and 60 minutes. The
+  message at the end of a run says honestly whether it worked – before, it said “done ✓” even after an error.
+- **While Navidrome is away** or does not answer, the pages stay usable with the last known songs, statistics and covers instead
+  of waiting for minutes. Changing the own password no longer claims that it is wrong when Navidrome just cannot be reached.
+- **Notifications on the phone** renew themselves when the browser or the server has lost the device. A device with a problem no
+  longer keeps the others from getting theirs. Messages for administrators go only to those who are administrators now, and
+  signing out ends the notifications on that device.
+- **Stored data survives a bad moment:** sign-ins, devices, the recap, band knowledge, mixes and the results of the analyses are
+  never replaced by an almost empty file because the original could not be read for a moment; a damaged one is set aside.
+- **Honest recap:** if the music folder is not mounted for a while and the songs come back, their plays no longer count anew.
 
 ## 2.6.0
 

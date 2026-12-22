@@ -22,7 +22,7 @@ import urllib.request
 from collections import defaultdict
 
 from . import progress
-from .config import STATE_DIR, read_text, write_atomic
+from .config import STATE_DIR, load_to_write, read_text, write_atomic
 from .i18n import _s, _sn
 
 STATE_FILE = STATE_DIR / "covers.json"
@@ -200,7 +200,7 @@ def run(cfg, lib, log=print, stop=None, dry_run=False):
     native = native_session(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
     meta = native._request("GET", "/api/album?_start=0&_end=100000")
     with _lock:
-        state = load_state()
+        state = load_to_write(STATE_FILE, {})   # not readable just now: the step fails and is repeated
         todo = candidates(lib, music_dir(cfg=cfg), meta, state)
         if len(todo) > MAX_PER_RUN:
             log(_s("Albums without any cover: {n} – taking the first {max}.", n=len(todo), max=MAX_PER_RUN))

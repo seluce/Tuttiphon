@@ -58,7 +58,11 @@ def _load_to_write(path, default):
 def snapshot(user, songs, now=None):
     """Record the counter state. -> number of new plays (None the very first time)."""
     now = now or dt.datetime.now()
-    counts = {s["id"]: int(s.get("playCount") or 0) for s in songs if s.get("playCount")}
+    counts, there = {}, set()
+    for s in songs:
+        there.add(s["id"])
+        if s.get("playCount"):
+            counts[s["id"]] = int(s["playCount"])
     folder = _dir(user)
     with _lock:
         folder.mkdir(parents=True, exist_ok=True)
@@ -74,7 +78,7 @@ def snapshot(user, songs, now=None):
             # (state at 05:30 or 07:00: the day before; a second state in the afternoon: today)
             try:
                 last = dt.datetime.fromisoformat(base.get("at") or "")
-            except ValueError:
+            except (TypeError, ValueError):
                 last = None
             mid = last + (now - last) / 2 if last and last < now else now - dt.timedelta(hours=6)
             day = mid.date().isoformat()
@@ -93,6 +97,9 @@ def snapshot(user, songs, now=None):
                 listenclock.record(user, songs, set(delta), now)
             except (OSError, ValueError):
                 pass
+        # a song missing from the list (its folder was not mounted while Navidrome scanned) keeps its last counter –
+        # otherwise all of its plays would count anew once it is back
+        counts = {**{sid: c for sid, c in old.items() if sid not in there}, **counts}
         base.update(at=now.isoformat(timespec="seconds"), counts=counts)
         write_atomic(folder / "baseline.json", json.dumps(base))
         return sum(delta.values())

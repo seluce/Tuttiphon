@@ -472,7 +472,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None):
             data = {}
         except OSError as e:
             log(_s("⚠ Audio fingerprints: file not readable ({error}) – skipped.", error=e))
-            return out
+            return {**out, "problem": str(e)}
         data = data if isinstance(data, dict) and data.get("v", VERSION) == VERSION else {}
         data["v"] = VERSION
         songs, failed = data.setdefault("songs", {}), data.setdefault("failed", {})

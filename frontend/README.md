@@ -30,7 +30,7 @@ frontend/
 - Everything is reactive, there are no events. Reload a page's own data after a run:
   `$effect(() => { S.done; untrack(load) })`. `S.saved` counts saves.
 - Helpers: `findWelt/findStil/findPerson/findPl`, `plStatus(id)`, `artistId(name)`, `weltIds(p)`, `soundOf(p)`,
-  `mixWording(p)`, `MOODS`, `passKey(user)`, `isAdmin()`, `save()`, `undo()`, `reloadConfig()`, `mergeServerFields()`,
+  `mixWording(p)`, `MOODS`, `passKey(user)`, `isAdmin()`, `save()`, `undo()`, `reloadConfig()`, `loadConfig()`,
   `loadLibrary/loadStatus/loadPlaylists/loadHistory()`, `runTask(steps, extra)`, `applyNow()`, `pendingCount()`.
 - **People** – one person per Navidrome account, the family is an optional person with an account of its own
   (`family: true`); a person's playlists are private, the family's are for everyone:
@@ -59,6 +59,10 @@ openSong(track)                       // lib/song.js – song window; playList(t
 toast(t('Saved ✓'), { error, undo, action: { label, run } })   // error: stays until it is closed
 closeSheet(); closeModal(value)
 ```
+
+`changed()` sends only what differs from the state last exchanged with the server, and what others changed is merged into the
+existing objects (`lib/sync.js`, [handbook](../docs/09-interface.md)) – so never keep a copy of a whole list from `S.config` to
+write it back later.
 
 Errors of `api()` carry `status` and `offline` (Tuttiphon not reachable) – show `e.message` as an error toast instead of
 swallowing it (`.catch(() => {})` only where nothing depends on it).

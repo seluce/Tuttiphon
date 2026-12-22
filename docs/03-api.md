@@ -248,8 +248,8 @@ The “Users” column in the tables below lists what the server leaves out for 
 
 | Endpoint | Access | Parameters | Response |
 |---|---|---|---|
-| `GET /api/config` | signed in | – | the configuration as in `config.json` ([02](02-data-model.md)), prepared by `auth.view_config()` |
-| `PUT /api/config` | signed in | Body: the **complete** configuration | `{"ok": true}` |
+| `GET /api/config` | signed in | – | the configuration as in `config.json` ([02](02-data-model.md)), prepared by `auth.view_config()`, plus `rev`: its revision, which changes with every change of the file (also in `GET /api/task` as `config` – so a page notices what others changed) |
+| `PUT /api/config` | signed in | Body: `{"changes": {…}}` – only what was changed – or the **complete** configuration | `{"ok": true}` |
 
 On `GET`, users get (`auth.view_config()`):
 
@@ -263,7 +263,22 @@ On `GET`, users get (`auth.view_config()`):
 | `dismissedAt` | missing (the dates of the administrator's hidden suggestions) |
 | other keys | unchanged (e.g. `welten`, `stile`, `version`) |
 
-On `PUT`, the server applies:
+**Only the changes.** The interface sends what was changed on this page (`changesOf()` in `frontend/src/lib/sync.js`), and
+`config.apply_changes()` applies it to the current state, under the lock. A page that has been open for a while thus never
+undoes what another person, another device or the server changed meanwhile:
+
+| Key | Content |
+|---|---|
+| `welten`, `stile`, `personen`, `playlists` | `{"items": […], "deleted": [ids]}`. An entry of `items`: `{"item": complete, "fields": {name: how}}` for a changed one – only these fields are taken –, `{"item": complete, "after": id}` for a new one (`null`: at the beginning) |
+| `settings` | `{"item": {…}, "fields": {name: how}}` – per top-level key |
+| `dismissed`, `ignored` | `{"add": […], "remove": […]}` – for users their own lists |
+
+`how` is `true` (the value in `item`; missing there: the field is removed) or `{"add", "remove"}` for a list of names
+(bands, albums …). Sending the same changes twice gives the same result (the answer to the first attempt got lost). A changed
+item that was deleted elsewhere meanwhile comes back: a change wins over a deletion. Anything else → `400`. A complete
+configuration (without `changes`: scripts, a page from before an update) replaces the current one.
+
+After that the rules are the same for both:
 
 - **Admin:** everything via `save_from_ui()`. In doing so, `merge_server_fields()` resets the fields that only the
   server maintains to the current state: `accounts` entirely, and `file`, `takeover` and `cover` of each existing playlist.
@@ -390,7 +405,7 @@ other indented lines are appended to the previous item. `levels` runs parallel t
 
 | Endpoint | Access | Parameters | Response | Users |
 |---|---|---|---|---|
-| `GET /api/task` | signed in | `since` = last known line number | `{"running", "name", "steps", "step", "pos", "durations", "elapsed", "progress", "results", "startedAt", "finishedAt", "lines[{n, t, text}]", "auto": {"due", "waiting"}}` – `startedAt` (Unix time) tells one run from the next; `pos` the index of the step at work (a step can come twice), `durations` seconds per step (`null`: not run yet), `elapsed` seconds since the start, `progress` the part at work `{part, done, total, elapsed, left, until}` (see below) – all three `null` without a run | `lines` empty |
+| `GET /api/task` | signed in | `since` = last known line number | `{"running", "name", "steps", "step", "pos", "durations", "elapsed", "progress", "results", "startedAt", "finishedAt", "lines[{n, t, text}]", "auto": {"due", "waiting"}, "config"}` – `config`: the revision of the [configuration](#configuration); `startedAt` (Unix time) tells one run from the next; `pos` the index of the step at work (a step can come twice), `durations` seconds per step (`null`: not run yet), `elapsed` seconds since the start, `progress` the part at work `{part, done, total, elapsed, left, until}` (see below) – all three `null` without a run | `lines` empty |
 | `POST /api/task` | Admin (function) | Body: `steps` (default: the steps of “Update everything”), optional `deezer_mode` (`new`, `missing`, `full`, `recalc`), `dry_run`, `full_scan`, `overwrite_manual`, `lyrics_all`, `lyrics_full`, `analyse_full` | run status like `GET /api/task` | `403` |
 | `POST /api/task/cancel` | Admin | – | `{"ok": true}` | – |
 | `POST /api/apply/now` | signed in (deliberately open to everyone: this is how users apply their own changes) | – | run status | `lines` empty |
@@ -564,9 +579,9 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
 | Endpoint | Parameters | Response |
 |---|---|---|
 | `GET /api/push/key` | – | `{"available", "why", "key", "enabled"}` – whether the server supports it (package `cryptography`), its public key (base64url) for `pushManager.subscribe()` and whether notifications are turned on |
-| `POST /api/push/subscribe` | Body `{"subscription": {endpoint, keys: {p256dh, auth}}, "origin"}` | `{"ok": true, "devices": n}` – remember the device for one's own account; administrators' devices also get the notifications meant for administrators. `origin` (only `https://…`) is the target when the notification is tapped. The language of the request (`X-Lang`) is kept with the device: its notifications speak it. Push address of an unknown service or invalid keys → `400` |
+| `POST /api/push/subscribe` | Body `{"subscription": {endpoint, keys: {p256dh, auth}}, "origin", "replaces"}` (`replaces`: the previous push address, when the browser renewed it by itself) | `{"ok": true, "devices": n}` – remember the device for one's own account; the devices of administrators also get the notifications meant for them (the role when sending counts). `origin` (only `https://…`) is the target when the notification is tapped. The language of the request (`X-Lang`) is kept with the device: its notifications speak it. Push address of an unknown service or invalid keys → `400` |
 | `POST /api/push/unsubscribe` | Body `{"endpoint"}` | `{"ok": true}` – only from one's own account |
-| `POST /api/push/status` | Body `{"endpoint"}` | `{"known", "devices"}` – whether this device is registered with one's own account and how many devices there are; a known device takes on the language of the request (`X-Lang`) – the interface asks after every change of language |
+| `POST /api/push/status` | Body `{"endpoint"}` | `{"known", "devices", "key"}` – whether this device is registered with one's own account, how many devices there are and the current public key (a device subscribed with another one gets nothing any more); a known device takes on the language of the request (`X-Lang`) – the interface asks after every change of language |
 | `POST /api/push/test` | – | `{"ok": true}` or `{"ok": false, "error"}` – test message to one's own devices; at most one per 30 seconds, only when notifications are on |
 
 ## Songs & listening in

@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from . import progress
-from .config import STATE_DIR, load_env, read_text, write_atomic
+from .config import STATE_DIR, load_env, load_to_write, read_text, write_atomic
 from .i18n import _, _s, _sn
 from .version import VERSION
 
@@ -54,9 +54,12 @@ def load():
     if _mem["stamp"] != stamp:
         try:
             data = json.loads(read_text(STATE_FILE))
-        except (OSError, ValueError):
+        except OSError:   # briefly not readable: what is known stays, read again with the next question
+            return _mem["data"] or {"artists": {}}
+        except ValueError:
             data = {}
-        data.setdefault("artists", {})
+        if not isinstance(data, dict) or not isinstance(data.get("artists"), dict):
+            data = {"artists": {}}
         _mem.update(stamp=stamp, data=data)
     return _mem["data"]
 
@@ -93,7 +96,7 @@ class Client:
             except urllib.error.HTTPError as e:
                 try:
                     data = json.loads(e.read().decode("utf-8"))
-                except ValueError:
+                except (ValueError, OSError, http.client.HTTPException):
                     data = {"error": e.code, "message": str(e)}
                 if e.code in (429, 500, 502, 503) and attempt < 2:
                     time.sleep(3 * (attempt + 1))
@@ -153,8 +156,10 @@ def refresh(names, log=print, stop=None, budget=None, everything=False):
     """Load missing/expired artists. budget in minutes (0/None = no limit)."""
     client = Client(api_key())
     with _lock:
-        data = json.loads(json.dumps(load()))   # copy
-    arts = data.setdefault("artists", {})
+        data = load_to_write(STATE_FILE, {})
+    if not isinstance(data.get("artists"), dict):
+        data["artists"] = {}
+    arts = data["artists"]
     now = time.time()
     todo = [n for n in names if everything or n not in arts or now - arts[n].get("t", 0) > TTL]
     deadline = now + budget * 60 if budget else None
@@ -178,8 +183,8 @@ def refresh(names, log=print, stop=None, budget=None, everything=False):
                 done += 1
                 fails = 0
                 data.pop("keyRejected", None)
-            except LastfmError as e:
-                if e.bad_key:
+            except (LastfmError, ValueError, TypeError, KeyError, AttributeError) as e:   # or an answer of another shape
+                if getattr(e, "bad_key", False):
                     data["keyRejected"] = _fingerprint(client.key)   # Settings → Intelligence says so – until another key
                     raise
                 log(f"  ⚠ {name}: {e}")

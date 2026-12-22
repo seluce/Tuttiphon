@@ -596,14 +596,15 @@ runs lock each other out (via `.tuttiphon/`, see [below](#shared-folder-tuttipho
 
 #### Saving from the interface
 
-After every change (450 ms pause), the interface sends the whole configuration with `PUT /api/config`.
+After every change (450 ms pause), the interface sends what was changed with `PUT /api/config`
+([API](03-api.md#configuration)). Several people and devices can work at the same time: what the others changed stays.
 
 ```mermaid
 flowchart TD
-  UI["Interface: PUT /api/config<br/>(whole configuration)"] --> R{Role}
-  R -- Administrator --> A["save_from_ui(body)"]
-  R -- User --> A2["save_from_ui(function, keep_accounts=True)"]
-  A2 --> U["auth.merge_user_changes()<br/>on the current state, under the lock:<br/>only the own person, the playlists<br/>they may edit, own hide lists"]
+  UI["Interface: PUT /api/config<br/>(the changes)"] --> C["save_from_ui(function), under the lock:<br/>apply_changes() on the current state"]
+  C --> R{Role}
+  R -- Administrator --> A["everything"]
+  R -- User --> U["auth.merge_user_changes()<br/>on the current state, under the lock:<br/>only the own person, the playlists<br/>they may edit, own hide lists"]
   A --> M["merge_server_fields()<br/>file, takeover, cover from the server state<br/>(for administrators also accounts)"]
   U --> M
   M --> NP["normalize_playlists()<br/>sound filter → mix"]
@@ -611,12 +612,10 @@ flowchart TD
   W --> N["AutoApply.schedule() · schedule_warm()"]
 ```
 
-- **Administrators:** Everything from the interface is applied except `accounts` and the server fields of the
+- **Administrators:** Everything that was changed is applied except `accounts` and the server fields of the
   playlists (`file`, `takeover`, `cover`), which come from the current state; the `cover` of a new playlist is
-  discarded. Anything else the server changed in the meantime – newly taken-over playlists, automatically classified
-  bands in `welten[].artists` – is overwritten by an older copy from the interface. That's why the interface fetches
-  the server state after every run and takes `file`, `takeover`, `cover` and the bands the server added to a
-  music world from it (`mergeServerFields()` in `frontend/src/lib/state.svelte.js`).
+  discarded. What the server changed in the meantime – newly taken-over playlists, automatically classified
+  bands in `welten[].artists` – stays. Only a complete configuration (a script) replaces that too.
 - **Users:** `save_from_ui()` gets a function that applies `auth.merge_user_changes()` to the current server state
   under the lock – so changes the server made in the meantime (e.g. `lastLogin`, roles) are not lost. Only these are
   applied: the fields `name`, `icon`, `color`, `prefix`, `likes`, `dislikes`, `clean`, `push`, `tasteExclude`,
@@ -742,7 +741,7 @@ environment and in `.env` ([Keys](#keys)).
 | `liedtexte.db` (with `-wal`/`-shm`) | full-text index of all lyrics (SQLite FTS5, WAL mode) with source, modification time, language and “explicit” per song – for lyrics search, kid-safe mode and automatic music worlds | `scan` step, first search (`liedtext.update()`) | cache, deletable (re-indexed in the background, a few minutes); not in the backup |
 | `covers.json` | per album: when a cover was searched, whether one was found and where from (`t`, `ok`, `src`) | `cover` step | state, deletable (then everything is searched again) |
 | `notified.json` | which notifications have been delivered (key → date, 400 days) – entered only after successful sending | `notify.once()` | state, deletable (then a message may arrive twice, once) |
-| `push.json` | devices for notifications via the app, per account (lowercase): the browser's push address, its two keys, whether signed in as administrator, Tuttiphon's address, date, the language of its interface (`lang` – its notifications speak it); at most 10 per account, expired ones drop out when sending | `webpush.add()`, `webpush.remove()` | state, deletable (then turn on each device again) |
+| `push.json` | devices for notifications via the app, per account (lowercase): the browser's push address, its two keys, whether signed in as administrator (only used while the roles are not known), Tuttiphon's address, date, the language of its interface (`lang` – its notifications speak it); at most 10 per account, expired ones drop out when sending | `webpush.add()`, `webpush.remove()` | state, deletable (each device signs up again by itself the next time Tuttiphon is opened on it) |
 | `push_keys.json` | key pair with which Tuttiphon identifies itself to the push services (VAPID, P-256), permissions 0600 | `webpush._keys()` on first need | secret; belongs in the backup – a new key invalidates all registered devices |
 | `eigene-cover/<playlist-id>.img` | copy of every uploaded custom playlist cover – if Navidrome recreates the playlist (seasonal rest, trash and back), the scan step uploads it again (`covers.refresh_auto()`) | `/api/cover/upload`, cleaned up by `refresh_auto()` | state; deleting = custom covers don't come back after a recreation |
 | `mixes.json` | written selection per mix | `playlists` step | state, deletable |
@@ -765,10 +764,13 @@ doesn't contain valid JSON, the module concerned starts with an empty state – 
 after are first set aside as `….defekt-….json` (the work of many nights): `audio.json`, `ml.json`, `sound_vectors.json`
 and `fingerprints.json` in the `analyse` step, `deezer.json` in the `deezer` step (the step then stops; the next run
 starts with fresh ranks), `mix_history.json` and `feedback/<account>.json` when mixes learn, the files in
-`plays/<account>/` at the counter snapshot, `push_keys.json` (then a new key – devices sign up again). A damaged
+`plays/<account>/` at the counter snapshot, `push_keys.json` (then a new key – devices sign up again), and everything read
+with `config.load_to_write()`: `push.json`, `notified.json`, `sessions.json`, `passwords.json`, `seen.json`, `mixes.json`,
+`bands.json`, `lastfm.json`, `lyrics.json`, the loudness results, the search for covers and `langzeit.json`. A damaged
 `liedtexte.db` is set aside as `liedtexte.defekt-….db` and indexed anew right away; when that finds rude songs and
 someone has kid-safe mode on, the playlists are written again (also without “apply automatically”). A file that is
-only briefly not readable (NAS) is never replaced: the snapshot or step waits for the next time.
+only briefly not readable (NAS) is never replaced: the snapshot or step waits for the next time. New code that reads a file
+in order to write it again uses `config.load_to_write()`, which does exactly this.
 
 If the playlist folder isn't writable, the files from `.tuttiphon/` (`instance-*.json`, `task.lock`) also land
 in `state/` – see [Shared folder .tuttiphon/](#shared-folder-tuttiphon).

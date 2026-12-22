@@ -146,7 +146,7 @@ class Nav:
     def __init__(self, url, user, password):
         self.password = password
 
-    def ping(self):
+    def ping(self, timeout=60):
         if self.password != "pw-family":
             raise NavidromeError("Wrong username or password", code=40)
         return {}

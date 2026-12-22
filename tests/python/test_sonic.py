@@ -659,7 +659,7 @@ class JourneyTest(unittest.TestCase):
         self.lib, self.cfg = library(), config()
         self.cfg["personen"][1]["dislikes"] = {"artists": [], "genres": []}
         write_vectors({s["id"]: vector(BANDS[s["artist"]], k) for k, s in enumerate(self.lib.songs)})
-        for x in (mock.patch.object(web.CACHE, "get", lambda: self.lib), mock.patch.object(web, "load_config", lambda: self.cfg),
+        for x in (mock.patch.object(web.CACHE, "get", lambda **_kw: self.lib), mock.patch.object(web, "load_config", lambda: self.cfg),
                   mock.patch.object(web, "load_env", dict)):
             x.start()
             self.addCleanup(x.stop)
@@ -717,7 +717,7 @@ class EndpointTest(unittest.TestCase):
         self.addCleanup(sonic.remove_key)
         self.lib = library()
         write_vectors({s["id"]: vector(BANDS[s["artist"]], k) for k, s in enumerate(self.lib.songs)})
-        for x in (mock.patch.object(web.CACHE, "get", lambda: self.lib), mock.patch.object(web, "load_config", config)):
+        for x in (mock.patch.object(web.CACHE, "get", lambda **_kw: self.lib), mock.patch.object(web, "load_config", config)):
             x.start()
             self.addCleanup(x.stop)
 

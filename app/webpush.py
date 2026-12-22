@@ -13,6 +13,7 @@
 import base64
 import contextlib
 import fcntl
+import http.client
 import json
 import os
 import struct
@@ -22,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .config import STATE_DIR, read_text, write_atomic
+from .config import STATE_DIR, load_to_write, read_text, write_atomic
 from .i18n import _
 
 KEYS_FILE = STATE_DIR / "push_keys.json"
@@ -125,17 +126,27 @@ def check(sub):
         raise ValueError(_("Invalid subscription keys"))
     if len(p256dh) != 65 or p256dh[0] != 4 or len(auth) != 16:
         raise ValueError(_("Invalid subscription keys"))
+    from cryptography.hazmat.primitives.asymmetric import ec
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), p256dh)
+    except ValueError:   # not a point of the curve: nothing could ever be encrypted for this device
+        raise ValueError(_("Invalid subscription keys")) from None
     return {"endpoint": endpoint, "p256dh": keys["p256dh"], "auth": keys["auth"]}
 
 
-def add(account, sub, admin=False, origin="", lang=None):
+def add(account, sub, admin=False, origin="", lang=None, replaces=None):
     """Remember a device for an account (the same device replaces its old entry) – with the language of its interface,
-    for the notifications it gets."""
+    for the notifications it gets. replaces: its previous address, when the browser gave it a new one by itself."""
     from .i18n import LANGS
     entry = {**check(sub), "admin": bool(admin), "origin": origin if origin.startswith("https://") else "",
              "added": int(time.time()), **({"lang": lang} if lang in LANGS else {})}
     with _locked():
-        data = _load()
+        data = load_to_write(SUBS_FILE, {})
+        if replaces:
+            before = next((x for x in data.get(account.lower(), []) if x.get("endpoint") == replaces), None)
+            if before:
+                data[account.lower()].remove(before)
+                entry = {**({"lang": before["lang"]} if before.get("lang") else {}), **entry}
         for acc in list(data):   # same device under another account? remove it there
             data[acc] = [x for x in data[acc] if x.get("endpoint") != entry["endpoint"]]
         mine = data.setdefault(account.lower(), [])
@@ -147,7 +158,7 @@ def add(account, sub, admin=False, origin="", lang=None):
 
 def remove(endpoint, account=None):
     with _locked():
-        data = _load()
+        data = load_to_write(SUBS_FILE, {})
         for acc in list(data):
             if account is None or acc == account.lower():
                 data[acc] = [x for x in data[acc] if x.get("endpoint") != endpoint]
@@ -169,7 +180,7 @@ def set_lang(endpoint, account, lang):
     if lang not in LANGS:
         return
     with _locked():
-        data = _load()
+        data = load_to_write(SUBS_FILE, {})
         for x in data.get((account or "").lower(), []):
             if x.get("endpoint") == endpoint and x.get("lang") != lang:
                 x["lang"] = lang
@@ -224,7 +235,8 @@ def send(sub, title, body, path="", tag=None):
         return False
     origin = sub.get("origin") or ""
     url = (origin + "/" + path.lstrip("/")) if origin else "/" + path.lstrip("/")
-    payload = json.dumps({"title": title[:120], "body": body[:600], "url": url, "tag": tag}).encode()
+    # as UTF-8, not \uXXXX – otherwise a long text in another script would not fit into the 4096 bytes
+    payload = json.dumps({"title": title[:120], "body": body[:600], "url": url, "tag": tag}, ensure_ascii=False).encode()
     data = encrypt(payload, sub["p256dh"], sub["auth"])
     contact = origin or "mailto:tuttiphon@localhost"
     req = urllib.request.Request(sub["endpoint"], data=data, method="POST", headers={
@@ -235,12 +247,28 @@ def send(sub, title, body, path="", tag=None):
             return 200 <= r.status < 300
     except urllib.error.HTTPError as e:
         return "gone" if e.code in (404, 410) else False
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return False
 
 
+LOCAL = "lokal"   # the account of the devices while sign-in is off
+
+
+def _role(account, sub):
+    """The role of the account now – not on the day the device was added: whoever is no administrator any more gets no
+    messages for administrators, an account without access none at all."""
+    from . import auth
+    stored = "admin" if sub.get("admin") else "user"
+    if account == LOCAL:
+        return stored
+    try:
+        return auth.role_of(account) if account == auth.NOTFALL or auth.navidrome_users() else stored
+    except Exception:   # noqa: BLE001 – configuration not readable just now
+        return stored
+
+
 def send_to(title, body, path="", accounts=(), admins=False, tag=None, make=None):
-    """To all devices of these accounts (and, with admins, all administrator devices). make: a function -> (title,
+    """To all devices of these accounts (and, with admins, all devices of administrators). make: a function -> (title,
     body), called in the language of each device (i18n.speaking) instead of title and body. -> True if one received
     it."""
     if not available()[0]:
@@ -250,7 +278,10 @@ def send_to(title, body, path="", accounts=(), admins=False, tag=None, make=None
     targets = {}
     for acc, subs in _load().items():
         for sub in subs:
-            if acc in accounts or (admins and sub.get("admin")):
+            if not (acc in accounts or admins) or not isinstance(sub, dict) or not sub.get("endpoint"):
+                continue
+            role = _role(acc, sub)
+            if role == "admin" and admins or role != "none" and acc in accounts:
                 targets[sub["endpoint"]] = sub
     texts = {}   # every language first – a failing one must not leave half of the devices served (and the rest again)
     for lang in {sub.get("lang") for sub in targets.values()} if make else ():
@@ -264,8 +295,11 @@ def send_to(title, body, path="", accounts=(), admins=False, tag=None, make=None
     for sub in targets.values():
         if make:
             title, body = texts[sub.get("lang")]
-        res = send(sub, title, body, path, tag)
-        if res == "gone":
-            remove(sub["endpoint"])
+        try:
+            res = send(sub, title, body, path, tag)
+            if res == "gone":
+                remove(sub["endpoint"])
+        except Exception:   # noqa: BLE001 – a damaged entry: the other devices get their message all the same
+            res = False
         ok = ok or res is True
     return ok

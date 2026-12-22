@@ -648,6 +648,10 @@ export default {
     'Annullato',
   '{name} – done ✓':
     '{name} – fatto ✓',
+  '{name} – not everything worked. The history shows the details.':
+    '{name} – non tutto è riuscito. La cronologia mostra i dettagli.',
+  'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
+    'Le tue modifiche non sono ancora in Navidrome – Tuttiphon riprova da solo.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Le tue modifiche ora sono in Navidrome ✓ – la tua app musicale le mostra dopo la prossima sincronizzazione',
   'Yes':

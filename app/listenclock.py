@@ -21,7 +21,7 @@ import statistics
 import threading
 from collections import Counter
 
-from .config import read_text, write_atomic
+from .config import load_to_write, read_text, write_atomic
 
 DAYS = 42                    # the last six weeks decide
 KEEP_DAYS = 120              # recorded moments are kept this long
@@ -57,6 +57,10 @@ def _stored(user):
         data = json.loads(read_text(_file(user)))
     except (OSError, ValueError):
         return []
+    return _rows(data)
+
+
+def _rows(data):
     rows = data.get("moments") if isinstance(data, dict) else None
     return [r for r in rows or [] if isinstance(r, list) and len(r) == 2 and all(isinstance(x, str) for x in r)]
 
@@ -69,7 +73,7 @@ def record(user, songs, new_ids, now=None):
         return
     now = now or dt.datetime.now()
     cutoff = now - dt.timedelta(days=KEEP_DAYS)
-    rows = _stored(user) + [[sid, iso] for sid, iso in played.items()]
+    rows = _rows(load_to_write(_file(user), {})) + [[sid, iso] for sid, iso in played.items()]
     seen, keep = set(), []
     for sid, iso in rows:
         t = local_time(iso)
@@ -86,11 +90,14 @@ def _hours_file(user, year):
     return _dir(user) / f"hours-{int(year)}.json"
 
 
-def _hours_kept(user, year):
-    """-> (days already counted, plays per hour 0–23) of hours-<year>.json; nothing yet or unreadable: (set(), zeros)."""
+def _hours_kept(user, year, write=False):
+    """-> (days already counted, plays per hour 0–23) of hours-<year>.json; nothing yet or unreadable: (set(), zeros).
+    write: to be written again – then briefly not readable is an OSError, and a damaged file is set aside."""
     try:
-        data = json.loads(read_text(_hours_file(user, year)))
+        data = load_to_write(_hours_file(user, year), {}) if write else json.loads(read_text(_hours_file(user, year)))
     except (OSError, ValueError):
+        if write:
+            raise
         return set(), [0] * 24
     days = data.get("days") if isinstance(data, dict) else None
     hours = data.get("hours") if isinstance(data, dict) else None
@@ -106,7 +113,7 @@ def keep_hours(user, songs, now=None):
     themselves go after KEEP_DAYS; this way the year recap knows the time of day of the whole year."""
     now = now or dt.datetime.now()
     today = now.date()
-    kept = {y: _hours_kept(user, y) for y in {today.year, (today - dt.timedelta(days=KEEP_DAYS)).year}}
+    kept = {y: _hours_kept(user, y, write=True) for y in {today.year, (today - dt.timedelta(days=KEEP_DAYS)).year}}
     latest = max((d for days, _h in kept.values() for d in days), default=None)
     try:   # only the days since the last one counted (the first time: all moments there are)
         back = min(KEEP_DAYS, (today - dt.date.fromisoformat(latest)).days + 1) if latest else KEEP_DAYS
@@ -119,7 +126,7 @@ def keep_hours(user, songs, now=None):
             new.setdefault(day.year, {}).setdefault(day.isoformat(), [0] * 24)[t.hour] += 1
     with _lock:
         for year, days_new in new.items():
-            days, hours = _hours_kept(user, year)   # again under the lock – another run may have counted in between
+            days, hours = _hours_kept(user, year, write=True)   # again under the lock – another run may have counted in between
             add = [h for d, h in days_new.items() if d not in days]
             if not add:
                 continue

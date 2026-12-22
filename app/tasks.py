@@ -186,6 +186,7 @@ class TaskRunner:
         self.start_lock = threading.RLock()   # reentrant: a run in the foreground (CLI) ends inside start()
         self.stop = threading.Event()
         self.thread = None
+        self.applied = None   # called after a run that writes the playlists (steps, results) -> will it be tried again? (web.AUTO)
         self.children = set()   # running subprocesses (e.g. ffmpeg) – ended when stopping
         self.name = None
         self.steps = []
@@ -426,6 +427,8 @@ class TaskRunner:
                 self.log(f"   ({self.durations[pos]} s)")
             if opts.get("retry") and "fehler" in self.results.values():   # the daily refresh   i18n-ignore
                 again = True
+            elif self.applied and "playlists" in steps and not self.stop.is_set() and not opts.get("dry_run"):
+                again = self.applied(steps, self.results) or again
             self.step = None
             progress.clear()
             self.log("")
@@ -490,14 +493,14 @@ class TaskRunner:
             res = lyrics.fetch_files(cfg, [f for f in dict.fromkeys(files) if f.exists()], log=self.log, stop=self.stop, dry_run=dry_run)
             ctx["summary"]["lyrics"] = res
             return not res.get("errors")
-        res = lyrics.run(cfg, CACHE.get(), log=self.log, stop=self.stop, dry_run=dry_run, everything=lyrics_all,
+        res = lyrics.run(cfg, CACHE.get(old_ok=False), log=self.log, stop=self.stop, dry_run=dry_run, everything=lyrics_all,
                          budget=0 if (lyrics_full or lyrics_all) else None)
         ctx["summary"]["lyrics"] = res
         return not res.get("errors")
 
     def _step_cover(self, ctx, dry_run=False, **_):
         from . import albumcover
-        res = albumcover.run(load_config(), CACHE.get(), log=self.log, stop=self.stop.is_set, dry_run=dry_run)
+        res = albumcover.run(load_config(), CACHE.get(old_ok=False), log=self.log, stop=self.stop.is_set, dry_run=dry_run)
         ctx["summary"]["cover"] = res
         return not res.get("problem")
 
@@ -512,7 +515,7 @@ class TaskRunner:
         from . import audio, bandinfo, classify, lastfm, ml
         cfg = load_config()
         an = cfg["settings"].get("analysis") or {}
-        lib = CACHE.get()
+        lib = CACHE.get(old_ok=False)
         out, problems = {}, []
 
         def part(key, text, work):   # text: _s("⚠ Loudness: {error}", error=…) – what to say when it fails
@@ -623,7 +626,7 @@ class TaskRunner:
                              "Classification: {n} confident suggestions – see “To review” on the home page."))
 
     def _build_ctx(self):
-        return BuildContext(CACHE.get())
+        return BuildContext(CACHE.get(old_ok=False))
 
     def _step_playlists(self, ctx, dry_run=False, **_):
         cfg = load_config()
@@ -718,7 +721,7 @@ class TaskRunner:
             return
         progress.part("maintenance")
         try:
-            langzeit.run(CACHE.get(), log=self.log)
+            langzeit.run(CACHE.get(old_ok=False), log=self.log)
         except Exception as e:   # noqa: BLE001 – must never prevent the run; again next time
             self.log(_s("⚠ Long-term maintenance: {error}", error=e))
 

@@ -1,11 +1,16 @@
 // Own account: sign out, store the password of a Navidrome account.
 import { api } from './api.js'
 import { modal, toast } from './overlay.svelte.js'
+import { disable, supported } from './push.js'
 import { passKey, loadStatus, loadLibrary } from './state.svelte.js'
 import PasswordForm from '../pages/settings/PasswordForm.svelte'
 import { t } from './i18n.svelte.js'
 
 export async function logout() {
+  // whoever uses this device next does not get the notifications of this account (no answer: sign out all the same)
+  if (supported() && Notification.permission === 'granted') {
+    await Promise.race([disable({ forGood: false }), new Promise((done) => setTimeout(done, 3000))]).catch(() => {})
+  }
   try { await api('/api/logout', { body: {} }) } catch { /* does not matter */ }
   location.href = '/login.html'
 }

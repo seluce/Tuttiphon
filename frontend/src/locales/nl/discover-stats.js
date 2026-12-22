@@ -648,6 +648,10 @@ export default {
     'Ongedaan gemaakt',
   '{name} – done ✓':
     '{name} – klaar ✓',
+  '{name} – not everything worked. The history shows the details.':
+    '{name} – niet alles is gelukt. De geschiedenis toont de details.',
+  'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
+    'Je wijzigingen staan nog niet in Navidrome – Tuttiphon probeert het vanzelf opnieuw.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Je wijzigingen staan nu in Navidrome ✓ – je muziek-app toont ze na de volgende synchronisatie',
   'Yes':

@@ -27,6 +27,8 @@ async function catchWrites(page) {
 /** A new installation: the assistant has not run, conversion is off (the template since configuration v10). */
 const fresh = (cfg) => ({ ...cfg, settings: { ...cfg.settings, setup: { done: false }, opus: { ...cfg.settings.opus, enabled: false } } })
 const connected = (st) => ({ ...st, navidrome: { ...st.navidrome, ok: true, version: '0.64.2 (test)' } })
+/** The settings saved last – only what was changed is sent. */
+const savedSettings = (writes) => writes.filter((w) => w.path === '/api/config').at(-1).body.changes.settings.item
 const foot = (page) => page.locator('.wiz-foot')
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
 
@@ -64,7 +66,7 @@ test.describe('Administrator', () => {
     await expect(page).toHaveURL(/#\/$/)
     const saved = writes.filter((w) => w.path === '/api/config')
     expect(saved.length).toBeGreaterThan(0)
-    const st = saved.at(-1).body.settings
+    const st = savedSettings(writes)
     expect(st.setup.done).toBe(true)
     expect(st.setup.at).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect([st.opus.enabled, st.opus.codec, st.opus.original]).toEqual([true, 'opus', 'archive'])
@@ -79,9 +81,9 @@ test.describe('Administrator', () => {
     await page.getByRole('button', { name: 'Einrichtung überspringen' }).click()
     await page.locator('dialog').getByRole('button', { name: 'Überspringen' }).click()
     await expect(page).toHaveURL(/#\/$/)
-    const st = writes.filter((w) => w.path === '/api/config').at(-1).body.settings
+    const st = savedSettings(writes)
     expect(st.setup.done).toBe(true)
-    expect(st.opus.enabled).toBe(false)   // the rest stays as it was
+    expect(Object.keys(st)).toEqual(['setup'])   // the rest stays as it was
   })
 
   test('without a connection the assistant does not go on', async ({ page }) => {

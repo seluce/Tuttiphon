@@ -336,9 +336,7 @@ def remember(cfg, playlist, ctx):
     if not entry or not entry["fresh"]:
         return
     with mixer._state_lock:
-        data = mixer._load_state()
-        data[playlist["id"]] = entry
         try:
-            write_atomic(mixer.MIX_STATE, json.dumps(data, ensure_ascii=False))
+            write_atomic(mixer.MIX_STATE, json.dumps({**mixer._state_to_write(), playlist["id"]: entry}, ensure_ascii=False))
         except OSError:
             pass   # chosen again next time

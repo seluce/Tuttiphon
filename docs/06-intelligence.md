@@ -1069,10 +1069,8 @@ whole analysis backlog, which follows in the regular runs and at night.
 [Data model](02-data-model.md#auto_assignedjson)); `classify.remember()` writes it only after `update_config()` has
 saved the assignments, so a failed save never leaves a band remembered that is not in its world.
 
-An open interface does not know about such automatically assigned bands at first. After a run ends, it first takes over
-from the server the bands newly added to a music world (except those from `excludedArtists`) into
-its state (`mergeServerFields()` in `frontend/src/lib/state.svelte.js`), and only then saves its own pending
-changes. This way the interface does not overwrite the server's assignments.
+An open interface fetches such automatically assigned bands by itself, and it only ever sends its own changes – bands added
+and removed one by one ([Interface](09-interface.md)). So neither side overwrites the other.
 
 ### Suggesting vibes
 
@@ -1379,7 +1377,9 @@ per day**. From this come “Played this week” on the home page and the recap 
 - After that, every increment goes into the file of the **listening day**: time of the snapshot minus 6 hours. An
   increment detected at 05:30 thus belongs to the previous day.
 - Songs whose counter rises from 0 go into `first.json` with this day (“newly discovered”).
-- Then the new state is remembered. If a counter drops, no negative entry is created.
+- Then the new state is remembered. If a counter drops, no negative entry is created. A song missing from the list (its
+  folder was not mounted while Navidrome scanned) keeps its last counter – otherwise all of its plays would count as new
+  once it is back.
 
 Snapshots are taken:
 

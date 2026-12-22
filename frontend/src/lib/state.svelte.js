@@ -9,7 +9,8 @@
 // Everything else (status, library, pl …) is only replaced as a whole ($state.raw).
 
 import { api } from './api.js'
-import { debounce } from './format.js'
+import { clone, debounce } from './format.js'
+import { changesOf, mergeInto } from './sync.js'
 import { toast, closeSheet } from './overlay.svelte.js'
 import { t, translated } from './i18n.svelte.js'
 
@@ -105,6 +106,9 @@ export const statsOwner = () => myPerson() || (isAdmin() && S.status?.listener ?
 let saveTimer
 let savePromise = Promise.resolve()
 let undoSnapshot = null
+let base = null   // the configuration as last exchanged with the server: what differs from it was changed here
+let revision = null   // its state on the server – /api/task says when there is a newer one
+const SAVE_TIMEOUT = 40000   // an answer that never comes must not hold up every later save
 
 /** Remember the state before changing something – toast(…, { undo: true }) can restore it. */
 export function snapshot() {
@@ -123,7 +127,12 @@ export function save() {
   S.dirty = false
   // save one after another (never two PUTs at once that could overtake each other)
   savePromise = savePromise
-    .then(() => api('/api/config', { method: 'PUT', body: $state.snapshot(S.config) }))
+    .then(async () => {
+      const now = clone(S.config)
+      // only what was changed here – others may have changed something else meanwhile (hidden: the page may be closed next)
+      await api('/api/config', { method: 'PUT', body: { changes: changesOf(base, now) }, timeout: SAVE_TIMEOUT, keepalive: document.hidden })
+      base = now
+    })
     .then(() => { reachable(); S.saved++; refreshSoon(); libraryLater() })
     .catch(async (e) => {
       if (e.offline) {
@@ -137,8 +146,31 @@ export function save() {
       // The server rejected the change -> otherwise all further saves fail with the same error
       toast(t('Saving failed: {error} – the last change was discarded.', { error: e.message }), { error: true })
       closeSheet()   // an open sheet would otherwise keep working on objects that are no longer in S.config
-      try { S.config = await api('/api/config') } catch { /* server gone */ }
+      try { await loadConfig() } catch { /* server gone */ }
     })
+  return savePromise
+}
+/** Get the configuration from the server – everything not saved yet is gone (reloadConfig() saves first). */
+export async function loadConfig() {
+  const { rev, ...server } = await api('/api/config', { timeout: SAVE_TIMEOUT })
+  if (undoSnapshot && base) mergeInto(undoSnapshot, clone(undoSnapshot), base, server)
+  base = server
+  revision = rev
+  S.config = clone(server)
+}
+/** Take over what others changed meanwhile – another device, another account, the server itself (classified bands, file
+ *  names, covers) – into the existing objects, without touching what was changed here and is not saved yet. Never at the
+ *  same time as a save. */
+function takeOver() {
+  savePromise = savePromise.then(async () => {
+    const { rev, ...server } = await api('/api/config', { timeout: SAVE_TIMEOUT })
+    if (undoSnapshot) mergeInto(undoSnapshot, clone(undoSnapshot), base, server)
+    mergeInto(S.config, clone(S.config), base, server)
+    const people = JSON.stringify(base.personen) !== JSON.stringify(server.personen)
+    base = server
+    revision = rev
+    if (people) S.me = await api('/api/me', { timeout: SAVE_TIMEOUT })   // the own profile may have been created elsewhere
+  }).catch(() => {})   // the next poll tries again
   return savePromise
 }
 
@@ -175,33 +207,7 @@ const libraryLater = debounce(() => loadLibrary().catch(() => {}), 1500)
 
 export async function reloadConfig() {
   await save()
-  S.config = await api('/api/config')
-}
-/** Copy what the server changes by itself (file name, takeover, cover, classified bands) into the existing objects –
- *  without replacing S.config (open edit sheets hold references to it). */
-export function mergeServerFields(server) {
-  const byId = new Map(server.playlists.map((p) => [p.id, p]))
-  for (const p of S.config.playlists) {
-    const sp = byId.get(p.id)
-    if (!sp) continue
-    for (const k of ['file', 'takeover', 'cover']) {
-      if (k in sp) p[k] = sp[k]
-      else delete p[k]
-    }
-  }
-  // Bands the server assigned to a music world by itself during classification (step "Understand music") –
-  // otherwise the next save from the interface would overwrite them again
-  const worlds = new Map((server.welten || []).map((w) => [w.id, w]))
-  for (const w of S.config.welten) {
-    const sw = worlds.get(w.id)
-    if (!sw) continue
-    const have = new Set(w.artists || [])
-    const out = new Set(w.excludedArtists || [])
-    const added = (sw.artists || []).filter((a) => !have.has(a) && !out.has(a))
-    if (!added.length) continue
-    w.artists ??= []
-    w.artists.push(...added)
-  }
+  await loadConfig()
 }
 
 /* ------------------------------------------------------------------ Loading data */
@@ -215,7 +221,7 @@ export async function loadLibrary(refresh = false) {
 let pageVersion = null   // version of the server when this page was loaded
 export async function loadStatus() {
   try {
-    const st = await api('/api/status')
+    const st = await api('/api/status', { timeout: 60000 })
     reachable()
     pageVersion ??= st.version
     if (st.version && st.version !== pageVersion) S.newVersion = st.version
@@ -263,13 +269,34 @@ export async function applyNow() {
     toast(e.message, { error: true })
   }
 }
+let notApplied = false   // said that the changes are not in Navidrome yet – once, not after every further try
+/** A run is over: say how it went. Users only hear about applying to Navidrome (their changes). */
+function sayResult(run) {
+  const results = Object.values(run.results || {})
+  const failed = results.includes('fehler')   // i18n-ignore: result of a step
+  if (isApplyRun(run)) {
+    if (failed) {
+      if (!notApplied) toast(t('Your changes are not in Navidrome yet – Tuttiphon tries again by itself.'), { error: true })
+      notApplied = true
+      return
+    }
+    notApplied = false
+  }
+  if (isAdmin()) {
+    if (failed) toast(t('{name} – not everything worked. The history shows the details.', { name: run.name }), { error: true })
+    else if (results.includes('abgebrochen')) toast(t('{step}: canceled', { step: run.name }))   // i18n-ignore: result of a step
+    else toast(t('{name} – done ✓', { name: run.name }))
+  } else if (isApplyRun(run) && !results.includes('abgebrochen')) {   // i18n-ignore: result of a step
+    toast(t('Your changes are now in Navidrome ✓ – your music app shows them after the next sync'))
+  }
+}
 let pollHandle
 let pollGen = 0
 export async function pollTask() {
   clearTimeout(pollHandle)
   const gen = ++pollGen   // a new call (e.g. after "Apply") replaces a poll still in progress
   try {
-    const st = await api(`/api/task?since=${S.since}`)
+    const st = await api(`/api/task?since=${S.since}`, { timeout: 20000 })
     reachable()
     if (st.lines.length) {
       S.since = st.lines[st.lines.length - 1].n
@@ -280,20 +307,21 @@ export async function pollTask() {
     S.auto = st.auto
     S.running = st.running
     if (was && !st.running) {
-      if (isAdmin()) toast(t('{name} – done ✓', { name: st.name }))
-      else if (isApplyRun(st)) toast(t('Your changes are now in Navidrome ✓ – your music app shows them after the next sync'))
-      // first take over what the server changed (e.g. classified bands), then save open changes –
-      // otherwise the older state of the interface would overwrite the server's assignments
-      mergeServerFields(await api('/api/config'))
+      sayResult(st)
+      // first take over what the server changed (e.g. classified bands), then save open changes
+      await takeOver()
       await save()
       await Promise.allSettled([loadStatus(), loadLibrary(true), loadPlaylists(), isAdmin() ? loadHistory() : null])
       S.done++
+    } else if (st.config !== revision && S.config) {
+      await takeOver()
+      if (!S.running) refreshSoon()   // a run writes several times – everything is loaded again when it is over
     }
   } catch (e) {
     if (e.offline) unreachable()   // otherwise: briefly gone, the next poll tries again
   }
   // in a hidden tab: pause – it continues as soon as the page is visible again
-  if (gen === pollGen && !document.hidden) pollHandle = setTimeout(pollTask, S.running || S.auto?.due != null ? 1000 : 4000)
+  if (gen === pollGen && !document.hidden) pollHandle = setTimeout(pollTask, S.running || (S.auto?.due != null && S.auto.due < 15) ? 1000 : 4000)   // due: soon, not another try in an hour
 }
 let polling = false
 export function startPolling() {

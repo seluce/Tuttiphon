@@ -648,6 +648,10 @@ export default {
     'Deshecho',
   '{name} – done ✓':
     '{name} – listo ✓',
+  '{name} – not everything worked. The history shows the details.':
+    '{name} – no todo ha funcionado. El historial muestra los detalles.',
+  'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
+    'Tus cambios aún no están en Navidrome – Tuttiphon lo vuelve a intentar solo.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Tus cambios ya están en Navidrome ✓ – tu app de música los mostrará tras la próxima sincronización',
   'Yes':

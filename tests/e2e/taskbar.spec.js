@@ -56,3 +56,33 @@ test.describe('Task bar', () => {
     await expect(sheet).toContainText('noch etwa 30 Min.')
   })
 })
+
+test('the message at the end says how it went – a failed try only once', async ({ context, page }) => {
+  const APPLY = { name: 'Automatisch übernommen', steps: ['playlists', 'scan'], step: null, finishedAt: null, lines: [], startedAt: 1 }
+  let status = { ...APPLY, running: false, results: {} }
+  let asked = 0
+  await login(context, 'user')
+  await page.route((url) => url.pathname === '/api/task', (route) => { asked++; return route.fulfill({ json: status }) })
+  const heard = async () => { const n = asked; await expect.poll(() => asked, { timeout: 15000 }).toBeGreaterThan(n + 1) }
+  /** a run starts and ends with these results */
+  const run = async (results) => {
+    status = { ...APPLY, running: true, results: {} }
+    await heard()
+    status = { ...APPLY, running: false, results }
+    await heard()
+  }
+  expect(await visit(page, '#/hilfe')).toEqual([])
+  const notYet = page.getByText('Deine Änderungen sind noch nicht in Navidrome – Tuttiphon versucht es von selbst noch einmal.')
+  const done = page.getByText(/Deine Änderungen sind jetzt in Navidrome ✓/)
+  await run({ playlists: 'fehler', scan: 'ok' })
+  await expect(notYet).toBeVisible()
+  await expect(done).toHaveCount(0)
+  await page.getByRole('alert').getByRole('button', { name: 'Schließen' }).click()
+  await run({ playlists: 'fehler', scan: 'ok' })   // the next try by itself fails too: said already
+  await expect(notYet).toHaveCount(0)
+  status = { ...APPLY, running: true, results: {} }
+  await heard()
+  status = { ...APPLY, running: false, results: { playlists: 'ok', scan: 'ok' } }
+  await expect(done).toBeVisible({ timeout: 10000 })
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})

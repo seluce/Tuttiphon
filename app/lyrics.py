@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import progress
-from .config import STATE_DIR, read_bytes, read_text, write_atomic
+from .config import STATE_DIR, load_to_write, read_bytes, read_text, write_atomic
 from .i18n import N_, _, _s, _sn
 from .version import VERSION
 from .opus import SKIP_DIRS, music_dir
@@ -358,7 +358,7 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
     else:
         log(_s("{total} songs · {synced} with synced lyrics · {plain} with text only · {without} without. To search now: "
                "{todo} · providers: {providers}", **numbers))
-    state = load_state()
+    state = load_to_write(STATE_FILE, {})   # not readable just now: the step fails and is repeated
     songs_state = state.setdefault("songs", {})
     result = {"synced": 0, "plain": 0, "instrumental": 0, "notFound": 0, "errors": 0, "upgraded": 0,
               "stopped": False, "later": 0, "by": {}}

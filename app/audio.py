@@ -433,7 +433,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
         data = {}
     except OSError as e:
         log(_s("⚠ Sound analysis: results file not readable ({error}) – skipped.", error=e))
-        return {"analysed": 0, "errors": 0, "later": 0}
+        return {"analysed": 0, "errors": 0, "later": 0, "problem": str(e)}
     data = data if isinstance(data, dict) else {}
     songs = data.setdefault("songs", {})
     todo = _todo(lib, songs, depth, everything)

@@ -13,13 +13,15 @@ server, the ntfy app on the phone).
   devices, otherwise (and the administrator's topic) in the server language. Playlist names stay as in Navidrome.
 """
 import datetime as dt
+import http.client
 import json
 import threading
 import urllib.error
 import urllib.request
 
-from .config import STATE_DIR, load_config, load_env, read_text, write_atomic
-from .i18n import _, _s, _sn, english, speaking
+from . import events
+from .config import STATE_DIR, load_config, load_env, load_to_write, write_atomic
+from .i18n import _, _s, _sn, english, said, speaking
 
 SENT_FILE = STATE_DIR / "notified.json"
 EVENTS = ("failed", "newMusic", "autoAssigned", "favorites", "review", "weekly", "year")
@@ -57,7 +59,7 @@ def send(topic, title, message, tags=(), path="", cfg=None):
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return 200 <= r.status < 300
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return False
 
 
@@ -100,31 +102,29 @@ def test(topic=None, cfg=None, fallback=True):
 
 # ---------------------------------------------------------------------------- once per event
 
-def _load():
-    try:
-        data = json.loads(read_text(SENT_FILE))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+_unsaved = {}   # reported, but state/notified.json could not be written (disk full) – until the next restart
 
 
 def once(key, deliver=None):
     """Event not reported yet? Without deliver: True and remember it. With deliver (function -> True/False): call it and
-    only remember the event if the message arrived – otherwise try again next time. -> reported?"""
+    only remember the event if the message arrived – otherwise try again next time. -> reported?
+    What was reported cannot be read just now: OSError – better later than everything once more."""
     with _lock:
-        if key in _load():
+        if key in _unsaved or key in load_to_write(SENT_FILE, {}):
             return False
         ok = deliver() if deliver else True
         if not ok:
             return False
-        data = _load()
+        data = load_to_write(SENT_FILE, {})
         cutoff = (dt.date.today() - dt.timedelta(days=400)).isoformat()
-        data = {k: v for k, v in data.items() if v >= cutoff}
+        data = {k: v for k, v in data.items() if isinstance(v, str) and v >= cutoff}
+        data.update(_unsaved)
         data[key] = dt.date.today().isoformat()
         try:
             write_atomic(SENT_FILE, json.dumps(data))
+            _unsaved.clear()
         except OSError:
-            pass
+            _unsaved[key] = data[key]
         return True
 
 
@@ -172,7 +172,7 @@ def after_run(entry, cfg=None):
 
 def for_persons(cfg, lib, today=None):
     """After the scan: news from the favorite bands, the new monthly recap, the week and the year – per person to their
-    own topic and devices."""
+    own topic and devices. A problem with one message (say, a damaged file of that account) does not hold up the others."""
     if not settings(cfg).get("enabled"):
         return 0
     from . import rules
@@ -184,14 +184,16 @@ def for_persons(cfg, lib, today=None):
         topic = person.get("push")
         if not topic and not webpush.devices(person.get("user")):
             continue
-        if wants(cfg, "favorites"):
-            sent += _favorites(cfg, lib, ctx, person, topic, today)
-        if wants(cfg, "review"):
-            sent += _review(cfg, lib, person, topic, today)
-        if wants(cfg, "weekly"):
-            sent += _weekly(cfg, lib, person, topic, today)
-        if wants(cfg, "year"):
-            sent += _year(cfg, person, topic, today)
+        for event, tell in (("favorites", lambda p=person, t=topic: _favorites(cfg, lib, ctx, p, t, today)),
+                            ("review", lambda p=person, t=topic: _review(cfg, lib, p, t, today)),
+                            ("weekly", lambda p=person, t=topic: _weekly(cfg, lib, p, t, today)),
+                            ("year", lambda p=person, t=topic: _year(cfg, p, t, today))):
+            if not wants(cfg, event):
+                continue
+            try:
+                sent += tell()
+            except Exception as e:   # noqa: BLE001
+                events.say(_s("⚠ In the background: {error} – trying again later.", error=f"{type(e).__name__}: {english(said(e))}"))
     return sent
 
 

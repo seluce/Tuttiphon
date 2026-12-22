@@ -17,7 +17,7 @@ State in state/langzeit.json: {"at", "compacted", "maxSongs", "missing": {song I
 import datetime as dt
 import json
 
-from .config import STATE_DIR, load_config, read_text, update_config, write_atomic
+from .config import STATE_DIR, load_config, load_to_write, read_text, update_config, write_atomic
 from .i18n import _s, _sn
 
 STATE_FILE = STATE_DIR / "langzeit.json"
@@ -54,7 +54,10 @@ def due(today=None):
 def run(lib, log=print, today=None, force=False):
     """-> {"trash", "songs", "marks", "compacted"} or None (not due yet)."""
     today = today or dt.date.today()
-    st = _load()
+    try:
+        st = load_to_write(STATE_FILE, {})
+    except OSError:   # not readable just now: another day – without the usual size nothing would protect the songs
+        return None
     if not force and st.get("at") and _days(st["at"], today) < EVERY_DAYS:
         return None
     out = {"trash": expire_trash(today), "songs": 0, "marks": 0, "compacted": None, "dismissed": expire_dismissed(today)}
@@ -228,7 +231,7 @@ def _stores():
     nested(similar.STATE_FILE, "songs", lambda data: write_atomic(similar.STATE_FILE, json.dumps(data, separators=(",", ":"))))
     nested(lautstaerke.STATE_FILE, "songs", lautstaerke.save)
 
-    def flat(path):   # {song ID: …} – feedback/<account>.json, plays/<account>/first.json
+    def flat(path, lock):   # {song ID: …} – feedback/<account>.json, plays/<account>/first.json
         def ids():
             return (_json(path) or {}).keys()
 
@@ -240,12 +243,15 @@ def _stores():
             if hit:
                 write_atomic(path, json.dumps(data))
             return len(hit)
-        out.append((ids, forget))
+        def locked(gone):   # a play or a snapshot may be writing the same file right now
+            with lock:
+                return forget(gone)
+        out.append((ids, locked))
     for path in sorted(feedback.FEEDBACK_DIR.glob("*.json")) if feedback.FEEDBACK_DIR.is_dir() else ():
         if ".defekt-" not in path.name:   # set aside after damage: stays as it is
-            flat(path)
+            flat(path, feedback._lock)
     for path in sorted(rueckblick.PLAYS_DIR.glob("*/first.json")) if rueckblick.PLAYS_DIR.is_dir() else ():
-        flat(path)
+        flat(path, rueckblick._lock)
     return out
 
 

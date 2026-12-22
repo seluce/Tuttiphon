@@ -501,7 +501,8 @@ the run has only pausable steps left (`flac`, `lyrics`, `cover`, `analyse`, `dee
 `RUNNER.pause_for()` pauses it briefly: first “Applied automatically” runs, then the rest as “… (continued)”
 ([Maintenance](05-maintenance.md#short-pause-for-an-apply-pause_for)). If the current run still writes playlists itself
 (or nothing is pending during the run) → again in 30 s. If the lock against other instances prevents a start → again in 20 s. If Navidrome is
-unreachable → again in 60 s. Starting a run manually cancels the scheduled time; “Apply now” only does so
+unreachable → again in 60 s. If the run itself fails, it is tried again after 2, 5, 15 and 60 minutes
+([Maintenance](05-maintenance.md#auto-apply)). Starting a run manually cancels the scheduled time; “Apply now” only does so
 once its run has actually started or the pause is registered (if the start fails, the scheduled time remains); “Apply now”
 also pauses a pausable run. The remaining seconds are in `/api/task` under `auto.due`,
 waiting for a running run as `auto.waiting`.
@@ -1395,8 +1396,8 @@ and keeps them for a week in `state/cache/artist_info.json`; if the request fail
 - **Validity:** until Navidrome scans. After 15 minutes (`MAX_AGE`) a request asks for it in the background
   (`scan_stamp()`: time, number of songs and folders of the last scan); without a new scan the list stays, at most 6 hours (`FULL_AGE`).
   `get(force=True)` and `invalidate()` force a reload (after every scan, after set stars, after
-  changing the credentials or one's own password). Loading runs under a lock – parallel requests
-  wait for it. The file paths stay for the next list if there was no scan in between.
+  changing the credentials or one's own password). One request loads, parallel ones wait for it – pages at most 20 s and
+  only as long as Navidrome is there: otherwise they keep the previous list (runs do not, `get(old_ok=False)`). The file paths stay for the next list if there was no scan in between.
 - `loaded_at` goes into the cache keys of `web._memoized()`; together with the modification time of
   `config.json`, the date and `stats.revision()` (stars, favorites and plays of the accounts), it determines when
   expensive responses (playlists, suggestions, matrix …) are recalculated.

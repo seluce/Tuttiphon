@@ -1,5 +1,5 @@
 // Take handmade .nsp playlists over into the tool (playlists page, start page).
-import { S, save } from './state.svelte.js'
+import { S, loadConfig, save } from './state.svelte.js'
 import { api } from './api.js'
 import { modal, toast } from './overlay.svelte.js'
 import { t } from './i18n.svelte.js'
@@ -20,7 +20,7 @@ export async function openTakeover(file) {
   try {
     await save()
     const r = await api('/api/takeover', { body: { file, mode: choice.mode } })
-    S.config = await api('/api/config')
+    await loadConfig()
     S.pl = await api('/api/playlists')
     toast(t('“{name}” taken over', { name: info.name }))
     location.hash = `#/playlist/${encodeURIComponent(r.playlist.id)}`

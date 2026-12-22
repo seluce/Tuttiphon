@@ -44,6 +44,17 @@ self.addEventListener("push", (e) => {
     body: d.body || "", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: d.tag || undefined,
     data: { url: d.url || "/" } }));
 });
+// the browser gave this device a new subscription: the server needs its address, otherwise nothing arrives any more
+// (signed out by now: the page does it at the next start, lib/push.js)
+self.addEventListener("pushsubscriptionchange", (e) => {
+  const old = e.oldSubscription;
+  const renewed = e.newSubscription ? Promise.resolve(e.newSubscription)
+    : old && old.options ? self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: old.options.applicationServerKey })
+      : self.registration.pushManager.getSubscription();
+  e.waitUntil(renewed.then((sub) => sub && fetch("/api/push/subscribe", { method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Tuttiphon": "1" },
+    body: JSON.stringify({ subscription: sub.toJSON(), origin: self.location.origin, replaces: old ? old.endpoint : "" }) })).catch(() => {}));
+});
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || "/";

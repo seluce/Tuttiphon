@@ -16,7 +16,8 @@
   import AdminOnly from './shell/AdminOnly.svelte'
   import Tour from './components/Tour.svelte'
   import MiniPlayer from './components/MiniPlayer.svelte'
-  import { S, isAdmin, myPerson, loadStatus, loadLibrary, loadPlaylists, startPolling, save } from './lib/state.svelte.js'
+  import { renew } from './lib/push.js'
+  import { S, isAdmin, myPerson, loadStatus, loadLibrary, loadPlaylists, startPolling, save, loadConfig } from './lib/state.svelte.js'
   import { route, replace } from './lib/router.svelte.js'
   import { O, closeSheet } from './lib/overlay.svelte.js'
   import { api } from './lib/api.js'
@@ -142,7 +143,7 @@
     failure = null
     try {
       S.me = await api('/api/me')
-      S.config = await api('/api/config')
+      await loadConfig()
     } catch (e) {
       failure = e
       if (e.offline) retryTimer = setTimeout(init, 10000)   // starts by itself as soon as Tuttiphon is back
@@ -166,7 +167,7 @@
     // status every 30 s – not in a hidden tab (it is fetched again as soon as the page is visible)
     setInterval(() => { if (!S.running && !document.hidden) loadStatus() }, 30000)
     // installable as an app (service workers only exist over https or localhost)
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(() => renew(S.me?.user || 'lokal')).catch(() => {})
     initInstall()
     // the other pages in the background once everything is there: opening them later needs no server
     // (also after an update, when the files of the old version would be gone)

@@ -44,6 +44,8 @@ LOGS=$(mktemp -d "${TMPDIR:-/tmp}/tuttiphon-release.XXXXXX")
 python3 -m py_compile app/*.py tuttiphon.py
 { node tools/i18n-check.mjs && python3 tools/i18n_check.py; } >"$LOGS/i18n.log" 2>&1 \
   || { echo "✕ Translations incomplete – see $LOGS/i18n.log"; exit 1; }
+node --test tests/js/*.test.js >"$LOGS/js.log" 2>&1 \
+  || { echo "✕ Interface tests fail – see $LOGS/js.log"; exit 1; }
 python3 -m unittest discover -s tests/python -t . >"$LOGS/tests.log" 2>&1 \
   || { echo "✕ Python tests fail – see $LOGS/tests.log"; exit 1; }
 npm run -s build >"$LOGS/build.log" 2>&1 \

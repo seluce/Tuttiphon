@@ -370,6 +370,10 @@ export default {
   'Saving failed: {error} – the last change was discarded.': 'Speichern fehlgeschlagen: {error} – die letzte Änderung wurde verworfen.',
   'Undone': 'Rückgängig gemacht',
   '{name} – done ✓': '{name} – fertig ✓',
+  '{name} – not everything worked. The history shows the details.':
+    '{name} – nicht alles hat geklappt. Der Verlauf zeigt die Einzelheiten.',
+  'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
+    'Deine Änderungen sind noch nicht in Navidrome – Tuttiphon versucht es von selbst noch einmal.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Deine Änderungen sind jetzt in Navidrome ✓ – deine Musik-App zeigt sie nach dem nächsten Abgleich',
   // lib/overlay.svelte.js

@@ -27,8 +27,30 @@ def _client():
     return Navidrome(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
 
 
+# A page has dozens of images, and waiting for all of them would hold up everything else the browser wants: when Navidrome
+AWAY_AFTER = 3   # did not answer this often in a row (one image alone may be slow: Navidrome fetches band photos itself) …
+AWAY = 20        # … no image is asked for during this many seconds
+_away = {"at": 0.0, "failed": 0}
+
+
+def _ask(cover_id, size):
+    """The image from Navidrome -> (bytes, content type). NavidromeError.away: it does not answer right now."""
+    if time.time() - _away["at"] < AWAY:
+        raise NavidromeError(_("Navidrome cannot be reached right now – please try again later."), away=True)
+    try:
+        image = _client().cover_art(cover_id, size)
+        _away["failed"] = 0
+        return image
+    except NavidromeError as e:
+        _away["failed"] = _away["failed"] + 1 if e.away else 0
+        if _away["failed"] >= AWAY_AFTER:
+            _away.update(at=time.time(), failed=0)
+        raise
+
+
 def get_image(cover_id, size):
-    """-> (bytes, content_type) or None if Navidrome has no image."""
+    """-> (bytes, content_type) or None if Navidrome has no image. NavidromeError if it does not answer and there is no
+    older copy – that is not the same as no image (the browser would remember it)."""
     if not VALID_ID.match(cover_id or ""):
         raise ValueError(_("invalid image ID"))
     size = min(SIZES, key=lambda s: abs(s - int(size or 300)))
@@ -48,9 +70,13 @@ def get_image(cover_id, size):
             stale = (data, f"image/{ext}", path)
             break
     try:
-        data, ctype = _client().cover_art(cover_id, size)
-    except NavidromeError:
-        return stale[:2] if stale else None   # Navidrome gone right now: rather the old image
+        data, ctype = _ask(cover_id, size)
+    except NavidromeError as e:
+        if stale:   # Navidrome gone right now: rather the old image
+            return stale[:2]
+        if e.away:
+            raise
+        return None
     if not data or not ctype.startswith("image/"):
         if stale:
             stale[2].unlink(missing_ok=True)   # Navidrome has no image any more
@@ -82,8 +108,10 @@ def live_image(cover_id, size, version):
             _live.move_to_end(key)
             return hit
     try:
-        data, ctype = _client().cover_art(cover_id, size)
-    except NavidromeError:
+        data, ctype = _ask(cover_id, size)
+    except NavidromeError as e:
+        if e.away:
+            raise
         return None
     if not data or not ctype.startswith("image/"):
         return None
@@ -104,6 +132,8 @@ def artist_info(artist_id):
             try:
                 _info = json.loads(read_text(INFO_FILE))
             except (OSError, ValueError):
+                _info = {}
+            if not isinstance(_info, dict):
                 _info = {}
         hit = _info.get(artist_id)
     if hit and time.time() - hit.get("t", 0) < 7 * 86400:

@@ -80,6 +80,7 @@ _memo = {}
 _seen = {"at": None, "calls": 0, "for": None, "forAt": None, "guess": False}   # the plugin's last call (settings page)
 _stars = {}   # account (lower case) -> (time, song ids rated 1 star by hand) – loaded in the background (_rated_one())
 STARS_AGE = 3600
+FAILED_AGE = 300   # … and after this again, if it could not be worked out (Navidrome away for a moment)
 _FAMILY = (None, frozenset(), {}, None)   # (view, indices to leave out, {index: factor}, me): unclear who listens
 _tastes = {}  # account (lower case) -> (time, taste profile) – computed in the background (_taste_of())
 _skips = {}   # account (lower case) -> (time, what its skips say, nextsong.learned()) – in the background (_learned())
@@ -325,6 +326,8 @@ def _later(box, user, work, empty=None):
         try:
             got = work()
         except Exception:   # noqa: BLE001 – no password for the account, Navidrome gone: the answer goes without
+            with _lock:
+                box[low] = (time.time() - STARS_AGE + FAILED_AGE, box.get(low, (0, empty))[1])
             return
         with _lock:
             box[low] = (time.time(), got)

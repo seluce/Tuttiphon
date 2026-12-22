@@ -143,6 +143,7 @@ test.describe('Administrator', () => {
     const themes = sheet.locator('.field', { has: page.locator('.lbl', { hasText: 'Themen – eines davon reicht' }) })
     await expect(themes.locator('.toggle')).toHaveText(['Filmmusik40', 'episch25'])
     await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !history.state?.ntSheet)   // closing goes one step back – a reload meanwhile would be aborted
     available = false
     await page.reload()
     await expect(page.locator('main')).not.toContainText('Tuttiphon startet')

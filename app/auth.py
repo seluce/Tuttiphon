@@ -18,12 +18,14 @@ import threading
 import time
 
 from . import localadmin
-from .config import (STATE_DIR, load_config, load_env, pass_key, read_text, save_env, update_config, user_password,
-                     write_atomic)
+from .config import apply_changes as config_changes
+from .config import (STATE_DIR, load_config, load_env, load_to_write, pass_key, read_text, save_env, update_config,
+                     user_password, write_atomic)
 from .i18n import _
 from .navidrome import Navidrome, NavidromeError
 
 SESSION_DAYS = 90
+USERS_WAIT = 3   # seconds a request waits for Navidrome's list of accounts – then the last state applies
 NOTFALL = "@notfall"
 ROLES = ("admin", "user", "none")
 _local = threading.local()
@@ -38,11 +40,18 @@ class LoginError(Exception):
 
 
 def _secret():
+    """The key the sessions are signed with – created once. Briefly not readable: OSError, never a new one (that would
+    sign everyone out)."""
     path = STATE_DIR / "secret"
-    if not path.exists():
+    try:
+        value = read_text(path).strip()
+    except FileNotFoundError:
+        value = ""
+    if not value:
+        value = secrets.token_hex(32)
         STATE_DIR.mkdir(exist_ok=True)
-        write_atomic(path, secrets.token_hex(32), mode=0o600)
-    return read_text(path).strip()
+        write_atomic(path, value, mode=0o600)
+    return value
 
 
 def _sign(payload):
@@ -57,18 +66,34 @@ _slock = threading.Lock()
 
 
 def _load_sessions():
+    """The sessions – briefly not readable, the last state applies; right after a start there is none: OSError ("please
+    try again") rather than sending everyone to the sign-in page."""
     try:
         st = SESSIONS_FILE.stat()
         key = (st.st_mtime_ns, st.st_size)
-    except OSError:
+    except FileNotFoundError:
         return {}
+    except OSError:
+        if not _sessions_cache["data"]:
+            raise
+        return _sessions_cache["data"]
     if _sessions_cache["key"] != key:
         try:
             data = json.loads(read_text(SESSIONS_FILE))
-        except (OSError, ValueError):
-            return _sessions_cache["data"]   # briefly unreadable (NFS): last state
+        except ValueError:
+            return _sessions_cache["data"]
+        except OSError:
+            if not _sessions_cache["data"]:
+                raise
+            return _sessions_cache["data"]
         _sessions_cache.update(key=key, data=data if isinstance(data, dict) else {})
     return _sessions_cache["data"]
+
+
+def _sessions_to_write():
+    """The sessions to change and save – not readable just now: OSError (one sign-in that has to be repeated instead of
+    everyone else signed out)."""
+    return {k: v for k, v in load_to_write(SESSIONS_FILE, {}).items() if isinstance(v, dict)}
 
 
 def _save_sessions(data):
@@ -87,7 +112,7 @@ def make_token(user, days=SESSION_DAYS):
     sid = secrets.token_urlsafe(12)
     exp = int(time.time()) + days * 86400
     with _slock:
-        data = dict(_load_sessions())
+        data = _sessions_to_write()
         data[sid] = {"u": user, "e": exp}
         if user == NOTFALL:
             data[sid]["p"] = _notfall_mark()
@@ -126,7 +151,7 @@ def end_sessions_of(user):
     """End all sessions of an account (e.g. when it should no longer have access)."""
     low = (user or "").lower()
     with _slock:
-        sessions = dict(_load_sessions())
+        sessions = _sessions_to_write()
         kept = {k: v for k, v in sessions.items() if str(v.get("u", "")).lower() != low}
         if len(kept) != len(sessions):
             _save_sessions(kept)
@@ -138,7 +163,7 @@ def end_session(token):
     if not data or not data.get("s"):
         return
     with _slock:
-        sessions = dict(_load_sessions())
+        sessions = _sessions_to_write()
         if sessions.pop(data["s"], None) is not None:
             _save_sessions(sessions)
 
@@ -149,14 +174,40 @@ USERS_FILE = STATE_DIR / "navidrome_users.json"
 
 
 def navidrome_users(force=False):
-    """[{name, admin, fullName}] – cached for 10 minutes (via the admin access). If Navidrome is not reachable, the
-    last state applies – also across a restart (state/navidrome_users.json), so admins do not suddenly count as
-    users then."""
+    """[{name, admin, fullName}] – cached for 10 minutes (via the admin access). If Navidrome is not reachable or does
+    not answer within USERS_WAIT seconds, the last state applies – also across a restart (state/navidrome_users.json), so
+    admins do not suddenly count as users then."""
+    if force:
+        return _ask_users()
     with _ulock:
-        if not force and _users["list"] and time.time() - _users["at"] < 600:
+        if _users["list"] and time.time() - _users["at"] < 600:
             return _users["list"]
-        if not force and time.time() - _users.get("failed", 0) < 60:
+        if time.time() - _users.get("failed", 0) < 60:
             return _users["list"]   # just failed: do not ask again with every request
+        _known_users()
+        asking = _users.get("asking")
+        if asking is None or not asking.is_alive():   # one question for all requests waiting
+            asking = _users["asking"] = threading.Thread(target=_ask_users, daemon=True, name="accounts")
+            asking.start()
+        known = bool(_users["list"])
+    asking.join(USERS_WAIT if known else 60)   # the very first time there is nothing to fall back on
+    with _ulock:
+        if asking.is_alive():
+            _users["failed"] = time.time()
+        return _users["list"]
+
+
+def _known_users():
+    """After a restart: the last state from the file (called under _ulock)."""
+    if not _users["list"]:
+        try:
+            data = json.loads(read_text(USERS_FILE))
+            _users["list"] = [u for u in data if isinstance(u, dict) and isinstance(u.get("name"), str)]
+        except (OSError, ValueError, TypeError):
+            pass
+
+
+def _ask_users():
     try:
         from .playlists import native_api
         lst = [{"name": u["userName"], "admin": bool(u.get("isAdmin")), "fullName": u.get("name") or u["userName"]}
@@ -164,15 +215,11 @@ def navidrome_users(force=False):
     except Exception:   # noqa: BLE001 – Navidrome gone, timeout, restart, broken answer: last state
         with _ulock:
             _users["failed"] = time.time()
-            if not _users["list"]:
-                try:
-                    _users["list"] = json.loads(read_text(USERS_FILE))
-                except (OSError, ValueError):
-                    pass
+            _known_users()
             return _users["list"]
     with _ulock:
         changed = lst != _users["list"]
-        _users.update(at=time.time(), list=lst)
+        _users.update(at=time.time(), list=lst, failed=0)
     if changed:
         try:
             write_atomic(USERS_FILE, json.dumps(lst, ensure_ascii=False))
@@ -218,6 +265,7 @@ def own_person(user, cfg):
 SEEN_FILE = STATE_DIR / "seen.json"          # {"tour": [account, …], "welcome": [account, …]}
 SEEN_KINDS = ("tour", "welcome")
 _seen_cache = {"key": None, "seen": {}}
+_seen_lock = threading.Lock()
 
 
 def _stamp(path):
@@ -236,12 +284,17 @@ def _seen():
         out = {k: set() for k in SEEN_KINDS}
         try:
             data = json.loads(read_text(SEEN_FILE)) if key else {}
-            for k in SEEN_KINDS:
-                out[k] |= set(data.get(k, [])) if isinstance(data, dict) else set()
         except (OSError, ValueError):
             return _seen_cache["seen"] or out
+        for k in SEEN_KINDS:
+            out[k] |= _names(data, k)
         _seen_cache.update(key=key, seen=out)
     return _seen_cache["seen"]
+
+
+def _names(data, kind):
+    names = data.get(kind) if isinstance(data, dict) else None
+    return {n for n in names if isinstance(n, str)} if isinstance(names, list) else set()
 
 
 def mark_seen(user, kind):
@@ -249,13 +302,13 @@ def mark_seen(user, kind):
     back on any device or under any address (IP or domain via the reverse proxy)."""
     if kind not in SEEN_KINDS:
         raise ValueError(_("Unknown"))
-    seen = _seen()
     who = (user or "").lower()
-    if who in seen[kind]:
+    if who in _seen()[kind]:
         return
-    data = {k: sorted(v | ({who} if k == kind else set())) for k, v in seen.items()}
-    write_atomic(SEEN_FILE, json.dumps(data, ensure_ascii=False))
-
+    with _seen_lock:
+        stored = load_to_write(SEEN_FILE, {})
+        data = {k: sorted(_names(stored, k) | ({who} if k == kind else set())) for k in SEEN_KINDS}
+        write_atomic(SEEN_FILE, json.dumps(data, ensure_ascii=False))
 
 
 def me(user, cfg=None):
@@ -303,7 +356,7 @@ def _pw_state():
         try:
             data = json.loads(read_text(PASSWORDS_FILE)) if key else {}
         except (OSError, ValueError):
-            data = {}
+            return _pw["data"]   # briefly not readable: the last state
         _pw.update(key=key, data=data if isinstance(data, dict) else {})
     return _pw["data"]
 
@@ -321,7 +374,10 @@ def note_password(user, ok):
         return
     low = user.lower()
     with _pw_lock:
-        data = dict(_pw_state())
+        try:
+            data = load_to_write(PASSWORDS_FILE, {})
+        except OSError:
+            return   # not readable just now: noted the next time
         old = data.get(low) if isinstance(data.get(low), dict) else {}
         if ok is None:
             if low not in data:
@@ -379,7 +435,7 @@ def login(username, password, remember=True):
             return NOTFALL
         raise LoginError(_("The administrator password is wrong."))
     try:
-        Navidrome(env.get("NAV_URL", ""), username, password).ping()
+        Navidrome(env.get("NAV_URL", ""), username, password).ping(timeout=20)
     except NavidromeError as e:
         if wrong_password(e):
             raise LoginError(_("User name or password is wrong – it is the same as in Navidrome and your music app."))
@@ -481,6 +537,14 @@ def view_config(cfg, m=None):
     if m["role"] != "admin":
         out.pop("dismissedAt", None)   # the administrator's hidden suggestions with their dates
     return out
+
+
+def apply_changes(cfg, changes, m):
+    """config.apply_changes() for an account: its hidden suggestions and tips are its own (accounts), for a user."""
+    if m["role"] == "admin":
+        return config_changes(cfg, changes)
+    acc = _account(cfg, m["user"])
+    return config_changes({**cfg, "dismissed": acc.get("dismissed", []), "ignored": acc.get("ignored", [])}, changes)
 
 
 PERSON_FIELDS = ("name", "icon", "color", "prefix", "likes", "dislikes", "clean", "push", "tasteExclude", "newEvery")

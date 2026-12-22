@@ -45,6 +45,8 @@ jobs:
           set -o pipefail
           npm run build 2>&1 | tee build.log
           if grep -qi "warn" build.log; then echo "::error::The interface builds with warnings"; exit 1; fi
+      - name: Interface tests
+        run: npm run test:js
       - name: Python tests
         run: npm run test:py
       - name: Links in the handbook

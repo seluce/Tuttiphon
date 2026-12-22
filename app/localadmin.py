@@ -72,9 +72,11 @@ def stored_hash():
     try:
         st = HASH_FILE.stat()
         key = (st.st_mtime_ns, st.st_size)
-    except OSError:
+    except FileNotFoundError:
         _cache.update(key=None, hash="")
         return ""
+    except OSError:   # there, but not readable just now: the last state – never "not set up yet"
+        return _cache["hash"]
     if _cache["key"] != key:
         try:
             data = json.loads(read_text(HASH_FILE))

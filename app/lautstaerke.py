@@ -28,7 +28,7 @@ from itertools import chain
 from pathlib import Path
 
 from . import outage, progress
-from .config import STATE_DIR, read_text, temp_copy, write_atomic
+from .config import STATE_DIR, load_to_write, read_text, temp_copy, write_atomic
 from .i18n import _, _s, _sn
 
 STATE_FILE = STATE_DIR / "lautstaerke.json"
@@ -280,7 +280,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None, dry
         deadline = min(deadline or until, until)
     workers = max(1, int(an.get("workers") or max(1, (os.cpu_count() or 2) // 2)))
     with _lock:
-        data = load()
+        data = load_to_write(STATE_FILE, {})   # not readable just now: the step fails and is repeated
         songs = data.setdefault("songs", {})
         index = {}
         for i, s in enumerate(lib.songs):

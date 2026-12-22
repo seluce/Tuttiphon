@@ -106,6 +106,7 @@ What runs in the background makes up for a failure without anyone having to look
 | [Night analysis](#night-analysis) | only the failed steps, after 10, 20, 40 and 60 minutes, as long as the window lasts; then the next night | `state/night.json` |
 | [Daily refresh](#daily-refresh) | all of it after `fehler` or an interruption: three times 15 minutes apart, then every hour, 10 attempts a day at most | `state/daily.json` |
 | [Folder watch](#folder-watch) | from the first failed step on, after 15 minutes, 1 hour and 3 hours | `state/watch.json` |
+| [Auto-apply](#auto-apply) and “Apply now” | writing the playlists and the scan, after 2, 5, 15 and 60 minutes; then with the daily refresh | memory (what is pending follows from the playlists themselves) |
 | Play counts for the recap, backup | every hour until it worked | memory |
 
 A run that was interrupted – the container was restarted or killed – counts as failed, one canceled by hand
@@ -1186,6 +1187,12 @@ fires (`AutoApply._fire()`):
 | no run, `pending_count()` = 0 | nothing |
 | no run, Navidrome not reachable | reschedule in 60 s |
 | no run, something pending | `RUNNER.start(["playlists", "scan"], name="Applied automatically")`; if the start fails (e.g. another instance), reschedule in 20 s |
+| anything unexpected (playlist folder or configuration not readable) | reschedule in 60 s |
+
+When a run that writes the playlists is over, it reports to `AutoApply.ended()`. If `playlists` or `scan` failed, the next try
+follows after 2, 5, 15 and 60 minutes (`PAUSES`) – after “Apply now” also with `settings.autoApply` off, since someone wanted
+exactly this. After the fourth the daily refresh takes over, and only then a notification reports the error. A run canceled by
+hand is not repeated.
 
 `AutoApply.state()` (in `GET /api/task` as `auto`) returns `{"due": null}` without a schedule,
 `{"due": null, "waiting": true}` as long as a schedule exists and a run is in progress (no countdown that restarts

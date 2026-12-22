@@ -273,7 +273,8 @@ There are three roles (`auth.ROLES`): `admin`, `user`, `none`. `auth.role_of()` 
   list changes, it writes it to `state/navidrome_users.json`. If the query fails – no matter how (unreachable,
   timeout, broken response, admin access missing) –, the last state in memory applies, after a restart the
   one from this file. The failure is remembered for 60 s: during that time Tuttiphon doesn't ask again, instead of making every request wait for
-  Navidrome. Only if the file doesn't exist either is the list empty;
+  Navidrome. One question serves all requests, and none waits longer than 3 s for the answer (`USERS_WAIT`) – then the last state applies
+  and the answer counts as soon as it is there. Only if the file doesn't exist either is the list empty;
   then rule 2 doesn't apply, and Navidrome admins without an override are temporarily `user`. That's what the
   local administrator is for.
 - If an account is deleted in Navidrome, it loses access to Tuttiphon with the next fresh account list (after 10 minutes
@@ -322,7 +323,8 @@ signature = HMAC-SHA256(payload, key from state/secret), hexadecimal
   administrator password. The token contains
   only the name, **no role** – role changes take effect immediately.
 - The server re-reads `sessions.json` only when its modification time or size changes; if the file is briefly unreadable
-  (NFS), the last state applies. Several instances share sessions only if they use the same data folder.
+  (NFS), the last state applies. A sign-in while it is unreadable fails (“please try again”) instead of replacing the file –
+  and with it everyone else's sessions; the same goes for the signing key `state/secret`. Several instances share sessions only if they use the same data folder.
 - Validity: 90 days (`auth.SESSION_DAYS`), regardless of the checkbox on the sign-in page.
 
 ### Cookie
@@ -343,7 +345,8 @@ and sends an empty cookie with `Max-Age=0`. After that the token is no longer va
 device. Other sessions of the same account remain. The role `none` locks an account out;
 set via `PUT /api/accounts`, it also ends all of its sessions (`auth.end_sessions_of()`). A new
 administrator password ends all sessions of the local administrator. Deleting `state/sessions.json` or `state/secret` ends all sessions
-at once (a new key is created on the next call).
+at once (a new key is created on the next call). Signing out in the interface also ends the notifications on this device
+([Interface](09-interface.md)).
 
 Independently of the sessions, the server remembers per account (in lowercase) whether the tour and the welcome assistant
 are done (`state/seen.json`, `auth.mark_seen()`; `/api/me` returns `tourSeen` and `welcomeSeen`). Signing out, a
@@ -449,7 +452,9 @@ Cached results (`_memoized()`) always contain the admin view; `api_playlists()` 
 ### Writing: `merge_user_changes`
 
 When a user saves the configuration (`PUT /api/config`), `api_save_config()` calls `save_from_ui()` with a
-function: under the lock of `config.py`, it applies `auth.merge_user_changes()` to the state just stored.
+function: under the lock of `config.py`, it puts the changes sent along onto the state just stored (`auth.apply_changes()` –
+a complete configuration is taken as it is) and hands the result to `auth.merge_user_changes()`, which decides alone what this
+account may change – the way of sending gives no additional rights.
 Whatever the server has changed in the meantime (e.g. `lastLogin`, roles) is thus not lost – and what the
 user never received (trimmed people and settings) they can't overwrite either. From the
 incoming state, `merge_user_changes()` takes only:
@@ -584,7 +589,7 @@ in there – since Navidrome 0.64 a host name alone never allows a private addre
 | `api_accounts_save()` | self-protection: one's own account can't take away its own admin role (see [Roles](#roles)); role `none` ends all sessions of the account |
 | `api_env_save()` | `NAV_URL` and `NAV_PUBLIC_URL` only with `http://` or `https://` – the link address of the interface (`nav_web_url()`) also ignores any other value from the environment (no `javascript:` links) |
 | `POST /api/notify/test` | at most one attempt per 30 seconds and account – the time is set before any check, so every attempt counts, also a refused one (guessing other people's topics stays slow) –, topic only from letters, digits, `-`, `_`; users only with their own person and only to its topic (also the one just being entered) – never to the administrator's topic or one another person uses, and without a topic there is no fallback to the administrator's (`notify.test(fallback=False)`); without a person only administrators. `view_config()` gives users only `enabled` and `server` of `settings.notify` – never the administrator's topic; other people's ntfy topics stay private, like all person fields except name, icon, color, prefix |
-| `POST /api/push/*` | devices always apply to the signed-in account; “administrator device” only with role `admin`. Only push addresses via `https` at the known push services are accepted (`webpush.PUSH_HOSTS`: Google, Mozilla, Apple, Microsoft) – so no subscription can make Tuttiphon request addresses in the local network; the subscription's keys are checked for length and form; at most 10 devices per account; test message at most every 30 seconds |
+| `POST /api/push/*` | devices always apply to the signed-in account. Messages for administrators go to the accounts that are administrators when they are sent, an account without access (role `none`) gets none at all (`webpush._role()`). Only push addresses via `https` at the known push services are accepted (`webpush.PUSH_HOSTS`: Google, Mozilla, Apple, Microsoft) – so no subscription can make Tuttiphon request addresses in the local network; the subscription's keys are checked for length and form; at most 10 devices per account; test message at most every 30 seconds |
 | Notifications through the app | content end-to-end encrypted (RFC 8291) – the push service only sees size and time; sender key `state/push_keys.json` with permissions 0600, never in a response (only the public part via `GET /api/push/key`) |
 | Notifications via ntfy | go only to the configured ntfy server; content: band name, album name, music world, name of a run and, as the target when tapped, the configured address of Tuttiphon with the page – no credentials, no paths. `NTFY_TOKEN` is only sent over `https`. Anyone who knows a topic can read along on ntfy.sh; protected topics on your own server with `NTFY_TOKEN` |
 | `config.write_atomic()` | temporary file with a random name, `O_EXCL` and `O_NOFOLLOW` – never writes through a symlink or into an existing file (important for covers on the music share); sets the permissions with `fchmod` on the open file, also after the rename – never via the path, where someone could have put a link in the meantime. Without an explicit mode: `0640` in the data folder (configuration and state are not for other users of the NAS), `0664` elsewhere (playlists and lyrics on the music share, which Navidrome reads); credentials `0600` |

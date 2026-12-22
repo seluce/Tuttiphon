@@ -174,7 +174,7 @@ class BrokenPlaylistTest(unittest.TestCase):
 
     def test_band_window_and_playlists_page_for_everyone(self):
         self.broken_config("abc")
-        with mock.patch.object(web.CACHE, "get", lambda force=False: self.lib), \
+        with mock.patch.object(web.CACHE, "get", lambda **_kw: self.lib), \
                 mock.patch.object(web.images, "artist_info", lambda aid: {}), \
                 mock.patch.object(web.playlists, "native_api", side_effect=web.NavidromeError("offline")), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -315,7 +315,7 @@ class KidSafeAccountTest(unittest.TestCase):
     def test_search_hides_explicit_songs(self):
         lib = Library([song("e1", "Explicit Song", genres=["Children"]), song("c1", "Explicit Clean")])
         lib.songs[0]["explicitStatus"] = "explicit"
-        with mock.patch.object(web.CACHE, "get", lambda force=False: lib), mock.patch.object(liedtext, "ready", lambda: False), \
+        with mock.patch.object(web.CACHE, "get", lambda **_kw: lib), mock.patch.object(liedtext, "ready", lambda: False), \
                 mock.patch.object(liedtext, "status", lambda: {"running": True}), \
                 mock.patch.object(liedtext, "derb", lambda allow=(): frozenset()):
             res = web.api_search({"q": "explicit"})
@@ -328,7 +328,7 @@ class KidSafeAccountTest(unittest.TestCase):
         lib = Library([song(f"s{i}", f"Explicit {i}") for i in range(300)])
         calls = []
         real = auth.current
-        with mock.patch.object(web.CACHE, "get", lambda force=False: lib), mock.patch.object(liedtext, "ready", lambda: False), \
+        with mock.patch.object(web.CACHE, "get", lambda **_kw: lib), mock.patch.object(liedtext, "ready", lambda: False), \
                 mock.patch.object(liedtext, "status", lambda: {"running": True}), \
                 mock.patch.object(liedtext, "derb", lambda allow=(): frozenset()), \
                 mock.patch.object(auth, "current", lambda: calls.append(1) or real()):
@@ -451,7 +451,7 @@ class SmallFixesTest(unittest.TestCase):
     def test_password_save_only_invalidates_on_change(self):
         as_user(self)
         with mock.patch.object(web, "load_env", lambda: {"NAV_URL": "http://nav", web.pass_key("Jonas"): "same"}), \
-                mock.patch.object(web.Navidrome, "ping", lambda self: {}), mock.patch.object(web, "save_env") as saved, \
+                mock.patch.object(web.Navidrome, "ping", lambda self, **_kw: {}), mock.patch.object(web, "save_env") as saved, \
                 mock.patch.object(web.CACHE, "invalidate") as inv, mock.patch.object(auth, "note_password"):
             web.api_me_password({"password": "same"})
             saved.assert_not_called()

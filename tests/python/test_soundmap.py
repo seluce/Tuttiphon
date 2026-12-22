@@ -164,7 +164,7 @@ class EndpointTest(Base):
         self.lib = Library([song(sid, title=f"Lied {sid}", artist=band, album=band) for sid, (band, _s) in self.ids.items()])
         self.cfg = base_config()
         self.cfg["personen"][1]["clean"] = True                              # Jonas: kid-safe mode
-        for x in (mock.patch.object(web.CACHE, "get", lambda: self.lib), mock.patch.object(web, "load_config", lambda: self.cfg),
+        for x in (mock.patch.object(web.CACHE, "get", lambda **_kw: self.lib), mock.patch.object(web, "load_config", lambda: self.cfg),
                   mock.patch.object(web.liedtext, "derb", lambda allow=(): frozenset({"Kita-0", "Harfe-0"}))):
             x.start()
             self.addCleanup(x.stop)
