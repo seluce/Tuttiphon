@@ -181,10 +181,11 @@ In every pass the scheduler does the following, in order:
    `state/daily.json` doesn't already carry today's date. Only once the run has really started does it write the
    date there; if another instance is working right now, it tries again in the next pass. If the server wasn't running
    at that time, the first pass after startup catches up on the refresh. If a step ends with `fehler` (error)
-   (e.g. Navidrome currently unreachable), it starts again – up to 4 attempts at least 15 minutes apart
+   (e.g. Navidrome currently unreachable) or was interrupted by a restart, it starts again – up to 10 attempts a day
    ([Maintenance](05-maintenance.md#daily-refresh)).
 
-The scheduler catches errors and tries again in the next pass.
+Every job stands on its own: a problem with one does not hold up the others, is said once a day in the server log and
+tried again ([Maintenance](05-maintenance.md#another-try-by-itself)).
 
 ### Shared state in the process
 
@@ -231,8 +232,9 @@ run.
 | `instances.py` | multiple instances (PC, container): registration every minute, the ID of the installation (`install_id()`, `state/install_id`) and the location of the lock file in the shared folder `<playlist folder>/.tuttiphon/` |
 | `watch.py` | folder watch: detects new files by checking regularly (only changed folders) and starts a run |
 | `langzeit.py` | long-term maintenance, once a week at the start of a run: empty the trash after 30 days, forget entries of vanished songs, remove old skip marks, compact the lyrics index |
-| `night.py` | what the night analysis has done this night (`state/night.json`), so a restart neither repeats it nor drops the rest ([Maintenance](05-maintenance.md#night-analysis)) |
-| `navidrome.py` | clients for Navidrome's Subsonic API and native API |
+| `night.py` | what the night analysis has done this night (`state/night.json`), so a restart neither repeats it nor drops the rest, and a failed step gets another try ([Maintenance](05-maintenance.md#night-analysis)) |
+| `outage.py` | tells a broken song from a failure that is not its fault: music folder gone, tool ended from outside, disk full ([Maintenance](05-maintenance.md#not-the-songs-fault)) |
+| `navidrome.py` | clients for Navidrome's Subsonic API and native API; calls that only read are repeated after a dropped connection |
 | `library.py` | caches the song list from Navidrome, plus album and artist details and real file paths |
 | `rules.py` | music world × vibe × person → rules of a smart playlist; local evaluation for preview and song counts |
 | `playlists.py` | playlist lifecycle: writing, syncing with Navidrome, taking over, keeping a mix |

@@ -237,6 +237,8 @@ def decode(path, start=None, length=None):
         cmd += ["-t", str(MAX_SECONDS)]
     cmd += ["-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
     out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=300)
+    if out.returncode in (-9, -15):   # ended from outside (e.g. not enough memory): says nothing about the file
+        raise OSError("ffmpeg was ended")   # i18n-ignore
     if out.returncode != 0:
         raise RuntimeError((out.stderr.decode(errors="replace").strip().splitlines() or ["ffmpeg error"])[-1][:200])   # i18n-ignore
     return np.frombuffer(out.stdout, dtype=np.float32)
@@ -374,6 +376,11 @@ def main():
         os.nice(10)
     except OSError:
         pass
+    try:   # if memory runs out, the system is to end this process – not the server
+        with open("/proc/self/oom_score_adj", "w", encoding="ascii") as f:
+            f.write("900")
+    except OSError:
+        pass
     try:   # at most THREADS cores
         cpus = sorted(os.sched_getaffinity(0))
         if len(cpus) > THREADS:
@@ -396,7 +403,8 @@ def main():
             res, vector = models.analyse(job["path"], job.get("segments"))
             send({"id": job["id"], "ml": res, **({"sv": vector} if vector else {})})
         except Exception as e:   # noqa: BLE001 – one broken file must not hold up the rest
-            send({"id": job.get("id"), "error": f"{e}"[:200]})
+            # away: the system's fault (file not there, no memory), not the song's
+            send({"id": job.get("id"), "error": f"{e}"[:200], **({"away": 1} if isinstance(e, (OSError, MemoryError)) else {})})
     sys.stdout.flush()
     os._exit(0)   # TensorFlow tends to crash on a regular exit – that would only be noise in the log
 

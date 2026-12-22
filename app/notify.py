@@ -136,6 +136,7 @@ def after_run(entry, cfg=None):
     st = settings(cfg)
     if not st.get("enabled") or entry.get("dryRun"):
         return
+    again = entry.get("again")   # another try follows by itself – only its outcome is worth a message
     from .tasks import STEP_TITLES
     topic = st.get("topic")
 
@@ -146,14 +147,17 @@ def after_run(entry, cfg=None):
     titled = lambda: [_s(STEP_TITLES[s]) if s in STEP_TITLES else s for s in steps]   # noqa: E731  i18n-ignore – N_ titles, in the reader's language
     failed = titled()   # in the server language – part of the "failed|…" key
     name = entry.get("name") or _s("Run")
-    if failed and wants(cfg, "failed"):   # the same error at most once a day (the night runs repeat themselves)
+    if failed and not again and wants(cfg, "failed"):   # the same error at most once a day (the night runs repeat themselves)
         once(f"failed|{dt.date.today()}|{'+'.join(sorted(failed))}",
              lambda: to_admin(lambda: (_s("Tuttiphon: {name} failed", name=name), _s("Errors in: {steps}", steps=", ".join(titled()))),
                               ("warning",), "#/verlauf"))
     done = bool(results) and all(r in ("ok", "warnung") for r in results.values())   # cancelled is not done
-    if english(name).startswith(NEW_MUSIC_RUN) and done and wants(cfg, "newMusic"):
-        to_admin(lambda: (_s("Tuttiphon: New music has arrived"), _s("{name} – done, playlists are up to date.", name=name)),
-                 ("headphones",), "#/")
+    # Navidrome knows the music: that counts, even if e.g. the lyrics are tried again later (that is not reported anew)
+    if (english(name).startswith(NEW_MUSIC_RUN) and done and (not again or results.get("scan") == "ok")
+            and wants(cfg, "newMusic")):
+        once(f"music|{entry.get('music') or entry.get('start')}",
+             lambda: to_admin(lambda: (_s("Tuttiphon: New music has arrived"),
+                                       _s("{name} – done, playlists are up to date.", name=name)), ("headphones",), "#/"))
     welten = (entry.get("summary") or {}).get("welten") or []
     if welten and wants(cfg, "autoAssigned"):
         to_admin(lambda: (_sn(len(welten), "Tuttiphon: {n} new music world", "Tuttiphon: {n} new music worlds"),

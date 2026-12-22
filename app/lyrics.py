@@ -10,6 +10,7 @@
 * cleanup: if there is a .lrc with synced lyrics next to a .txt, the .txt goes (not next to an empty .lrc or one
   that only marks the song as instrumental)
 """
+import http.client
 import json
 import os
 import re
@@ -135,7 +136,7 @@ class _Http:
                     time.sleep(3 * (attempt + 1))
                     continue
                 raise
-            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError):
+            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError, http.client.HTTPException):
                 if attempt < 2:
                     time.sleep(2 * (attempt + 1))
                     continue
@@ -460,7 +461,7 @@ def _tags(path):
 def fetch_files(cfg, files, log=print, stop=None, dry_run=False):
     """Lyrics for particular (new) files – reads the tags itself, does not need Navidrome."""
     ly = cfg["settings"].get("lyrics") or {}
-    out = {"synced": 0, "plain": 0, "instrumental": 0, "notFound": 0}
+    out = {"synced": 0, "plain": 0, "instrumental": 0, "notFound": 0, "errors": 0}
     if not ly.get("fetch", True):
         log(_s("Lyrics search is turned off in the settings."))
         return out
@@ -481,6 +482,7 @@ def fetch_files(cfg, files, log=print, stop=None, dry_run=False):
             kind, _ = _write(ly, audio, stem, res, dry_run)
         except Exception as e:
             log(f"  ⚠ {audio.name}: {e}")
+            out["errors"] += 1
             continue
         if kind in ("synced", "plain", "instrumental"):
             out[kind] += 1

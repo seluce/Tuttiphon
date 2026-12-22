@@ -29,7 +29,6 @@
  "AI sound analysis: {done} songs done, {open} pending (until {time}).": "KI-Klanganalyse: {done} Songs fertig, {open} offen (bis {time}).",
  "AI sound analysis: {done} songs done, {open} pending.": "KI-Klanganalyse: {done} Songs fertig, {open} offen.",
  "AI sound analysis: no time left in this run – continuing in the next one.": "KI-Klanganalyse: keine Zeit mehr in diesem Lauf – beim nächsten weiter.",
- "⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next run.": "⚠ KI-Klanganalyse: Der Analyse-Prozess bricht immer wieder ab (zu wenig Speicher?) – beim nächsten Lauf weiter.",
  "  … {n}/{total} ({seconds} s per song)": "  … {n}/{total} ({seconds} s je Song)",
  "⚠ AI sound analysis: {error}": "⚠ KI-Klanganalyse: {error}",
  "AI sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.": "KI-Klanganalyse: {done} neu analysiert, {errors} nicht lesbar – {later} folgen beim nächsten Lauf.",
@@ -124,5 +123,11 @@
  "The analysis process was not ready after {seconds} s (loading the models) – continuing in the next run.": "Der Analyse-Prozess war nach {seconds} s nicht bereit (Laden der Modelle) – beim nächsten Lauf weiter.",
  "AI sound analysis: canceled while the models were loading.": "KI-Klanganalyse: abgebrochen, während die Modelle geladen wurden.",
  "AI sound analysis: {open} of the new songs pending.": "KI-Klanganalyse: {open} der neuen Songs offen.",
- "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Klanganalyse ({depth}): {open} der neuen Songs offen, {workers} gleichzeitig."
+ "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Klanganalyse ({depth}): {open} der neuen Songs offen, {workers} gleichzeitig.",
+ "⚠ Sound analysis: {error}": "⚠ Klanganalyse: {error}",
+ "⚠ Classification: {error}": "⚠ Einordnung: {error}",
+ "the analysis process keeps crashing (not enough memory?) – the next run carries on": "Der Analyse-Prozess bricht immer wieder ab (zu wenig Speicher?) – der nächste Lauf macht weiter",
+ "the program was ended from outside (not enough memory?)": "Das Programm wurde von außen beendet (zu wenig Speicher?)",
+ "the results could not be saved ({error}) – the next run carries on": "Die Ergebnisse ließen sich nicht speichern ({error}) – der nächste Lauf macht weiter",
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} Songs hintereinander nicht lesbar ({error}) – der nächste Lauf macht weiter"
 }

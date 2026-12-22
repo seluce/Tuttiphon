@@ -29,7 +29,6 @@
  "AI sound analysis: {done} songs done, {open} pending (until {time}).": "Analisi del suono con IA: {done} brani completati, {open} in attesa (fino alle {time}).",
  "AI sound analysis: {done} songs done, {open} pending.": "Analisi del suono con IA: {done} brani completati, {open} in attesa.",
  "AI sound analysis: no time left in this run – continuing in the next one.": "Analisi del suono con IA: tempo esaurito per questa esecuzione – si continua alla prossima.",
- "⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next run.": "⚠ Analisi del suono con IA: il processo di analisi continua a interrompersi (memoria insufficiente?) – si continua alla prossima esecuzione.",
  "  … {n}/{total} ({seconds} s per song)": "  … {n}/{total} ({seconds} s per brano)",
  "⚠ AI sound analysis: {error}": "⚠ Analisi del suono con IA: {error}",
  "AI sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.": "Analisi del suono con IA: {done} analizzati ora, {errors} non leggibili – {later} seguiranno alla prossima esecuzione.",
@@ -124,5 +123,11 @@
  "The analysis process was not ready after {seconds} s (loading the models) – continuing in the next run.": "Il processo di analisi non era pronto dopo {seconds} s (caricamento dei modelli) – si continua alla prossima esecuzione.",
  "AI sound analysis: canceled while the models were loading.": "Analisi del suono con IA: annullata mentre i modelli si stavano caricando.",
  "AI sound analysis: {open} of the new songs pending.": "Analisi del suono con IA: {open} dei nuovi brani in attesa.",
- "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analisi del suono ({depth}): {open} dei nuovi brani in attesa, {workers} alla volta."
+ "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analisi del suono ({depth}): {open} dei nuovi brani in attesa, {workers} alla volta.",
+ "⚠ Sound analysis: {error}": "⚠ Analisi del suono: {error}",
+ "⚠ Classification: {error}": "⚠ Classificazione: {error}",
+ "the analysis process keeps crashing (not enough memory?) – the next run carries on": "il processo di analisi continua a interrompersi (memoria insufficiente?) – la prossima esecuzione continua",
+ "the program was ended from outside (not enough memory?)": "il programma è stato chiuso dall’esterno (memoria insufficiente?)",
+ "the results could not be saved ({error}) – the next run carries on": "impossibile salvare i risultati ({error}) – la prossima esecuzione continua",
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} brani di seguito non leggibili ({error}) – la prossima esecuzione continua"
 }

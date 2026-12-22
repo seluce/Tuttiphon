@@ -10,6 +10,7 @@
 * Covers not found are only tried again after 30 days (state/covers.json).
 """
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -29,6 +30,7 @@ GRACE_DAYS = 2
 RETRY_DAYS = 30
 MAX_PER_RUN = 60
 MIN_BYTES = 8000
+GIVE_UP = 5   # so many albums in a row without an answer from the services: the internet is gone, the next run carries on
 _lock = threading.Lock()
 
 
@@ -45,8 +47,11 @@ def load_state():
         return {}
 
 
-def save_state(data):
+def save_state(data, done=True):
+    """done=False: the services did not answer – what was found is kept, but the search is due again (due())."""
     write_atomic(STATE_FILE, json.dumps(data))
+    if not done:
+        os.utime(STATE_FILE, (0, 0))
 
 
 def due(days=7):
@@ -57,10 +62,22 @@ def due(days=7):
         return True
 
 
+class NoAnswer(Exception):
+    """The service could not be asked – that says nothing about whether it has a cover."""
+
+
 def _get(url, timeout=20):
+    """-> body, or None if the service does not have it. NoAnswer: not reachable, broken off, overloaded."""
     req = urllib.request.Request(url, headers={"User-Agent": _ua(), "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(), r.headers.get("Content-Type", "")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 429 or e.code >= 500:
+            raise NoAnswer(f"HTTP {e.code}") from None
+        return None
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        raise NoAnswer(str(getattr(e, "reason", None) or e)) from None
 
 
 def _image(data):
@@ -92,10 +109,7 @@ def from_caa(album):
     for kind, mbid in (("release", album.get("mbz")), ("release-group", album.get("rg"))):
         if not mbid or not re.fullmatch(r"[0-9a-f-]{36}", mbid):
             continue
-        try:
-            data, _ = _get(f"https://coverartarchive.org/{kind}/{mbid}/front-500")
-        except (urllib.error.URLError, OSError, ValueError):
-            continue
+        data = _get(f"https://coverartarchive.org/{kind}/{mbid}/front-500")
         ext = _image(data)
         if ext:
             return data, ext, "Cover Art Archive"
@@ -105,19 +119,35 @@ def from_caa(album):
 def from_deezer(album):
     q = f'artist:"{album["artist"]}" album:"{album["name"]}"'
     try:
-        data, _ = _get("https://api.deezer.com/search/album?" + urllib.parse.urlencode({"q": q, "limit": 5}))
-        hits = json.loads(data).get("data") or []
-    except (urllib.error.URLError, OSError, ValueError):
-        return None
+        answer = json.loads(_get("https://api.deezer.com/search/album?" + urllib.parse.urlencode({"q": q, "limit": 5}))
+                            or b"{}")
+    except ValueError as e:
+        raise NoAnswer(str(e)) from None
+    if "error" in answer:   # e.g. too many requests
+        raise NoAnswer(str((answer["error"] or {}).get("message") or "Deezer"))
+    hits = answer.get("data") or []
     want, artist = _norm(album["name"]), _norm(album["artist"])
     for h in hits:
         if _norm(h.get("title")) == want and _norm((h.get("artist") or {}).get("name")) == artist and h.get("cover_xl"):
-            try:
-                img, _ = _get(h["cover_xl"])
-            except (urllib.error.URLError, OSError, ValueError):
-                return None
+            img = _get(h["cover_xl"])
             ext = _image(img)
             return (img, ext, "Deezer") if ext else None
+    return None
+
+
+def find(album):
+    """-> (image, extension, source) or None. NoAnswer if a service could not be asked and the other has none."""
+    away = None
+    for source in (from_caa, from_deezer):
+        try:
+            got = source(album)
+        except NoAnswer as e:
+            away = away or e
+            continue
+        if got:
+            return got
+    if away:
+        raise away
     return None
 
 
@@ -158,7 +188,7 @@ def candidates(lib, root, albums_meta, state=None, today=None):
 
 
 def run(cfg, lib, log=print, stop=None, dry_run=False):
-    """Fetch missing covers. -> {"checked", "saved", "notFound", "skipped"}"""
+    """Fetch missing covers. -> {"checked", "saved", "notFound", "skipped"} – "problem": not done, why"""
     from .config import load_env
     from .navidrome import native_session
     from .opus import _folder_has_cover, _own, music_dir
@@ -176,14 +206,22 @@ def run(cfg, lib, log=print, stop=None, dry_run=False):
             log(_s("Albums without any cover: {n} – taking the first {max}.", n=len(todo), max=MAX_PER_RUN))
         else:
             log(_s("Albums without any cover: {n}", n=len(todo)))
-        saved = missing = 0
+        saved = missing = asked = row = 0
+        away = problem = None
         owner = (cfg["settings"].get("opus") or {}).get("owner")
         progress.part("cover", min(len(todo), MAX_PER_RUN))
         for k, a in enumerate(todo[:MAX_PER_RUN]):
             progress.at(k)
             if stop and stop():
                 break
-            got = from_caa(a) or from_deezer(a)
+            try:
+                got = find(a)
+                asked, row = asked + 1, 0
+            except NoAnswer as e:   # not a word about the cover: the album stays due
+                away, row = e, row + 1
+                if row >= GIVE_UP:
+                    break
+                continue
             time.sleep(1)   # go easy on both services
             if not got:
                 missing += 1
@@ -207,12 +245,16 @@ def run(cfg, lib, log=print, stop=None, dry_run=False):
             saved += 1
             state[a["id"]] = {"t": int(time.time()), "ok": True, "src": source}
             log(_s("  ✓ {artist} – {album}: cover from {source}", artist=a["artist"], album=a["name"], source=source))
+        if row >= GIVE_UP or (row and not asked):   # a single album without an answer simply waits for the next search
+            problem = away
         if not dry_run:
             try:
-                save_state(state)
-            except OSError:
-                pass
+                save_state(state, done=problem is None)
+            except OSError as e:
+                problem = e
+    if problem:
+        log(_s("⚠ Covers: {error}", error=problem))
     if saved:
         log(_sn(saved, "{n} cover saved – Navidrome shows it after the next scan.",
                 "{n} covers saved – Navidrome shows them after the next scan."))
-    return {"checked": len(todo), "saved": saved, "notFound": missing}
+    return {"checked": len(todo), "saved": saved, "notFound": missing, **({"problem": str(problem)} if problem else {})}

@@ -345,6 +345,8 @@ def write(cfg, ctx, log=print, dry_run=False):
             raise FileNotFoundError(_("Music folder missing: {path} (Settings → Storage locations)", path=paths(cfg)["music"]))
         folder.mkdir(parents=True, exist_ok=True)   # e.g. fresh in the container: create 00_SmartPlaylists
     managed = load_managed()
+    if not ctx.lib.songs and managed["current"]:   # Navidrome just started, or its music folder is not mounted
+        raise RuntimeError(_("Navidrome does not report a single song right now – the playlists stay as they are."))
     broken = []
     progress.part("playlists")
     plans = plan(cfg, ctx, log=log, failed=broken)

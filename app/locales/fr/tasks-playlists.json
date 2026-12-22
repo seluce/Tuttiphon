@@ -148,5 +148,9 @@
  "{name}: {n} song you have never heard": "{name} : {n} titre que vous n’avez jamais entendu",
  "{name}: {n} songs you have never heard": "{name} : {n} titres que vous n’avez jamais entendus",
  "Next episode": "Prochain épisode",
- "For every audio play series this account listens to, the episode that comes next – new every day, the series heard last first.": "Pour chaque série de fictions audio qu’écoute ce compte, l’épisode qui vient ensuite – renouvelé chaque jour, les dernières séries écoutées d’abord."
+ "For every audio play series this account listens to, the episode that comes next – new every day, the series heard last first.": "Pour chaque série de fictions audio qu’écoute ce compte, l’épisode qui vient ensuite – renouvelé chaque jour, les dernières séries écoutées d’abord.",
+ "Navidrome does not report a single song right now – the playlists stay as they are.": "Navidrome n’annonce aucun titre pour le moment – les playlists restent telles quelles.",
+ "⚠ The log of the run cannot be written: {error}": "⚠ Impossible d’écrire le journal de l’exécution : {error}",
+ "⚠ The history cannot be written: {error}": "⚠ Impossible d’écrire l’historique : {error}",
+ "Another try follows from {time} on.": "Un nouvel essai suivra à partir de {time}."
 }

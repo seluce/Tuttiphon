@@ -35,7 +35,8 @@ class AudioRunTest(unittest.TestCase):
         self.logs = []
 
     def run_audio(self, analyse, **kw):
-        with mock.patch.object(audio, "analyse_file", side_effect=analyse), mock.patch.object(audio, "RETRY_PAUSE", 0):
+        with mock.patch.object(audio, "analyse_file", side_effect=analyse), mock.patch.object(audio, "RETRY_PAUSE", 0), \
+                mock.patch.object(audio.outage, "unreadable", return_value=None):   # the files are there, only broken
             return audio.run(self.cfg, self.lib, log=self.logs.append, **kw)
 
     def saved(self):
@@ -49,7 +50,7 @@ class AudioRunTest(unittest.TestCase):
         def analyse(path, *a):
             calls.append(path.name)
             if path.name == "s1.opus":
-                raise OSError("Permission denied")
+                raise ValueError("Invalid data found")
             return raw()
         out = self.run_audio(analyse)
         self.assertEqual(out, {"analysed": 2, "errors": 1, "later": 0})
@@ -97,6 +98,8 @@ class AudioRunTest(unittest.TestCase):
         cmds = []
 
         class Proc:
+            returncode = 0
+
             def __init__(self, cmd, **kw):
                 cmds.append(cmd)
 

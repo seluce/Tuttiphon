@@ -363,13 +363,17 @@ are only in use during the analysis.
   `RETRY_PAUSE` – files on the NAS share are sometimes briefly unreadable). A broken file then gets `error` (new
   attempt after 30 days). If the song already has a good result (e.g. due again for a new version or path), that result
   and its sound vector stay and only `retry` (time of the attempt) is noted – a briefly unreadable share no longer
-  takes moods, styles and vector away for 30 days. If the process crashes (e.g. out of memory), the song is handled the
-  same way (without the second try), and `ml.run()` restarts the process; after more than three crashes the AI stops
-  for this run (“⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next
-  run.”).
+  takes moods, styles and vector away for 30 days. A file that cannot be opened at all is not marked
+  ([Not the song's fault](05-maintenance.md#not-the-songs-fault)).
+- **Crashes:** If the process crashes (e.g. out of memory), `ml.run()` restarts it and gives the song a second chance. If it
+  crashes again, the song counts as not readable – but only once another song after it worked. After four crashes in a row
+  (`MAX_CRASHES`) it is rather the memory: the AI stops for this run (“⚠ AI sound analysis: the analysis process keeps
+  crashing (not enough memory?) – the next run carries on”), and the songs it died on only wait a day, so that the next
+  run starts with others. The process raises its own `oom_score_adj`: if memory runs out, the system ends it and not the
+  server.
 - **Watchdog:** If the process does not answer for a song within 600 s (`SONG_TIMEOUT`, e.g. TensorFlow or ffmpeg hangs
-  on a broken file), a timer kills its process group (`SIGKILL`). The song then counts as not readable, and things
-  continue as after a crash (it also counts toward the three crashes). Loading TensorFlow and the models is watched the
+  on a broken file), a timer kills its process group (`SIGKILL`). Things then
+  continue as after a crash. Loading TensorFlow and the models is watched the
   same way: without “ready” within 300 s (`START_TIMEOUT`, at most until the end of the run, at least 30 s) the process
   is ended and the AI stops for this run (“⚠ AI sound analysis: The analysis process was not ready after n s (loading
   the models) – continuing in the next run.”) – the night window and the daily refresh no longer wait for it forever.

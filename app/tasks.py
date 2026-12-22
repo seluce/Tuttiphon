@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 import traceback
 
-from . import deezer, events, instances, night, playlists, progress, rules
+from . import deezer, events, instances, night, playlists, progress, rules, watch
 from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_text, sandbox, update_config, write_atomic
 from .i18n import N_, _, _s, _sn, english, join, said
 from .library import CACHE
@@ -94,6 +94,12 @@ def tidy(now=None):
     return removed
 
 
+def incomplete(step, result):
+    """Did the step leave something undone that another try can make up for? A warning after the scan is something else:
+    playlists Navidrome does not show."""
+    return result == "fehler" or (result == "warnung" and step != "scan")   # i18n-ignore – states, not texts
+
+
 def deezer_pipeline_mode(cfg):
     """Deezer mode from the settings: "missing" there means “new + not found” (internally "both")."""
     return {"missing": "both"}.get((cfg["settings"].get("deezer") or {}).get("pipelineMode"), "new")
@@ -111,6 +117,7 @@ def history(limit=30):
                 out.append(json.loads(line))
             except ValueError:
                 pass
+    out.reverse()   # started in the same second: the later one first, too
     out.sort(key=lambda e: e["start"], reverse=True)
     return out[:limit]
 
@@ -192,6 +199,8 @@ class TaskRunner:
         self._pos = 0      # index of the running step (steps can appear twice, e.g. "scan")
         self._chain = []   # start one after another after the end: [(steps, opts, name), …] (pause for an apply)
         self._ending = False   # the run is over and has taken its chain – a pause now would never be continued
+        self._continuing = False   # the rest of a paused run is about to start
+        self._by_hand = False      # someone canceled the run (cancel_by_hand)
 
     # ------------------------------------------------------------------ Log
     def log(self, text=""):
@@ -207,8 +216,11 @@ class TaskRunner:
                 if len(self.lines) > 4000:
                     del self.lines[:1000]
             if self.logfile:
-                self.logfile.write(f"[{stamp}] {line}\n")
-                self.logfile.flush()
+                try:
+                    self.logfile.write(f"[{stamp}] {line}\n")
+                    self.logfile.flush()
+                except (OSError, ValueError):   # e.g. disk full: the log must not stop the run
+                    pass
             if self.echo:
                 print(line_en, flush=True)
             elif line.strip() and not line[0].isspace():   # server: headings and results into the server log
@@ -227,6 +239,10 @@ class TaskRunner:
 
     def running(self):
         return self.thread is not None and self.thread.is_alive()
+
+    def busy(self):
+        """A run is going on, or the rest of a paused one is about to start."""
+        return self.running() or self._continuing
 
     # ------------------------------------------------------------------ Run
     def start(self, steps, background=True, name=None, **opts):
@@ -252,7 +268,7 @@ class TaskRunner:
 
     def _start(self, steps, background, name, lock, **opts):
         self.stop.clear()
-        self._ending = False
+        self._ending = self._by_hand = False
         self.steps = list(steps)
         if not name:
             if steps == pipeline():
@@ -308,23 +324,31 @@ class TaskRunner:
 
         def go():
             current.join()
-            for steps, opts, name in chain:
-                for _attempt in range(180):   # up to half an hour, e.g. if another run came in between
-                    try:
-                        self.start(steps, name=name, **opts)
-                        break
-                    except RuntimeError:
-                        time.sleep(10)
-                else:
-                    self.log(_s("⚠ “{name}” could not be continued – the next run catches up.", name=name))
-                    return
-                self.thread.join()
+            try:
+                for steps, opts, name in chain:
+                    for _attempt in range(180):   # up to half an hour, e.g. if another run came in between
+                        try:
+                            self.start(steps, name=name, **opts)
+                            break
+                        except RuntimeError:
+                            time.sleep(10)
+                    else:
+                        self.log(_s("⚠ “{name}” could not be continued – the next run catches up.", name=name))
+                        return
+                    self.thread.join()
+            finally:
+                self._continuing = False
+        self._continuing = True
         threading.Thread(target=go, daemon=True).start()
 
     def cancel_by_hand(self):
-        """Someone canceled the run – a night run then stays canceled for this night (night.py)."""
-        if self.running() and self._opts.get("night_end"):
-            night.close()
+        """Someone canceled the run – then it stays canceled: no further try tonight, today or for the new music."""
+        if self.running():
+            self._by_hand = True
+            if self._opts.get("night_end"):
+                night.close()
+            if self._opts.get("new_files"):
+                watch.close()
         self.cancel()
 
     def cancel(self):
@@ -361,10 +385,15 @@ class TaskRunner:
                 self._continue(chain)
 
     def _run_locked(self, steps, opts):
-        LOG_DIR.mkdir(exist_ok=True)
         started = dt.datetime.now()
         path = LOG_DIR / f"{started:%Y-%m-%d_%H%M%S}_{'-'.join(steps)}.log"
-        self.logfile = path.open("w", encoding="utf-8")
+        try:
+            LOG_DIR.mkdir(exist_ok=True)
+            self.logfile = path.open("w", encoding="utf-8")
+        except OSError as e:   # e.g. disk full: then without a log
+            self.logfile = None
+            events.say(_s("⚠ The log of the run cannot be written: {error}", error=e))
+        again = False   # does a further try follow by itself?
         ctx = {"summary": {}, "steps": list(steps)}
         self.durations = [None] * len(steps)
         progress.clear()
@@ -391,10 +420,12 @@ class TaskRunner:
                     self.log("❌ " + said(e))
                     if not isinstance(e, RuntimeError):
                         self.log(traceback.format_exc().strip().splitlines()[-1])
-                if opts.get("night_end") and not self.stop.is_set():   # stopped in the middle: may also look like an error
-                    night.finished(step)
+                if not self.stop.is_set() and not opts.get("dry_run"):   # stopped in the middle may also look like an error
+                    again = self._note(steps, pos, opts, incomplete(step, self.results[step])) or again
                 self.durations[pos] = int(time.time() - t0)
                 self.log(f"   ({self.durations[pos]} s)")
+            if opts.get("retry") and "fehler" in self.results.values():   # the daily refresh   i18n-ignore
+                again = True
             self.step = None
             progress.clear()
             self.log("")
@@ -403,24 +434,42 @@ class TaskRunner:
         finally:
             ended = dt.datetime.now()
             self.finished_at = ended.strftime("%d.%m.%Y %H:%M")
-            self.logfile.close()
+            try:
+                if self.logfile:
+                    self.logfile.close()
+            except OSError:
+                pass
             self.logfile = None
             entry = {"start": started.isoformat(timespec="seconds"), "end": ended.isoformat(timespec="seconds"),
                      "name": self.name, "steps": steps, "results": self.results, "summary": ctx["summary"],
-                     "log": path.name, "dryRun": bool(opts.get("dry_run"))}
-            STATE_DIR.mkdir(exist_ok=True)
-            with HISTORY_FILE.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                     "log": path.name, "dryRun": bool(opts.get("dry_run")), **({"byHand": True} if self._by_hand else {}),
+                     **({"again": True} if again else {}),
+                     **({"music": opts["new_since"]} if opts.get("new_since") else {})}
             try:
+                STATE_DIR.mkdir(exist_ok=True)
+                with HISTORY_FILE.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(entry, ensure_ascii=False) + "\n")
                 os.chmod(HISTORY_FILE, 0o664)
                 os.chmod(path, 0o664)
-            except OSError:
-                pass
+            except OSError as e:
+                events.say(_s("⚠ The history cannot be written: {error}", error=e))
             try:   # errors, new music, newly classified bands to the phone (if turned on)
                 from . import notify
                 notify.after_run(entry)
             except Exception:   # noqa: BLE001 – a notification must never disturb a run
                 pass
+
+    def _note(self, steps, pos, opts, failed):
+        """A step is over: the night analysis and the folder watch remember what is still to do. -> does it get another
+        try by itself?"""
+        step, at = steps[pos], None
+        if opts.get("night_end"):
+            at = night.failed(step, opts.get("night_until")) if failed else night.finished(step)
+        elif opts.get("new_files"):
+            at = watch.step_over(len(steps) - pos, failed)
+        if at:
+            self.log("↻ " + _s("Another try follows from {time} on.", time=time.strftime("%H:%M", time.localtime(at))))
+        return bool(at)
 
     # ------------------------------------------------------------------ Steps
     def _step_flac(self, ctx, dry_run=False, flac_files=None, **_):
@@ -440,7 +489,7 @@ class TaskRunner:
                 files.append(next((g for g in (f, f.with_suffix(".opus"), f.with_suffix(".m4a")) if g.exists()), f))
             res = lyrics.fetch_files(cfg, [f for f in dict.fromkeys(files) if f.exists()], log=self.log, stop=self.stop, dry_run=dry_run)
             ctx["summary"]["lyrics"] = res
-            return True
+            return not res.get("errors")
         res = lyrics.run(cfg, CACHE.get(), log=self.log, stop=self.stop, dry_run=dry_run, everything=lyrics_all,
                          budget=0 if (lyrics_full or lyrics_all) else None)
         ctx["summary"]["lyrics"] = res
@@ -450,7 +499,7 @@ class TaskRunner:
         from . import albumcover
         res = albumcover.run(load_config(), CACHE.get(), log=self.log, stop=self.stop.is_set, dry_run=dry_run)
         ctx["summary"]["cover"] = res
-        return True
+        return not res.get("problem")
 
     def _step_analyse(self, ctx, dry_run=False, analyse_full=False, night_until=None, new_files=None, **_):
         """Fetch similar bands and tags (bandinfo: ListenBrainz and Deezer, then Last.fm with a key), analyze the sound
@@ -458,12 +507,24 @@ class TaskRunner:
         night_until: night analysis – no time limit, but until then at the latest (time.time() value).
         new_files: folder watch – only these new files (similar bands for their bands, sound and AI for their songs,
         loudness and fingerprints with a small time limit): the playlists after it must not wait for the whole backlog,
-        that follows in the regular runs."""
+        that follows in the regular runs.
+        Every part stands on its own: if one fails, the others still run – the step then ends with a warning."""
         from . import audio, bandinfo, classify, lastfm, ml
         cfg = load_config()
         an = cfg["settings"].get("analysis") or {}
         lib = CACHE.get()
-        out = {}
+        out, problems = {}, []
+
+        def part(key, text, work):   # text: _s("⚠ Loudness: {error}", error=…) – what to say when it fails
+            try:
+                res = work()
+                if key:
+                    out[key] = res
+                if isinstance(res, dict) and res.get("problem"):   # incomplete – the part itself said why
+                    problems.append(key)
+            except Exception as e:   # noqa: BLE001
+                problems.append(key)
+                self.log(text(said(e)))
         only = None if new_files is None or dry_run else new_song_ids(cfg, lib, new_files)
         small = WATCH_BUDGET if only is not None else None   # minutes for loudness and fingerprints in a watch run
         if dry_run:   # dry run: measure nothing, save nothing – only say what the classification would suggest
@@ -502,21 +563,36 @@ class TaskRunner:
             return False
         if an.get("enabled", True) and only != set():
             unlimited = analyse_full or bool(night_until)
-            out["audio"] = audio.run(cfg, lib, log=self.log, stop=self.stop, budget=0 if unlimited else None,
-                                     until=night_until, track=self._track, only=only)
+            part("audio", lambda e: _s("⚠ Sound analysis: {error}", error=e),
+                 lambda: audio.run(cfg, lib, log=self.log, stop=self.stop, budget=0 if unlimited else None,
+                                   until=night_until, track=self._track, only=only))
             if an.get("ml", True) and not self.stop.is_set():
-                out["ml"] = ml.run(cfg, lib, log=self.log, stop=self.stop, budget=0 if unlimited else None,
-                                   until=night_until, track=self._track, only=only)
+                part("ml", lambda e: _s("⚠ AI sound analysis: {error}", error=e),
+                     lambda: ml.run(cfg, lib, log=self.log, stop=self.stop, budget=0 if unlimited else None,
+                                    until=night_until, track=self._track, only=only))
         from . import lautstaerke
         if lautstaerke.settings(cfg)["enabled"] and not self.stop.is_set():   # even out loudness (ReplayGain)
-            try:
-                out["loudness"] = lautstaerke.run(cfg, lib, log=self.log, stop=self.stop.is_set,
-                                                  budget=0 if (analyse_full or night_until) else small,
-                                                  until=night_until, track=self._track)
-            except Exception as e:   # noqa: BLE001 – must never prevent the classification afterwards
-                self.log(_s("⚠ Loudness: {error}", error=e))
-        mode = an.get("classify", "suggest")
+            part("loudness", lambda e: _s("⚠ Loudness: {error}", error=e),
+                 lambda: lautstaerke.run(cfg, lib, log=self.log, stop=self.stop.is_set,
+                                         budget=0 if (analyse_full or night_until) else small,
+                                         until=night_until, track=self._track))
         progress.part("classify")
+        part(None, lambda e: _s("⚠ Classification: {error}", error=e), lambda: self._classify(an, lib, out))
+        from . import fingerprint
+        if fingerprint.enabled(cfg) and not self.stop.is_set():   # same recording twice (Check library) – last: only a hint
+            part("fingerprints", lambda e: _s("⚠ Audio fingerprints: {error}", error=e),
+                 lambda: fingerprint.run(cfg, lib, log=self.log, stop=self.stop.is_set,
+                                         budget=0 if (analyse_full or night_until) else small,
+                                         until=night_until, track=self._track))
+        ctx["summary"]["analyse"] = out
+        if not self.stop.is_set() and not dry_run:   # new tags and styles: maybe a new music world comes up
+            self._autowelten(ctx, lib)
+        return not self.stop.is_set() and not problems
+
+    def _classify(self, an, lib, out):
+        """Classify the bands of the collection – or only the new ones, and suggest the rest (settings analysis)."""
+        from . import classify
+        mode = an.get("classify", "suggest")
         if mode == "auto":
             made = []
 
@@ -545,18 +621,6 @@ class TaskRunner:
             else:
                 self.log(_sn(n, "Classification: {n} confident suggestion – see “To review” on the home page.",
                              "Classification: {n} confident suggestions – see “To review” on the home page."))
-        from . import fingerprint
-        if fingerprint.enabled(cfg) and not self.stop.is_set():   # same recording twice (Check library) – last: only a hint
-            try:
-                out["fingerprints"] = fingerprint.run(cfg, lib, log=self.log, stop=self.stop.is_set,
-                                                      budget=0 if (analyse_full or night_until) else small,
-                                                      until=night_until, track=self._track)
-            except Exception as e:   # noqa: BLE001 – a hint must never break the step
-                self.log(_s("⚠ Audio fingerprints: {error}", error=e))
-        ctx["summary"]["analyse"] = out
-        if not self.stop.is_set() and not dry_run:   # new tags and styles: maybe a new music world comes up
-            self._autowelten(ctx, lib)
-        return not self.stop.is_set()
 
     def _build_ctx(self):
         return BuildContext(CACHE.get())

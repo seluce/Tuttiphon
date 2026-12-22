@@ -166,5 +166,9 @@
   "many": "{name}: {n} piosenek, których jeszcze nie znasz"
  },
  "Next episode": "Następny odcinek",
- "For every audio play series this account listens to, the episode that comes next – new every day, the series heard last first.": "Dla każdej serii słuchowisk, której słucha to konto, kolejny odcinek – codziennie nowy, najpierw ostatnio słuchane serie."
+ "For every audio play series this account listens to, the episode that comes next – new every day, the series heard last first.": "Dla każdej serii słuchowisk, której słucha to konto, kolejny odcinek – codziennie nowy, najpierw ostatnio słuchane serie.",
+ "Navidrome does not report a single song right now – the playlists stay as they are.": "Navidrome nie zgłasza teraz ani jednego utworu – playlisty pozostają bez zmian.",
+ "⚠ The log of the run cannot be written: {error}": "⚠ Nie można zapisać dziennika przebiegu: {error}",
+ "⚠ The history cannot be written: {error}": "⚠ Nie można zapisać historii: {error}",
+ "Another try follows from {time} on.": "Kolejna próba nastąpi od {time}."
 }

@@ -29,7 +29,6 @@
  "AI sound analysis: {done} songs done, {open} pending (until {time}).": "AI-klankanalyse: {done} nummers klaar, {open} nog te doen (tot {time}).",
  "AI sound analysis: {done} songs done, {open} pending.": "AI-klankanalyse: {done} nummers klaar, {open} nog te doen.",
  "AI sound analysis: no time left in this run – continuing in the next one.": "AI-klankanalyse: geen tijd meer in deze run – gaat verder in de volgende.",
- "⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next run.": "⚠ AI-klankanalyse: het analyseproces crasht steeds (te weinig geheugen?) – gaat verder in de volgende run.",
  "  … {n}/{total} ({seconds} s per song)": "  … {n}/{total} ({seconds} s per nummer)",
  "⚠ AI sound analysis: {error}": "⚠ AI-klankanalyse: {error}",
  "AI sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.": "AI-klankanalyse: {done} nieuw geanalyseerd, {errors} niet leesbaar – {later} volgen in de volgende run.",
@@ -124,5 +123,11 @@
  "The analysis process was not ready after {seconds} s (loading the models) – continuing in the next run.": "Het analyseproces was na {seconds} s nog niet klaar (de modellen laden) – gaat verder in de volgende run.",
  "AI sound analysis: canceled while the models were loading.": "AI-klankanalyse: geannuleerd terwijl de modellen werden geladen.",
  "AI sound analysis: {open} of the new songs pending.": "AI-klankanalyse: {open} van de nieuwe nummers nog te doen.",
- "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Klankanalyse ({depth}): {open} van de nieuwe nummers nog te doen, {workers} tegelijk."
+ "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Klankanalyse ({depth}): {open} van de nieuwe nummers nog te doen, {workers} tegelijk.",
+ "⚠ Sound analysis: {error}": "⚠ Klankanalyse: {error}",
+ "⚠ Classification: {error}": "⚠ Indeling: {error}",
+ "the analysis process keeps crashing (not enough memory?) – the next run carries on": "het analyseproces crasht steeds (te weinig geheugen?) – de volgende run gaat verder",
+ "the program was ended from outside (not enough memory?)": "het programma is van buitenaf beëindigd (te weinig geheugen?)",
+ "the results could not be saved ({error}) – the next run carries on": "de resultaten konden niet worden opgeslagen ({error}) – de volgende run gaat verder",
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} nummers achter elkaar niet leesbaar ({error}) – de volgende run gaat verder"
 }

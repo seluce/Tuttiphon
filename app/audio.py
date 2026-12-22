@@ -21,8 +21,9 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 
-from . import progress
+from . import outage, progress
 from .config import STATE_DIR, paths, read_text, write_atomic
 from .i18n import N_, _s
 
@@ -57,10 +58,12 @@ def load():
 
 
 def save(data):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(STATE_FILE, json.dumps(data, separators=(",", ":")))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 _cache = {"stamp": None, "songs": {}}
@@ -122,7 +125,7 @@ def _measure(path, start=None, length=None, track=None):
     if track:
         track(proc, True)
     try:
-        stdout, _ = proc.communicate(timeout=600)
+        stdout, stderr = proc.communicate(timeout=600)
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.communicate()
@@ -130,6 +133,7 @@ def _measure(path, start=None, length=None, track=None):
     finally:
         if track:
             track(proc, False)
+    outage.check_program(proc.returncode, path, stderr)
     flux, cent, flat, rms = [], [], [], []
     for line in stdout.splitlines():
         if not line.startswith("lavfi."):
@@ -450,6 +454,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
     else:
         log(_s("Sound analysis ({depth}): {done} songs done, {open} pending, {workers} at a time.", **counts))
     done = errors = later = 0
+    out = outage.Outage(root, lib)
     started = saved = time.time()
     progress.part("audio", len(todo), until=deadline)
 
@@ -457,7 +462,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
         _, i, rel = item
         if stop is not None and stop.is_set():
             return i, rel, "stop"
-        if deadline and time.time() > deadline:
+        if out.over() or (deadline and time.time() > deadline):
             return i, rel, "later"
         for attempt in range(1, ATTEMPTS + 1):
             try:
@@ -473,12 +478,17 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
             time.sleep(RETRY_PAUSE * attempt)   # NAS share: a file being replaced is briefly unreadable
         if stop is not None and stop.is_set():
             return i, rel, "stop"   # cancelled: do not save half a measurement
+        if isinstance(res, Exception) or res is None:
+            if out.fault((i, rel, None), root / rel, res):
+                return i, rel, "later"   # not the song's fault: it stays due
+        else:
+            out.fine()
         return i, rel, res
 
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for n, (i, rel, res) in enumerate(pool.map(one, todo), 1):
-                progress.at(n)
+            for n, (i, rel, res) in enumerate(chain(pool.map(one, todo), out.settle(stop and stop.is_set)), 1):
+                progress.at(min(n, len(todo)))
                 if res in ("stop", "later"):
                     later += 1
                     continue
@@ -498,13 +508,16 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
                     log(_s("  … {n}/{total} ({rate} songs/s)", n=n, total=len(todo), rate=f"{rate:.1f}"))
                 if time.time() - saved > 120:   # save regularly – a restart loses at most 2 minutes of work
                     with _lock:
-                        save(data)
+                        out.saved(save(data))
                     saved = time.time()
     finally:
+        later -= out.settled   # counted as broken after all
         data["lastRun"] = time.strftime("%d.%m.%Y %H:%M")
         data["open"] = later if only is None else open_before or 0   # only the new songs: the backlog stays as it was
         with _lock:
-            save(data)
+            out.saved(save(data))
+    if out.problem:
+        log(_s("⚠ Sound analysis: {error}", error=out.problem))
     if errors and later:
         log(_s("Sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.",
                done=done, errors=errors, later=later))
@@ -514,7 +527,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
         log(_s("Sound analysis: {done} newly analyzed – {later} follow in the next run.", done=done, later=later))
     else:
         log(_s("Sound analysis: {done} newly analyzed.", done=done))
-    return {"analysed": done, "errors": errors, "later": later}
+    return {"analysed": done, "errors": errors, "later": later, **({"problem": out.problem} if out.problem else {})}
 
 
 def stats(feats=None):

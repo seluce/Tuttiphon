@@ -223,8 +223,9 @@ Navidrome ([Architecture](01-architecture.md#what-tuttiphon-creates-and-changes-
 | Night analysis (worst case) | server as above plus the AI process and the fingerprint comparison – up to about 1.6 GB of the 2 GB of the template | |
 
 The template limits the container with `mem_limit: 2g`. If memory runs out and the analysis process crashes,
-Tuttiphon restarts it; after more than three crashes the AI stops for this run (“… keeps crashing (not enough
-memory?) …”) – the server itself is not affected, because it never loads TensorFlow. The big first pass is done by the
+Tuttiphon restarts it; after four crashes in a row the AI stops for this run (“… keeps crashing (not enough
+memory?) …”) – the server itself is not affected, because it never loads TensorFlow and the analysis process offers itself to
+the system first when memory runs out. The big first pass is done by the
 night analysis (default 01:00–05:00), so that Navidrome stays smooth during the day
 ([Maintenance](05-maintenance.md#night-analysis)). One song takes a few seconds on the NAS; the first pass over the
 whole library spans several nights.
@@ -677,7 +678,7 @@ configuration.
 
 | Source | Content |
 |---|---|
-| History (interface, `GET /api/history`) | the last 60 runs from `state/history.jsonl`: name, steps, result per step, summary, log file, dry run. `history()` reconstructs runs without an entry (e.g. after a hard stop) from their log file. |
+| History (interface, `GET /api/history`) | the last 60 runs from `state/history.jsonl`: name, steps, result per step, summary, log file, dry run. A run that was stopped hard has no entry, only its log file. |
 | Logs (`logs/`, `GET /api/log?file=…`) | one file per run: `<YYYY-MM-DD_HHMMSS>_<steps>.log`, lines `[HH:MM:SS] …`. Starts with “▶ <name> – <time>”, per step “━━ <title> ━━” and the duration, at the end “■ Done. …”. The API returns at most the last 400,000 characters. |
 | Live log (`GET /api/task`) | the current run with step and new lines; for users without lines |
 | Status (`GET /api/status`) | Navidrome reachable?, version, scan state, storage locations (present/writable), other instances (with `running`), daily refresh, folder watch |
@@ -714,6 +715,7 @@ logs in `logs/` and in the interface stay in the server language. Lines glued to
 | Sign-in | “Signed in: <account>”, “Sign-in failed: <name>” (only failed attempts that count), “Sign-in blocked (too many failed attempts): <name>”; the local administrator is called “Local administrator” (`web._who()`), a wrong setup code “setup code” | `Handler._login()`, `Handler._limited()` |
 | Setup | “No administrator password yet – open Tuttiphon in the browser and set it with the setup code.” followed by a line of its own “Setup code: XXXX-XXXX  (also in setup-code.txt in the data folder)” – at every start while the setup is pending, as soon as setup mode begins while running (e.g. after deleting `state/admin_password.json`) and when the setup page is opened (at most every 2 minutes); “Setup: the password of the local administrator is set.”; “The password of the local administrator was changed.” (Settings → Users & permissions) | `tuttiphon.py`, `localadmin.announce()`, `Handler._setup()`, `Handler._admin_password()` |
 | Error | “⚠ Error at <method> <path>: <type>: <text>” for every request that ends with `500` | `Handler._handle()` |
+| Background | “⚠ In the background: <type>: <text> – trying again later.” – the same problem of a scheduled job once a day; “⚠ New music (<n> files): tried several times without success – the regular runs catch up.” | `web._safe()`, `watch._give_up()` |
 | Backup | “Backup created: <file> (<n> KB) in <folder>” – only the daily one, not “Back up now” | `web._backup_daily()` |
 | Shutdown | “Canceling the running task “<name>”, saving its progress …” (only if a run is in progress), “Shut down.” | `tuttiphon.py` |
 
@@ -740,10 +742,14 @@ version before Tuttiphon 2.0 ends the start with “✕ …” (code 1).
 | “Credentials incomplete for user '…'” | `NAV_URL`, admin name or admin password missing | Settings → Navidrome or `.env`/compose |
 | “Navidrome error 40: … (user …)” | wrong password for this account | enter the password again |
 | “Music folder missing: … (Settings → Storage locations)”, “Music folder … not found” | music folder not mounted or wrong path | check the NFS mount or the volume for `/music` (and `MUSIC_DIR`), [Storage locations](#storage-locations) |
+| “⚠ …: 20 songs in a row could not be read (…) – the next run carries on” | the music folder is not reachable (share gone, not mounted) | check the mount; nothing is marked as broken, the analysis carries on by itself |
+| “⚠ …: the results could not be saved (…) – the next run carries on”, “⚠ The history cannot be written: …” | usually: disk full | make room in the data folder; the analysis carries on by itself |
+| “The music folder is empty – it is probably not mounted right now.” | the folder watch knew files, but finds none | check the mount |
+| “Navidrome does not report a single song right now – the playlists stay as they are.” | Navidrome is just starting, or its music folder is not mounted | usually nothing – it is tried again; otherwise check Navidrome's library |
 | “ffmpeg, ffprobe missing – please install” | not installed on the PC | install `ffmpeg` |
 | Settings → Intelligence: “Essentia is not installed (included in the Docker image).” | AI sound analysis on the PC without `essentia-tensorflow` | normal on the PC; the AI runs in the container |
 | “AI models missing (n files) – rebuild the image.” | the download during the image build (partly) failed | rebuild the image, check the build log for “⚠ …: checksum does not match” or network errors |
-| “⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) …” | the AI process was killed more than three times, usually by the memory limit – or by the watchdog because it hung on one song for longer than 600 s | check `mem_limit` (the AI needs about 850 MB extra), lower `analysis.mlThreads`; the rest follows in the next run |
+| “⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) …” | the AI process was killed four times in a row, usually by the memory limit – or by the watchdog because it hung on one song for longer than 600 s | check `mem_limit` (the AI needs about 850 MB extra), lower `analysis.mlThreads`; the rest follows in the next run |
 | “To review”: ““…”: Navidrome shows n instead of m songs” | the [self-check](05-maintenance.md#self-check) after the scan: for mixes, Navidrome does not find entries of the `.m3u` (paths); for smart playlists, Navidrome evaluates the rules differently from Tuttiphon | mix: check the folder name of the playlist folder and the paths, have it rewritten; smart playlist: look at the rules, save again; if it persists, compare the evaluation in `rules.Library` with Navidrome |
 | “⚠ not in Navidrome yet: …”, “Some playlists are missing in Navidrome – having them read in again.” | Navidrome has not read in the file (yet). Tuttiphon resets the file's modification time and scans a second time. | if it persists: is the playlist folder in Navidrome's library? Does the folder have the same name? |
 | “Could not read file paths from Navidrome”, “No file paths were found for the mix …” | mixes need the real paths from the native API | check the admin access and reachability |

@@ -174,6 +174,7 @@ class RunTest(unittest.TestCase):
         self.cfg = base_config()
         for p in (mock.patch.object(fingerprint, "tool", return_value="/usr/bin/fpcalc"),
                   mock.patch.object(fingerprint.subprocess, "Popen", FakeFpcalc),
+                  mock.patch.object(fingerprint.outage, "unreadable", return_value=None),   # there, only broken
                   mock.patch.object(fingerprint.time, "sleep")):
             p.start()
             self.addCleanup(p.stop)

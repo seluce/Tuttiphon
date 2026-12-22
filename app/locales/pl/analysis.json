@@ -29,7 +29,6 @@
  "AI sound analysis: {done} songs done, {open} pending (until {time}).": "Analiza brzmienia AI: gotowe piosenki: {done}, oczekujące: {open} (do {time}).",
  "AI sound analysis: {done} songs done, {open} pending.": "Analiza brzmienia AI: gotowe piosenki: {done}, oczekujące: {open}.",
  "AI sound analysis: no time left in this run – continuing in the next one.": "Analiza brzmienia AI: w tym przebiegu nie zostało już czasu – kontynuacja w następnym.",
- "⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next run.": "⚠ Analiza brzmienia AI: proces analizy ciągle się zawiesza (za mało pamięci?) – kontynuacja w następnym przebiegu.",
  "  … {n}/{total} ({seconds} s per song)": "  … {n}/{total} ({seconds} s na piosenkę)",
  "⚠ AI sound analysis: {error}": "⚠ Analiza brzmienia AI: {error}",
  "AI sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.": "Analiza brzmienia AI: nowo przeanalizowane: {done}, nieczytelne: {errors} – pozostałe ({later}) w następnym przebiegu.",
@@ -130,5 +129,11 @@
  "The analysis process was not ready after {seconds} s (loading the models) – continuing in the next run.": "Proces analizy nie był gotowy po {seconds} s (wczytywanie modeli) – kontynuacja w następnym przebiegu.",
  "AI sound analysis: canceled while the models were loading.": "Analiza brzmienia AI: anulowano podczas wczytywania modeli.",
  "AI sound analysis: {open} of the new songs pending.": "Analiza brzmienia AI: oczekujące nowe piosenki: {open}.",
- "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analiza brzmienia ({depth}): oczekujące nowe piosenki: {open}, równocześnie: {workers}."
+ "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analiza brzmienia ({depth}): oczekujące nowe piosenki: {open}, równocześnie: {workers}.",
+ "⚠ Sound analysis: {error}": "⚠ Analiza brzmienia: {error}",
+ "⚠ Classification: {error}": "⚠ Klasyfikacja: {error}",
+ "the analysis process keeps crashing (not enough memory?) – the next run carries on": "proces analizy ciągle się zawiesza (za mało pamięci?) – następny przebieg kontynuuje",
+ "the program was ended from outside (not enough memory?)": "program został zakończony z zewnątrz (za mało pamięci?)",
+ "the results could not be saved ({error}) – the next run carries on": "nie udało się zapisać wyników ({error}) – następny przebieg kontynuuje",
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "nie udało się odczytać kolejnych utworów: {n} ({error}) – następny przebieg kontynuuje"
 }

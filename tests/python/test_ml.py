@@ -461,6 +461,9 @@ class TestRun(MlTest):
         self.worker = TMP / "fake_worker.py"
         self.worker.write_text(FAKE_WORKER, encoding="utf-8")
         self.jobs_file = TMP / "jobs.jsonl"
+        there = mock.patch.object(ml.outage, "unreadable", return_value=None)   # the files are there, only broken
+        there.start()
+        self.addCleanup(there.stop)
         self.seen = []
         self.track = mock.Mock(side_effect=lambda proc, running: self.seen.append(proc))
         self.addCleanup(self.close_pipes)
@@ -596,19 +599,21 @@ class TestRun(MlTest):
         self.assertEqual(out, {"analysed": 0, "errors": 0, "later": 6})
         self.assertEqual(self.jobs(), [])
 
-    def test_crashing_worker_is_restarted_then_given_up(self):
-        self.songs += [song(f"s{k}", created=iso_days_ago(k)) for k in range(6, 10)]
-        self.lib = FakeLib(self.songs, {s["id"]: f"Band/Album/{s['id']}.opus" for s in self.songs})
-        self.write_audio([s["id"] for s in self.songs])
+    def test_crashing_worker_is_restarted(self):
         out = self.run_ml(crash_after=1)    # every process manages one song and dies on the next
-        self.assertEqual(out, {"analysed": 4, "errors": 4, "later": 2})
-        songs = self.saved()["songs"]
-        self.assertEqual(sorted(sid for sid, e in songs.items() if e.get("error")), ["s1", "s3", "s5", "s7"])
-        self.assertEqual(sorted(sid for sid, e in songs.items() if not e.get("error")), ["s0", "s2", "s4", "s6"])
-        self.assertNotIn("s8", songs)
-        self.assertEqual(self.saved()["open"], 2)
-        self.assertTrue(any("bricht immer wieder ab" in line for line in self.logs))
-        self.assert_processes_ended(4)      # restarted 3 ×, gives up after the 4th crash
+        self.assertEqual(out, {"analysed": 6, "errors": 0, "later": 0})     # each song gets a second chance
+        self.assertEqual([sid for sid, e in self.saved()["songs"].items() if e.get("error")], [])
+        self.assert_processes_ended(6)
+
+    def test_worker_that_always_crashes_is_given_up(self):
+        out = self.run_ml(crash_after=0)
+        self.assertEqual({k: out[k] for k in ("analysed", "errors", "later")}, {"analysed": 0, "errors": 0, "later": 6})
+        self.assertTrue(any("bricht immer wieder ab" in line for line in self.logs), self.logs)
+        self.assert_processes_ended(4)
+        with mock.patch.object(ml, "available", return_value=(True, "")):   # the two songs it died on wait a day
+            self.assertEqual(ml.pending(self.cfg, self.lib), 4)
+            with mock.patch.object(ml.time, "time", return_value=time.time() + 90000):
+                self.assertEqual(ml.pending(self.cfg, self.lib), 6)
 
     def test_hanging_start_is_given_up(self):
         # TensorFlow hangs while loading: the run must end (otherwise the night window and the daily refresh wait)
@@ -616,7 +621,8 @@ class TestRun(MlTest):
         with mock.patch.object(ml, "START_TIMEOUT", 1):
             out = self.run_ml(hang=60)
         self.assertLess(time.time() - started, 30)
-        self.assertEqual(out, {"analysed": 0, "errors": 0, "later": 6})
+        self.assertEqual({k: out[k] for k in ("analysed", "errors", "later")}, {"analysed": 0, "errors": 0, "later": 6})
+        self.assertIn("problem", out)       # the run knows that it was not complete
         self.assertTrue(any("⚠ KI-Klanganalyse" in line and "nicht bereit" in line for line in self.logs), self.logs)
         self.assertEqual(self.saved()["open"], 6)
         self.assert_processes_ended(1)
@@ -677,7 +683,7 @@ class TestRun(MlTest):
 
     def test_worker_that_does_not_start(self):
         out = self.run_ml(fatal="Modell kaputt")
-        self.assertEqual(out, {"analysed": 0, "errors": 0, "later": 6})
+        self.assertEqual(out, {"analysed": 0, "errors": 0, "later": 6, "problem": "Modell kaputt"})
         self.assertTrue(any("⚠ KI-Klanganalyse: Modell kaputt" in line for line in self.logs))
         self.assertEqual(self.saved()["open"], 6)
         self.assert_processes_ended(1)

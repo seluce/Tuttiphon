@@ -41,9 +41,9 @@ import time
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 
-from . import audio, progress, similar
+from . import audio, outage, progress, similar
 from .config import ROOT, STATE_DIR, env_var, paths, read_text, write_atomic
-from .i18n import N_, _, _s
+from .i18n import N_, _, _s, said
 from .ml_worker import HEADS, SCORES, VERSION, missing_models
 
 MODELS_DIR = Path(env_var("MODELS") or ROOT / "models")
@@ -55,6 +55,7 @@ SONG_TIMEOUT = 600     # seconds per song, after that the analysis process count
 START_TIMEOUT = 300    # seconds for loading TensorFlow and the models, after that the process counts as hung
 ATTEMPTS = 3           # a song that cannot be read is tried this often (files on the NAS share are sometimes briefly
 RETRY_PAUSE = 0.3      # unreadable) – with a pause of RETRY_PAUSE × attempt seconds in between
+MAX_CRASHES = 4        # so often in a row the analysis process may end by itself before the run gives up
 TEMPO_AGREE = 0.6      # the AI tempo replaces our own when at least this share of its windows agree
 KEY_MIN = 0.5          # weaker key estimates (atonal, mostly drums, speech) do not count
 # The 40 instrument classes of the model (ids stored in state/ml.json and in sound filters) -> label;
@@ -230,10 +231,12 @@ def _load_for_run(log):
 
 
 def save(data):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(STATE_FILE, json.dumps(data, separators=(",", ":"), ensure_ascii=False))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 def _vectors_for_run(log):
@@ -257,10 +260,12 @@ def _vectors_for_run(log):
 
 
 def _save_vectors(vectors):
+    """-> None or the error."""
     try:
         similar.save(vectors)
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 def _stamp():
@@ -681,14 +686,16 @@ def _current(entry):
     return isinstance(v, int) and not isinstance(v, bool) and v >= VERSION
 
 
-def _failed(songs, vectors, sid, rel, depth):
+def _failed(songs, vectors, sid, rel, depth, days=RETRY_DAYS):
     """A song could not be analyzed: a good earlier result stays – with its sound vector –, only the time of the
-    attempt is noted (the song is tried again after RETRY_DAYS). Without one the song is marked as not readable."""
+    attempt is noted (the song is tried again after RETRY_DAYS, or after `days`). Without one the song is marked as not
+    readable."""
     cur = songs.get(sid)
+    tried = int(time.time()) - (RETRY_DAYS - days) * 86400
     if cur and not cur.get("error") and cur.get("m"):
-        cur["retry"] = int(time.time())
+        cur["retry"] = tried
         return
-    songs[sid] = {"v": VERSION, "path": rel, "depth": depth, "error": True, "at": int(time.time())}
+    songs[sid] = {"v": VERSION, "path": rel, "depth": depth, "error": True, "at": tried}
     vectors.pop(sid, None)
 
 
@@ -830,37 +837,55 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
 
     def start_timeout():   # waiting for the models never runs past the end of the run
         return min(START_TIMEOUT, max(30, deadline - time.time())) if deadline else START_TIMEOUT
-    done = errors = crashes = 0
+    done = errors = 0
+    crashes, suspects = 0, []   # crashes in a row, and the songs they happened with
+    out = outage.Outage(root, lib)
     later = len(todo)
     started = saved = time.time()
     try:
         worker.start(start_timeout())
         for n, (_, i, rel) in enumerate(todo, 1):
             progress.at(n - 1)
-            if (stop is not None and stop.is_set()) or (deadline and time.time() > deadline):
+            if (stop is not None and stop.is_set()) or out.over() or (deadline and time.time() > deadline):
                 break
             s = lib.songs[i]
             segs = audio._segments(s.get("duration"), depth)
             job = {"id": s["id"], "path": str(root / rel), "segments": None if segs == [None] else segs}
-            for attempt in range(1, ATTEMPTS + 1):
-                res = worker.ask(job)
-                if res is None or not res.get("error") or attempt == ATTEMPTS or (stop is not None and stop.is_set()):
-                    break
-                time.sleep(RETRY_PAUSE * attempt)   # NAS share: a file being replaced is briefly unreadable
-            if res is None:   # process gone
-                if stop is not None and stop.is_set():
+            for _fresh in range(2):   # process gone: the song gets a second chance with a fresh one
+                for attempt in range(1, ATTEMPTS + 1):
+                    res = worker.ask(job)
+                    if res is None or not res.get("error") or attempt == ATTEMPTS or (stop is not None and stop.is_set()):
+                        break
+                    time.sleep(RETRY_PAUSE * attempt)   # NAS share: a file being replaced is briefly unreadable
+                if res is not None or (stop is not None and stop.is_set()):
                     break
                 crashes += 1
                 worker.close()
-                _failed(songs, vectors, s["id"], rel, depth)
+                if crashes < MAX_CRASHES:
+                    worker.start(start_timeout())
+            if res is None:
+                if stop is not None and stop.is_set():
+                    break
+                # with a song after it that works, it was this song – with one crash after the other rather the memory:
+                # then these songs only wait a day, so that the next run starts with others
+                suspects.append((s["id"], rel))
+                if crashes < MAX_CRASHES:
+                    continue
+                for sid, path in suspects:
+                    _failed(songs, vectors, sid, path, depth, days=1)
+                out.problem = _s("the analysis process keeps crashing (not enough memory?) – the next run carries on")
+                break
+            crashes = 0
+            for sid, path in suspects:
+                _failed(songs, vectors, sid, path, depth)
                 errors += 1
                 later -= 1
-                if crashes > 3:
-                    log(_s("⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next run."))
-                    break
-                worker.start(start_timeout())
-                continue
+            suspects.clear()
+            if res.get("error") and (res.get("away") or outage.unreadable(root / rel)):
+                out.fault((s["id"], rel), root / rel, OSError(res["error"]))
+                continue   # not the song's fault: it stays due
             later -= 1
+            out.fine()
             if res.get("error"):
                 errors += 1
                 _failed(songs, vectors, s["id"], rel, depth)
@@ -876,20 +901,26 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
                 log(_s("  … {n}/{total} ({seconds} s per song)", n=n, total=len(todo), seconds=f"{(time.time() - started) / n:.1f}"))
             if time.time() - saved > 120:   # save regularly – a restart loses at most 2 minutes of work
                 with _lock:
-                    save(data)
-                    _save_vectors(vectors)
+                    out.saved(save(data) or _save_vectors(vectors))
                 saved = time.time()
     except _Canceled:
         log(_s("AI sound analysis: canceled while the models were loading."))
-    except RuntimeError as e:
-        log(_s("⚠ AI sound analysis: {error}", error=e))
+    except (RuntimeError, OSError) as e:   # the process does not start (OSError: no memory for it)
+        out.problem = said(e)
     finally:
         worker.close()
         data["lastRun"] = time.strftime("%d.%m.%Y %H:%M")
+        for sid, rel in out.settle(stop and stop.is_set):
+            _failed(songs, vectors, sid, rel, depth)
+            errors += 1
+            later -= 1
+        for sid, rel in suspects if not out.problem else ():   # the last ones of the run: nothing after them to compare
+            _failed(songs, vectors, sid, rel, depth, days=1)
         data["open"] = later if only is None else open_before or 0   # only the new songs: the backlog stays as it was
         with _lock:
-            save(data)
-            _save_vectors(vectors)
+            out.saved(save(data) or _save_vectors(vectors))
+    if out.problem:
+        log(_s("⚠ AI sound analysis: {error}", error=out.problem))
     if errors and later:
         log(_s("AI sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.",
                done=done, errors=errors, later=later))
@@ -899,7 +930,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
         log(_s("AI sound analysis: {done} newly analyzed – {later} follow in the next run.", done=done, later=later))
     else:
         log(_s("AI sound analysis: {done} newly analyzed.", done=done))
-    return {"analysed": done, "errors": errors, "later": later}
+    return {"analysed": done, "errors": errors, "later": later, **({"problem": out.problem} if out.problem else {})}
 
 
 def stats():

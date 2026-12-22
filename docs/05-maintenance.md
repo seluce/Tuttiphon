@@ -87,11 +87,42 @@ When a step reports `warnung`:
 |---|---|
 | `flac` | at least one file failed |
 | `lyrics` | at least one search failed (e.g. network down) |
+| `cover` | the services did not answer (`problem`) |
+| `analyse` | a part failed or could not finish: music folder not reachable, results not saved, the AI process keeps crashing … – the other parts still ran |
 | `scan` | stopped waiting for the scan after 4 h, or playlists are still missing after the second scan |
 
-`analyse`, `playlists` and `deezer` never report `warnung`: `analyse` and `deezer` return `False` only after a
-cancellation (then `abgebrochen` applies); for `playlists`, errors in individual playlists only appear in the log, and
-if not a single one is written, the result is `fehler`.
+`playlists` and `deezer` never report `warnung`: `deezer` returns `False` only after a cancellation (then `abgebrochen`
+applies); for `playlists`, errors in individual playlists only appear in the log, and if not a single one is written, the
+result is `fehler`. It is also `fehler` when Navidrome reports no song at all although Tuttiphon has written playlists
+before (Navidrome just starting, its music folder not mounted) – otherwise every mix would be written empty.
+
+### Another try by itself
+
+What runs in the background makes up for a failure without anyone having to look (`tasks.incomplete()`: `fehler`, or
+`warnung` in any step except `scan`):
+
+| Started by | Tried again | Remembered in |
+|---|---|---|
+| [Night analysis](#night-analysis) | only the failed steps, after 10, 20, 40 and 60 minutes, as long as the window lasts; then the next night | `state/night.json` |
+| [Daily refresh](#daily-refresh) | all of it after `fehler` or an interruption: three times 15 minutes apart, then every hour, 10 attempts a day at most | `state/daily.json` |
+| [Folder watch](#folder-watch) | from the first failed step on, after 15 minutes, 1 hour and 3 hours | `state/watch.json` |
+| Play counts for the recap, backup | every hour until it worked | memory |
+
+A run that was interrupted – the container was restarted or killed – counts as failed, one canceled by hand
+(`TaskRunner.cancel_by_hand()`, `byHand` in the history) does not. If another try follows, the log says “↻ Another try
+follows from … on.”, the history entry gets `again`, and no notification about the error is sent: only the last outcome is
+worth one.
+
+### Not the song's fault
+
+`app/outage.py` decides for sound analysis, AI, loudness and fingerprints whether a failure says anything about the song.
+It does not if the file cannot be opened right now, if ffmpeg, `fpcalc` or the AI process was ended from outside
+(`SIGKILL`/`SIGTERM`, typically because memory ran out) or could not even start. Such a song is not marked, it stays due.
+After 20 of them in a row (`LIMIT`) 12 random other songs are tried (`PROBE`): if none can be read either, the music
+folder is gone and the part ends (“… songs in a row could not be read … – the next run carries on”) instead of trying
+thousands of files. If others can be read, it goes on; at the end the files that still cannot be opened count as not
+readable (wrong permissions, deleted) and wait 30 days like broken ones – `settle()`. The same end comes when the results
+cannot be saved (disk full).
 
 ### Lock against concurrent runs
 
@@ -153,7 +184,8 @@ scheduled and a run is in progress, `waiting: true` (see [Auto-apply](#auto-appl
 
 ### Canceling
 
-`POST /api/task/cancel` (administrator only) calls `RUNNER.cancel()` and calls off a scheduled auto-apply.
+`POST /api/task/cancel` (administrator only) calls `RUNNER.cancel_by_hand()` – `cancel()` plus the note that nothing is
+to start again by itself – and calls off a scheduled auto-apply.
 `cancel()`
 
 1. sets the stop signal `stop` (a `threading.Event`), which the steps check between two units (file, song, artist,
@@ -225,9 +257,12 @@ exception (`finally`):
  "log": "2026-10-12_053000_playlists-scan.log", "dryRun": false}
 ```
 
+`byHand` is added when someone canceled the run, `again` when another try follows by itself, `music` (Unix time of the
+first run) for new music from the folder watch. A log or history that cannot be written (disk full) does not stop the
+run; the server log says so.
+
 Both files get permissions `0664`. A run that does not start at all because of the lock leaves neither a file nor an
-entry. `history(limit)` reads `history.jsonl` and adds log files that have no entry: their name, start time and
-results are reconstructed from the file name, the header line (“▶ …”) and the final line (“■ Done. …”). The daily
+entry. A run that was killed has a log file, but no entry. The daily
 tidy-up deletes logs after 90 days and trims `history.jsonl` to the last 2000 lines ([Daily tidy-up](#daily-tidy-up)).
 The interface shows the newest 60 (`GET /api/history`); a log file is served by `GET /api/log?file=…` (the last
 400,000 characters, only files from `logs/`). What `summary` contains per step and how `state/` is structured:
@@ -263,7 +298,9 @@ instance report and the lock file are written, plus the log file and the history
 | `lyrics_files` | `lyrics` | only these files, tags from the file | folder watch only |
 | `flac_files` | `flac` | convert only these files, without the waiting time `minAgeMinutes` | folder watch only |
 | `night_until` | `analyse` | sound analysis and AI without a time limit, but at the latest until this point in time (a `time.time()` value); the similar bands keep their time limit | night analysis only |
-| `night_end` | – | the night the run belongs to (end of the window): what is over is noted in `state/night.json` | night analysis only |
+| `night_end` | – | the night the run belongs to (end of the window): what is over or failed is noted in `state/night.json` | night analysis only |
+| `new_files`, `new_since` | `analyse` | only these new files; what is over or failed is noted in `state/watch.json` | folder watch only |
+| `retry` | – | after an error the schedule starts the run again (no notification) | daily refresh only |
 
 `api_task_start()` accepts only the first seven options from the request body and validates `deezer_mode`.
 
@@ -565,7 +602,9 @@ parenthetical additions, `cover_xl`). An image must be JPEG or PNG, at least 8 K
 pixels. It is saved as `cover.jpg`/`cover.png` with `write_atomic()` (permissions 0644, owner from
 `settings.opus.owner`), never over an existing image – the step checks once more right before writing. At most 60
 albums per run, a one-second pause per album; the result per album goes to `state/covers.json`, and anything not found
-is tried again only after 30 days. Navidrome reads the covers at the next scan. Besides “Update everything”, the step
+is tried again only after 30 days. A service that does not answer (`NoAnswer`: not reachable, overloaded) has not said
+that there is no cover: the album stays due. After five in a row (`GIVE_UP`) the step ends with a warning, and the search is
+due again right away instead of in a week. Navidrome reads the covers at the next scan. Besides “Update everything”, the step
 runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` older than 7 days).
 `settings.covers.enabled: false` turns off both.
 
@@ -577,7 +616,8 @@ runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` 
    Last.fm (only with a key) – first bands without a music world, then by number of songs
    ([Intelligence](06-intelligence.md#similar-bands-and-tags)). Any error from this – a source that does not answer,
    a key Last.fm no longer accepts, an unexpected exception – is logged as a warning (“⚠ Similar bands: …”,
-   “⚠ Last.fm: …”); sound analysis, AI and classification still run.
+   “⚠ Last.fm: …”); sound analysis, AI and classification still run. The same goes for every part below: an error in one
+   does not stop the others, but the step then ends with `warnung`.
 2. **Sound analysis** (if `settings.analysis.enabled`): measure songs not yet analyzed, new ones first
    (`audio.run()`, time limit `budgetMinutes`).
 3. **AI sound analysis** (if `settings.analysis.ml` is also on and the run was not canceled): `ml.run()` over the
@@ -927,11 +967,15 @@ Navidrome reads the values at the next scan and passes them on to the music apps
 4. If this is **not** running in the container and a Docker instance has reported within the last 3 minutes, the
    round ends here: the container is in charge.
 5. `_plays_snapshot_daily()` – once a day from `dailyAt` on, save the play counts for the recap (independent of
-   `dailyMode`, see [06-intelligence.md](06-intelligence.md#recap)).
+   `dailyMode`, see [06-intelligence.md](06-intelligence.md#recap)); if Navidrome does not answer – also for a single
+   account with a password –, again an hour later.
 6. `_backup_daily()` – the built-in backup, once a day from `dailyAt` on ([08-operations.md](08-operations.md#backup)).
 7. `watch.check(RUNNER)` – the folder watch.
 8. `_night_analysis()` – the [night analysis](#night-analysis).
-9. The refresh itself:
+9. `_daily_refresh()` – the refresh itself:
+
+Each of these jobs stands on its own (`_safe()`): a problem with one does not hold up the others. It is said once a day in
+the server log (“⚠ In the background: … – trying again later.”).
 
 | `settings.dailyMode` | Steps |
 |---|---|
@@ -939,18 +983,19 @@ Navidrome reads the values at the next scan and passes them on to the music apps
 | `alles` (everything) | `pipeline()` |
 | `aus` (off) | none |
 
-It starts as soon as the time `settings.dailyAt` (default `05:30`, format `HH:MM`) is reached, no run is in progress
+It starts as soon as the time `settings.dailyAt` (default `05:30`, format `HH:MM`; an unreadable value counts as the
+default) is reached, no run is in progress
 and `state/daily.json` does not already carry today's date. Only once `RUNNER.start()` has actually started the run
 does the loop write `{"date": "2026-10-12", "mode": "playlists", "attempt": 1, "at": <Unix time>}` to
 `state/daily.json`.
 
-**New attempt after an error:** once the run is over (`RUNNER.finished_at`, name starts with “Daily refresh”), the
-next round records the outcome as `result`: `fehler` if a step ended with `fehler`, otherwise `ok`. With `fehler`, it
-starts the refresh again as soon as more than 15 minutes have passed since the last start (`at`) and no run is in
-progress – at most 4 attempts a day (`attempt`), shown in the history as “Daily refresh – attempt 2” etc. This way
-Tuttiphon catches up on, for example, a scan that failed because Navidrome was just restarting. The outcome is only
-recognized as long as the run is the last one of this process; after a restart, or if another run has happened since,
-`result` stays empty and there is no further attempt.
+**New attempt after an error:** as soon as nothing is running any more, the next round looks up in the history how the run
+ended (`_daily_outcome()`) and records it as `result`: `fehler` if a step ended with `fehler`, if the run was interrupted
+(container restarted) or has no entry at all (killed, power failure); otherwise `ok` – also when someone canceled it by
+hand. With `fehler`, it starts the refresh again: up to the fourth attempt 15 minutes after the last start (`at`), then
+every hour, at most 10 attempts a day (`DAILY_TRIES`), shown in the history as “Daily refresh – attempt 2” etc. This way
+Tuttiphon catches up on, for example, a scan that failed because Navidrome was just restarting. Because the history
+decides, this also works across a restart and when another run came in between.
 
 **Catching up:** because only “already run today?” is checked, a server that starts after `dailyAt` (PC switched on in
 the morning, container restarted) catches up on the refresh about one minute after starting. Missed previous days are
@@ -1002,11 +1047,16 @@ hand, only pauses it; afterwards it continues as “Sound analysis (at night) (c
 ### After a restart during the night
 
 `night.py` keeps in `state/night.json` which steps of the night are not over yet. The run writes them down at its start
-(`night.begin()`) and crosses off each one that ended (`night.finished()`) – with an error too: its next turn is the next
-night. A step interrupted by the stop of the container stays. The new process then starts only what is left, and only if
-there is still something to do for it; an interrupted sound analysis carries on, a Deezer refresh that was over does not
-run a second time. “Cancel” in the interface ends the night for good (`TaskRunner.cancel_by_hand()`, `night.close()`).
-Within one process nothing starts twice, whatever the file says.
+(`night.begin()`) and crosses off each one that ended (`night.finished()`). A step interrupted by the stop of the container
+stays. The new process then starts only what is left, and only if there is still something to do for it; an interrupted
+sound analysis carries on, a Deezer refresh that was over does not run a second time. “Cancel” in the interface ends the
+night for good (`TaskRunner.cancel_by_hand()`, `night.close()`).
+
+### After an error during the night
+
+A step that failed (`night.failed()`) stays noted with the time and the number of failures. The schedule starts it again –
+only this step – after 10, 20, 40 and 60 minutes (`night.PAUSES`), also in a new process, as long as the pause ends before
+the night analysis has to. After that its next turn is the next night.
 
 ## Daily tidy-up
 
@@ -1102,7 +1152,17 @@ In the lyrics step of this run, `fetch_files()` reads artist, title, album and d
 takes the `.opus` or `.m4a` with the same name. If `settings.lyrics.fetch` is off, it searches nothing. Files with an
 existing `.lrc` or without artist/title are skipped; there is no time limit and no entry in `state/lyrics.json`.
 
-`state/watch.json` contains `last` (observed up to when), `checked` (last look), `found` and `lastRun`;
+**Nothing gets lost:** a file counts as new only once. So `state/watch.json` keeps under `todo` what the run still has to do
+– the files, the steps and, counted from the end, how many are left or failed. If the container is restarted in the middle,
+the next process carries on with the step that was interrupted; if a step fails (Navidrome away, a lyrics search without an
+answer), the run is repeated from this step on after 15 minutes, 1 hour and 3 hours (`watch.PAUSES`). After that the
+regular runs take over, and the server log says so. If new music arrives in the meantime, both go into one run. A run
+canceled by hand is not repeated. “New music has arrived” is reported once, as soon as Navidrome knows the songs.
+
+If the storage fails while looking (`EIO`, `ESTALE` …) or the music folder is suddenly empty although at least 50 files were
+known (not mounted), nothing is recorded; the next round looks again.
+
+`state/watch.json` contains `last` (observed up to when), `checked` (last look), `found`, `lastRun` and `todo`;
 `state/watch_files.json` contains the paths from the last look.
 
 | Key `settings.watch` | Default | Allowed | Meaning |

@@ -26,5 +26,9 @@
  "⚠ Lyrics index damaged ({error}) – set aside as {name}, it is built anew.": "⚠ Songtekstindex beschadigd ({error}) – apart gezet als {name}, hij wordt opnieuw opgebouwd.",
  "⚠ Recap: {file} was damaged – set aside as {name}.": "⚠ Terugblik: {file} was beschadigd – apart gezet als {name}.",
  "⚠ Mixes learn: {file} was damaged – set aside as {name}.": "⚠ Mixen leren mee: {file} was beschadigd – apart gezet als {name}.",
- "⚠ {file} was damaged – set aside as {name}.": "⚠ {file} was beschadigd – apart gezet als {name}."
+ "⚠ {file} was damaged – set aside as {name}.": "⚠ {file} was beschadigd – apart gezet als {name}.",
+ "⚠ New music ({n} file): tried several times without success – the regular runs catch up.": "⚠ Nieuwe muziek ({n} bestand): meermaals zonder succes geprobeerd – de gewone runs halen het in.",
+ "⚠ New music ({n} files): tried several times without success – the regular runs catch up.": "⚠ Nieuwe muziek ({n} bestanden): meermaals zonder succes geprobeerd – de gewone runs halen het in.",
+ "The music folder is empty – it is probably not mounted right now.": "De muziekmap is leeg – waarschijnlijk is ze op dit moment niet gekoppeld.",
+ "⚠ In the background: {error} – trying again later.": "⚠ Op de achtergrond: {error} – later een nieuwe poging."
 }

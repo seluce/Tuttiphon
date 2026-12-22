@@ -15,6 +15,17 @@ released.
   second time. A sound analysis it interrupted carries on, a night run canceled by hand stays canceled.
 - **Calmer Deezer stars:** a song near a star level no longer changes its stars with every check – only once its rank is
   10 % past the level. “Recalculate stars now” still uses the levels exactly as set.
+- **What runs in the background makes up for failures by itself:** if Navidrome, the internet or the music folder is gone
+  for a moment, a failed step of the night analysis gets another try the same night, the daily refresh also after a
+  restart, and new music is processed to the end – before, its lyrics, conversion or stars could be left out for good.
+  A notification about an error only comes when no further try follows.
+- **Songs are no longer marked as unreadable without reason:** when the music folder is not reachable, memory runs out or
+  the internet is gone during the search for covers, songs and albums stay due instead of waiting 30 days. Loudness left such
+  songs out forever; they are now measured after all.
+- **Sturdier analysis:** if one part fails, the others still run. A song the AI process crashed on gets a second chance, and
+  half a measurement is never saved. A full disk no longer stops a run, but is reported.
+- **No empty mixes** when Navidrome is just starting and does not report any songs yet. Short dropouts of the connection to
+  Navidrome are bridged.
 
 ## 2.6.0
 

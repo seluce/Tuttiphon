@@ -133,7 +133,7 @@ class DeezerClient:
             try:
                 with urllib.request.urlopen(url, timeout=20) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-            except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
+            except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
                 time.sleep(2 * (attempt + 1))
                 continue
             if "error" in data:            # e.g. quota exceeded (code 4)
@@ -165,7 +165,7 @@ class DeezerClient:
         try:
             with urllib.request.urlopen(f"https://api.deezer.com/track/isrc:{urllib.parse.quote(isrc)}", timeout=20) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
+        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
             return None
         return int(data.get("rank") or 0) or None if isinstance(data, dict) and "error" not in data else None
 
@@ -192,7 +192,7 @@ class MusicBrainz:
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 return [x for x in (json.loads(resp.read().decode("utf-8")).get("isrcs") or []) if isinstance(x, str)][:3]
-        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError):
+        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
             return []
 
 

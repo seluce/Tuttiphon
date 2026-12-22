@@ -24,13 +24,15 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 
-from . import progress
+from . import outage, progress
 from .config import STATE_DIR, read_text, temp_copy, write_atomic
 from .i18n import _, _s, _sn
 
 STATE_FILE = STATE_DIR / "lautstaerke.json"
+RETRY_DAYS = 30          # a file that could not be measured: try again after that many days
 LINK_RETRY = 7 * 86400   # a hard-linked file (left unchanged) only makes the night analysis due again after a week
 REFERENCE = -18.0   # LUFS – reference level of ReplayGain 2.0
 TAGS = ("REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_PEAK")
@@ -63,10 +65,12 @@ def load():
 
 
 def save(data):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(STATE_FILE, json.dumps(data, separators=(",", ":")))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 # ---------------------------------------------------------------------------- Measuring and computing
@@ -100,6 +104,7 @@ def measure(path, track=None, timeout=600):
     finally:
         if track:
             track(proc, False)
+    outage.check_program(proc.returncode, path, err)
     return parse_ebur128(err) if proc.returncode == 0 else None
 
 
@@ -236,6 +241,11 @@ def write_tags(path, values, owner=None):
 
 # ---------------------------------------------------------------------------- Run
 
+def _again(entry):
+    """Could not be measured, but the last try was long ago (the file may have been replaced by then)."""
+    return bool(entry.get("err")) and time.time() - (entry.get("t") or 0) > RETRY_DAYS * 86400
+
+
 def pending(cfg, lib):
     """How many songs are still to be measured or written (0 if turned off or not possible)."""
     if not settings(cfg)["enabled"] or not available()[0]:
@@ -244,7 +254,7 @@ def pending(cfg, lib):
     n = 0
     for i, s in enumerate(lib.songs):
         e = songs.get(s["id"])
-        if e is None:
+        if e is None or _again(e):
             n += bool(lib.real_path(i))   # without a file path nothing can be measured
         elif e.get("l") is not None and not e.get("w") and not e.get("x") and time.time() - e.get("h", 0) > LINK_RETRY:
             n += 1
@@ -277,7 +287,9 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None, dry
             rel = lib.real_path(i)
             if rel:
                 index[s["id"]] = (i, rel)
-        todo = [sid for sid, (_, rel) in index.items() if (songs.get(sid) or {}).get("path") != rel]
+        todo = [sid for sid, (_, rel) in index.items()
+                if (songs.get(sid) or {}).get("path") != rel or _again(songs[sid])]
+        gone = outage.Outage(root, lib)
         if deadline and todo:
             log(_s("Loudness: {done} songs measured, {open} pending (until {time}).", done=len(index) - len(todo),
                    open=len(todo), time=time.strftime("%H:%M", time.localtime(deadline))))
@@ -287,36 +299,48 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None, dry
         progress.part("loudness", len(todo), until=deadline)
 
         def one(sid):
-            if (stop and stop()) or (deadline and time.time() > deadline):
+            if (stop and stop()) or gone.over() or (deadline and time.time() > deadline):
                 return sid, "later"
-            i, rel = index[sid]
-            return sid, measure(root / rel, track=track)
+            path = root / index[sid][1]
+            try:
+                res = error = None
+                res = measure(path, track=track)
+            except OSError as e:   # ended from outside, or it does not even start
+                error = e
+            if res is not None:
+                gone.fine()
+            elif gone.fault((sid, None), path, error):
+                return sid, "later"   # not the song's fault: it stays due
+            return sid, res
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for k, (sid, res) in enumerate(pool.map(one, todo), 1):
-                progress.at(k)
+            for k, (sid, res) in enumerate(chain(pool.map(one, todo), gone.settle(stop)), 1):
+                progress.at(min(k, len(todo)))
                 if res == "later":
                     continue
                 i, rel = index[sid]
                 if res is None:
                     out["errors"] += 1
-                    songs[sid] = {"path": rel, "err": 1}
+                    songs[sid] = {"path": rel, "err": 1, "t": int(time.time())}
                 else:
                     out["measured"] += 1
                     songs[sid] = {"path": rel, "l": round(res[0], 2), "p": round(res[1], 2),
                                   "d": int(lib.songs[i].get("duration") or 0)}
                 if time.time() - last_save > 60 and not dry_run:
-                    save(data)
+                    gone.saved(save(data))
                     last_save = time.time()
         if out["measured"] or out["errors"]:
             if out["errors"]:
                 log(_s("  {measured} measured, {errors} not measurable.", measured=out["measured"], errors=out["errors"]))
             else:
                 log(_s("  {measured} measured.", measured=out["measured"]))
-        if not (stop and stop()):
+        if not (stop and stop()) and not gone.over():
             _write_all(lib, root, songs, index, st, cfg, out, log, stop, deadline, dry_run)
         if not dry_run:
-            save(data)
+            gone.saved(save(data))
+    if gone.problem:
+        out["problem"] = gone.problem
+        log(_s("⚠ Loudness: {error}", error=gone.problem))
     if out["written"]:
         log(_s("Loudness: ReplayGain values added to {n} songs – Navidrome reads them at the next scan.", n=out["written"]))
     if out["linked"]:

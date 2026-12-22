@@ -29,7 +29,6 @@
  "AI sound analysis: {done} songs done, {open} pending (until {time}).": "Analyse sonore par IA : {done} titres faits, {open} en attente (jusqu’à {time}).",
  "AI sound analysis: {done} songs done, {open} pending.": "Analyse sonore par IA : {done} titres faits, {open} en attente.",
  "AI sound analysis: no time left in this run – continuing in the next one.": "Analyse sonore par IA : plus de temps dans cette exécution – suite à la prochaine.",
- "⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) – continuing in the next run.": "⚠ Analyse sonore par IA : le processus d’analyse plante sans cesse (mémoire insuffisante ?) – suite à la prochaine exécution.",
  "  … {n}/{total} ({seconds} s per song)": "  … {n}/{total} ({seconds} s par titre)",
  "⚠ AI sound analysis: {error}": "⚠ Analyse sonore par IA : {error}",
  "AI sound analysis: {done} newly analyzed, {errors} not readable – {later} follow in the next run.": "Analyse sonore par IA : {done} nouvellement analysés, {errors} illisibles – {later} suivent à la prochaine exécution.",
@@ -124,5 +123,11 @@
  "The analysis process was not ready after {seconds} s (loading the models) – continuing in the next run.": "Le processus d’analyse n’était pas prêt après {seconds} s (chargement des modèles) – suite à la prochaine exécution.",
  "AI sound analysis: canceled while the models were loading.": "Analyse sonore par IA : annulée pendant le chargement des modèles.",
  "AI sound analysis: {open} of the new songs pending.": "Analyse sonore par IA : {open} des nouveaux titres en attente.",
- "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analyse sonore ({depth}) : {open} des nouveaux titres en attente, {workers} à la fois."
+ "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analyse sonore ({depth}) : {open} des nouveaux titres en attente, {workers} à la fois.",
+ "⚠ Sound analysis: {error}": "⚠ Analyse sonore : {error}",
+ "⚠ Classification: {error}": "⚠ Classification : {error}",
+ "the analysis process keeps crashing (not enough memory?) – the next run carries on": "le processus d’analyse plante sans cesse (mémoire insuffisante ?) – la prochaine exécution continue",
+ "the program was ended from outside (not enough memory?)": "le programme a été arrêté de l’extérieur (mémoire insuffisante ?)",
+ "the results could not be saved ({error}) – the next run carries on": "les résultats n’ont pas pu être enregistrés ({error}) – la prochaine exécution continue",
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} titres de suite illisibles ({error}) – la prochaine exécution continue"
 }

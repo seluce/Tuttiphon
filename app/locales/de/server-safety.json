@@ -26,5 +26,9 @@
  "⚠ Lyrics index damaged ({error}) – set aside as {name}, it is built anew.": "⚠ Liedtext-Index beschädigt ({error}) – beiseitegelegt als {name}, er wird neu aufgebaut.",
  "⚠ Recap: {file} was damaged – set aside as {name}.": "⚠ Rückblick: {file} war beschädigt – beiseitegelegt als {name}.",
  "⚠ Mixes learn: {file} was damaged – set aside as {name}.": "⚠ Mixe lernen: {file} war beschädigt – beiseitegelegt als {name}.",
- "⚠ {file} was damaged – set aside as {name}.": "⚠ {file} war beschädigt – beiseitegelegt als {name}."
+ "⚠ {file} was damaged – set aside as {name}.": "⚠ {file} war beschädigt – beiseitegelegt als {name}.",
+ "⚠ New music ({n} file): tried several times without success – the regular runs catch up.": "⚠ Neue Musik ({n} Datei): mehrmals ohne Erfolg versucht – die regelmäßigen Läufe holen es nach.",
+ "⚠ New music ({n} files): tried several times without success – the regular runs catch up.": "⚠ Neue Musik ({n} Dateien): mehrmals ohne Erfolg versucht – die regelmäßigen Läufe holen es nach.",
+ "The music folder is empty – it is probably not mounted right now.": "Der Musikordner ist leer – er ist gerade vermutlich nicht eingebunden.",
+ "⚠ In the background: {error} – trying again later.": "⚠ Im Hintergrund: {error} – später ein neuer Versuch."
 }

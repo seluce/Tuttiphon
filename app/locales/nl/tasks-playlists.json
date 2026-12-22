@@ -148,5 +148,9 @@
  "{name}: {n} song you have never heard": "{name}: {n} nummer dat je nog nooit hebt gehoord",
  "{name}: {n} songs you have never heard": "{name}: {n} nummers die je nog nooit hebt gehoord",
  "Next episode": "Volgende aflevering",
- "For every audio play series this account listens to, the episode that comes next – new every day, the series heard last first.": "Voor elke hoorspelserie waar dit account naar luistert, de aflevering die nu aan de beurt is – elke dag nieuw, de laatst beluisterde series eerst."
+ "For every audio play series this account listens to, the episode that comes next – new every day, the series heard last first.": "Voor elke hoorspelserie waar dit account naar luistert, de aflevering die nu aan de beurt is – elke dag nieuw, de laatst beluisterde series eerst.",
+ "Navidrome does not report a single song right now – the playlists stay as they are.": "Navidrome meldt op dit moment geen enkel nummer – de playlists blijven zoals ze zijn.",
+ "⚠ The log of the run cannot be written: {error}": "⚠ Het logboek van de run kan niet worden geschreven: {error}",
+ "⚠ The history cannot be written: {error}": "⚠ De geschiedenis kan niet worden geschreven: {error}",
+ "Another try follows from {time} on.": "Vanaf {time} volgt een nieuwe poging."
 }

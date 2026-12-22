@@ -368,7 +368,7 @@ def _status_full():
         "steps": [{"id": s, "title": _(STEP_TITLES[s])} for s in pipeline(cfg)],   # i18n-ignore
         "allSteps": [{"id": s, "title": _(STEP_TITLES[s])} for s in PIPELINE],   # i18n-ignore
         "daily": _daily_state(),
-        "watch": watch.state(),
+        "watch": {k: v for k, v in watch.state().items() if k != "todo"},
         "paths": paths_info(cfg),
         "instance": {"docker": IN_DOCKER, "others": other_instances(foreign_only=True)},
     }
@@ -2684,14 +2684,23 @@ other_instances = instances.others
 IN_DOCKER = instances.IN_DOCKER
 
 
+_said = {}   # problem of a background job -> day it was last said in the server log
+
+
 def _safe(fn):
+    """A background job must never disturb the server – but its problem belongs into the server log, once a day."""
     try:
         fn()
-    except Exception:
-        pass
+    except Exception as e:
+        text, today = f"{type(e).__name__}: {i18n.english(i18n.said(e))}", dt.date.today()
+        if _said.get(text) != today:
+            if len(_said) > 200:
+                _said.clear()
+            _said[text] = today
+            events.say(_s("⚠ In the background: {error} – trying again later.", error=text))
 
 
-_plays_day = {"date": None}
+_plays_day = {"date": None, "at": 0.0}
 _tidy_day = {"date": None}
 _backup_fail = {"date": None, "at": 0.0}
 
@@ -2702,11 +2711,7 @@ def _backup_daily():
     if not backup.settings(cfg).get("enabled", True):
         return
     now = dt.datetime.now()
-    try:
-        hh, mm = (int(x) for x in (cfg["settings"].get("dailyAt") or "05:30").split(":"))
-    except ValueError:
-        hh, mm = 5, 30
-    if (now.hour, now.minute) >= (hh, mm) and not backup.done_today(cfg):
+    if (now.hour, now.minute) >= _hm(cfg["settings"].get("dailyAt"), (5, 30)) and not backup.done_today(cfg):
         if time.time() - _backup_fail["at"] < 3600:   # after a failure try again only once an hour
             return
         try:
@@ -2731,20 +2736,16 @@ def _tidy_daily():
 
 
 def _plays_snapshot_daily():
-    """Once a day (at the time of the refresh, otherwise from 05:30 on) remember the play counts for the recap."""
-    now = dt.datetime.now()
-    at = load_config()["settings"].get("dailyAt") or "05:30"
-    try:
-        hh, mm = (int(x) for x in at.split(":"))
-    except ValueError:
-        hh, mm = 5, 30
-    if (now.hour, now.minute) < (hh, mm) or _plays_day["date"] == now.date():
+    """Once a day (at the time of the refresh, otherwise from 05:30 on) remember the play counts for the recap. If
+    Navidrome does not answer – also for one account only –, again an hour later."""
+    now, cfg = dt.datetime.now(), load_config()
+    if ((now.hour, now.minute) < _hm(cfg["settings"].get("dailyAt"), (5, 30)) or _plays_day["date"] == now.date()
+            or 0 <= now.timestamp() - _plays_day["at"] < 3600):
         return
-    _plays_day["date"] = now.date()
-    try:
-        rueckblick.snapshot_all()
-    except Exception:   # the recap must not disturb anything else
-        pass
+    _plays_day["at"] = now.timestamp()
+    done, env = rueckblick.snapshot_all(), load_env()
+    if all(p["user"] in done for p in cfg["personen"] if user_password(env, p["user"])):
+        _plays_day["date"] = now.date()
 
 
 def _hm(value, default):
@@ -2763,7 +2764,7 @@ def _night_analysis():
     st = load_config()["settings"]
     an = st.get("analysis") or {}
     hours = an.get("night") or {}
-    if not hours.get("enabled", True) or RUNNER.running():
+    if not hours.get("enabled", True) or RUNNER.busy():
         return
     now = dt.datetime.now()
     start, end = _hm(hours.get("from"), (1, 0)), _hm(hours.get("to"), (5, 0))
@@ -2811,56 +2812,85 @@ def _night_analysis():
         return   # something else is running right now -> try again in a minute
 
 
+_daily = {"state": {}}   # as saved last – should the file not be writable (disk full), the refresh must not start every minute
+
+
 def _daily_state():
     try:
-        return json.loads(read_text(DAILY_FILE))
+        state = json.loads(read_text(DAILY_FILE))
     except (OSError, ValueError):
-        return {}
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    return _daily["state"] if _daily["state"].get("at", 0) > state.get("at", 0) else state
+
+
+def _daily_save(state):
+    _daily["state"] = state
+    write_atomic(DAILY_FILE, json.dumps(state))
+
+
+DAILY_TRIES = 10   # attempts per day: four 15 minutes apart, then every hour
+
+
+def _daily_outcome(state):
+    """How the last attempt of the daily refresh ended – read from the history, so that it counts across a restart and
+    also when another run came right after it. Interrupted (the container was restarted) or not there at all (the
+    power failed): like an error – canceled by hand: that is how it was wanted."""
+    since = dt.datetime.fromtimestamp(state.get("at", 0) - 5).isoformat(timespec="seconds")
+    for entry in history(50):   # the newest first
+        if entry["start"] >= since and _is_daily(entry.get("name")):
+            results = set((entry.get("results") or {}).values())
+            if entry.get("byHand"):
+                return "ok"
+            return "fehler" if not results or results & {"fehler", "abgebrochen"} else "ok"   # i18n-ignore
+    return "fehler"   # i18n-ignore
+
+
+def _daily_refresh():
+    """Once a day at the set time refresh mixes and seasons – or update everything. After an error (e.g. Navidrome not
+    reachable) or a restart in the middle again, DAILY_TRIES times at most."""
+    st = load_config()["settings"]
+    mode = st.get("dailyMode", "playlists")
+    now = dt.datetime.now()
+    if mode == "aus" or (now.hour, now.minute) < _hm(st.get("dailyAt"), (5, 30)) or RUNNER.busy():
+        return
+    state, attempt = _daily_state(), 1
+    if state.get("date") == now.date().isoformat():
+        attempt = state.get("attempt", 1)
+        if state.get("result") is None:
+            state["result"] = _daily_outcome(state)
+            _daily_save(state)
+        if (state["result"] != "fehler" or attempt >= DAILY_TRIES   # i18n-ignore
+                or now.timestamp() - state.get("at", 0) < (900 if attempt < 4 else 3600)):
+            return
+        attempt += 1
+    steps = pipeline() if mode == "alles" else ["playlists", "scan"]   # i18n-ignore
+    try:
+        RUNNER.start(steps, name=_daily_name(mode, attempt), retry=attempt < DAILY_TRIES)
+    except RuntimeError:
+        return   # something else is running right now -> try again in a minute
+    _daily_save({"date": now.date().isoformat(), "mode": mode, "attempt": attempt, "at": now.timestamp()})
 
 
 def daily_loop():
-    """As long as the server runs (e.g. in the Docker container): once a day at the set time refresh mixes and
-    seasons – or update everything."""
+    """The schedule, as long as the server runs (e.g. in the Docker container): every minute look what is due. Every
+    job stands on its own – a problem with one does not hold up the others."""
     while True:
         time.sleep(60)
-        try:
-            heartbeat()
-            _safe(_tidy_daily)   # own logs and caches – even when the container is otherwise in charge
-            _safe(stats.purge)   # release song lists of other accounts nobody has needed for hours
-            if not IN_DOCKER and any(o["docker"] for o in other_instances()):
-                continue   # the container is in charge
-            _safe(_plays_snapshot_daily)
-            _safe(_backup_daily)   # only the instance in charge (not on a computer while a container is running)
-            _safe(lambda: watch.check(RUNNER))   # folder watch (only when turned on)
-            _safe(_night_analysis)
-            st = load_config()["settings"]
-            mode, at = st.get("dailyMode", "playlists"), st.get("dailyAt") or "05:30"
-            if mode == "aus":
-                continue
-            now = dt.datetime.now()
-            hh, mm = (int(x) for x in at.split(":"))
-            if (now.hour, now.minute) < (hh, mm) or RUNNER.running():
-                continue
-            state = _daily_state()
-            attempt = 1
-            if state.get("date") == now.date().isoformat():
-                if state.get("result") is None and _is_daily(RUNNER.name) and RUNNER.finished_at:
-                    state["result"] = "fehler" if "fehler" in RUNNER.results.values() else "ok"
-                    write_atomic(DAILY_FILE, json.dumps(state))
-                # failed (e.g. Navidrome not reachable right now): up to 4 attempts 15 minutes apart
-                if not (state.get("result") == "fehler" and state.get("attempt", 1) < 4
-                        and time.time() - state.get("at", 0) > 900):
-                    continue
-                attempt = state.get("attempt", 1) + 1
-            steps = pipeline() if mode == "alles" else ["playlists", "scan"]   # i18n-ignore
-            try:
-                RUNNER.start(steps, name=_daily_name(mode, attempt))
-            except RuntimeError:
-                continue   # something else is running right now -> try again in a minute
-            write_atomic(DAILY_FILE, json.dumps({"date": now.date().isoformat(), "mode": mode, "attempt": attempt,
-                                                 "at": time.time()}))
-        except Exception:   # the schedule must never disturb the server
-            continue
+        _safe(_schedule)
+
+
+def _schedule():
+    _safe(heartbeat)
+    _safe(_tidy_daily)   # own logs and caches – even when the container is otherwise in charge
+    _safe(stats.purge)   # release song lists of other accounts nobody has needed for hours
+    if not IN_DOCKER and any(o["docker"] for o in other_instances()):
+        return   # the container is in charge
+    _safe(_plays_snapshot_daily)
+    _safe(_backup_daily)   # only the instance in charge (not on a computer while a container is running)
+    _safe(lambda: RUNNER.busy() or watch.check(RUNNER))   # folder watch (only when turned on)
+    _safe(_night_analysis)
+    _safe(_daily_refresh)
 
 
 def _daily_name(mode, attempt):

@@ -1,6 +1,7 @@
 """Lean Subsonic API client for Navidrome (standard library only)."""
 import gzip
 import hashlib
+import http.client
 import json
 import secrets
 import sys
@@ -15,6 +16,8 @@ from .config import sandbox
 from .i18n import _, _s
 
 CLIENT = "tuttiphon"
+RETRY_PAUSE = 0.5   # seconds × attempt before a call that only reads is sent again
+SCAN_AWAY = 40      # so often in a row (3 s apart) Navidrome may not answer while a scan is waited for: it is restarting
 
 
 # Song fields Tuttiphon uses (rules, preview, statistics, mixes, maintenance). Everything else in the Subsonic answer
@@ -90,6 +93,26 @@ def _read_only(call):
         raise NavidromeError(_("Test server: Navidrome is only read here – {call} was not sent", call=call))
 
 
+def _fetch(req, timeout, again):
+    """-> (headers, body). again: a call that only reads – after a dropped connection, half an answer or a proxy in front
+    whose Navidrome is just starting it is sent again (twice at most). Not when nobody answers at all: the interface
+    should say so quickly. Every way it can fail is a URLError (HTTPError included)."""
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.headers, resp.read()
+        except (OSError, http.client.HTTPException) as e:   # URLError is an OSError, too
+            if isinstance(e, http.client.InvalidURL):   # its message contains the whole address with the sign-in
+                raise urllib.error.URLError("invalid address") from None   # i18n-ignore – like the reasons of the system
+            reason = getattr(e, "reason", None) or e
+            hiccup = (e.code in (502, 503, 504) if isinstance(e, urllib.error.HTTPError)
+                      else isinstance(reason, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError,
+                                               http.client.HTTPException)))
+            if not (again and hiccup) or attempt == 2:
+                raise e if isinstance(e, urllib.error.URLError) else urllib.error.URLError(e) from e
+            time.sleep(RETRY_PAUSE * (attempt + 1))
+
+
 class Navidrome:
     def __init__(self, url, user, password):
         _check_url(url)
@@ -117,8 +140,7 @@ class Navidrome:
         else:
             req = f"{self.url}/rest/{endpoint}?{encoded}"
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            data = json.loads(_fetch(req, timeout, again=endpoint.startswith(("get", "search", "ping")))[1].decode("utf-8"))
         except urllib.error.URLError as e:
             raise NavidromeError(_("Navidrome not reachable ({url}): {reason}", url=self.url,
                                    reason=e.reason if hasattr(e, "reason") else e))
@@ -161,12 +183,20 @@ class Navidrome:
     def wait_for_scan(self, log=print, stop=None, timeout=4 * 3600):
         start = time.time()
         time.sleep(2)
-        last_count = None
+        last_count, away = None, 0
         while time.time() - start < timeout:
             if stop is not None and stop.is_set():
                 log(_s("Stopped waiting for the scan (the scan continues in Navidrome)."))
                 return False
-            status = self.scan_status()
+            try:
+                status = self.scan_status()
+                away = 0
+            except NavidromeError as e:
+                away += 1
+                if e.code is not None or away >= SCAN_AWAY:   # an answer (e.g. wrong password), or gone for good
+                    raise
+                time.sleep(3)
+                continue
             if not status.get("scanning"):
                 return True
             count = status.get("count")
@@ -214,8 +244,8 @@ class Navidrome:
         query = {"u": self.user, "t": hashlib.md5((self._password + salt).encode()).hexdigest(), "s": salt,
                  "v": "1.16.1", "c": CLIENT, "id": cover_id, **({"size": size} if size else {})}
         try:
-            with urllib.request.urlopen(f"{self.url}/rest/getCoverArt?{urllib.parse.urlencode(query)}", timeout=30) as resp:
-                data, ctype = resp.read(), resp.headers.get("Content-Type", "")
+            headers, data = _fetch(f"{self.url}/rest/getCoverArt?{urllib.parse.urlencode(query)}", 30, again=True)
+            ctype = headers.get("Content-Type", "")
         except urllib.error.URLError as e:
             raise NavidromeError(_("Image not available: {error}", error=e))
         if not ctype.startswith("image/"):   # Subsonic answers an error with 200 and a JSON/XML body
@@ -257,15 +287,14 @@ class NativeApi:
         for attempt in range(4):
             req = urllib.request.Request(self.url + path, data=payload, method=method, headers=headers)
             try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    fresh = resp.headers.get("X-ND-Authorization")
-                    if auth and fresh:   # Navidrome extends the token with every answer
-                        self.token = fresh.replace("Bearer ", "")
-                    raw = resp.read()
-                    if resp.headers.get("Content-Encoding") == "gzip":
-                        raw = gzip.decompress(raw)
-                    raw = raw.decode("utf-8")
-                    count = resp.headers.get("X-Total-Count")
+                got, raw = _fetch(req, 60, again=method == "GET")
+                fresh = got.get("X-ND-Authorization")
+                if auth and fresh:   # Navidrome extends the token with every answer
+                    self.token = fresh.replace("Bearer ", "")
+                if got.get("Content-Encoding") == "gzip":
+                    raw = gzip.decompress(raw)
+                raw = raw.decode("utf-8")
+                count = got.get("X-Total-Count")
                 answer = json.loads(raw) if raw.strip() else {}
                 return (answer, int(count) if str(count or "").isdigit() else None) if total else answer
             except urllib.error.HTTPError as e:

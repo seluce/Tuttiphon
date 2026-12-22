@@ -34,8 +34,9 @@ import threading
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 
-from . import progress
+from . import outage, progress
 from .config import STATE_DIR, env_var, paths, read_text, write_atomic
 from .i18n import _, _s, _sn
 
@@ -155,6 +156,8 @@ def measure(path, track=None, stop=None, attempts=3, timeout=TIMEOUT):
         finally:
             if track:
                 track(proc, False)
+        if not (stop and stop()):
+            outage.check_program(proc.returncode, path)
         res = parse(out) if proc.returncode == 0 else None
         if res:
             return res
@@ -183,10 +186,12 @@ def load_matches():
 
 
 def _save(path, data):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(path, json.dumps(data, separators=(",", ":")))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 def _changed(entry, duration):
@@ -482,18 +487,28 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None):
         else:
             log(_s("Audio fingerprints: {done} songs done, {open} pending.", **counts))
         saved = time.time()
+        gone = outage.Outage(root, lib)
         progress.part("fingerprints", len(todo), until=deadline)
 
         def one(item):
             _created, i, rel = item
-            if (stop and stop()) or (deadline and time.time() > deadline):
+            if (stop and stop()) or gone.over() or (deadline and time.time() > deadline):
                 return item, "later"
-            return item, measure(root / rel, track=track, stop=stop)
+            try:
+                res = error = None
+                res = measure(root / rel, track=track, stop=stop)
+            except OSError as e:   # ended from outside, or it does not even start
+                error = e
+            if res is not None:
+                gone.fine()
+            elif not (stop and stop()) and gone.fault((item, None), root / rel, error):
+                return item, "later"   # not the song's fault: it stays due
+            return item, res
 
         try:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                for k, ((_created, i, rel), res) in enumerate(pool.map(one, todo), 1):
-                    progress.at(k)
+                for k, ((_created, i, rel), res) in enumerate(chain(pool.map(one, todo), gone.settle(stop)), 1):
+                    progress.at(min(k, len(todo)))
                     sid = lib.songs[i]["id"]
                     if res == "later" or (res is None and stop and stop()):   # canceled: not a broken file
                         out["later"] += 1
@@ -509,11 +524,15 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, track=None):
                     out["fingerprinted"] += 1
                     dirty = True
                     if time.time() - saved > SAVE_EVERY:
-                        _save(STATE_FILE, data)
+                        gone.saved(_save(STATE_FILE, data))
                         saved = time.time()
         finally:
+            out["later"] -= gone.settled   # counted as broken after all
             if dirty:   # the file is large – only written when something changed
-                _save(STATE_FILE, data)
+                gone.saved(_save(STATE_FILE, data))
+        if gone.problem:
+            out["problem"] = gone.problem
+            log(_s("⚠ Audio fingerprints: {error}", error=gone.problem))
         if out["errors"]:
             log(_s("  {n} fingerprinted, {errors} not readable.", n=out["fingerprinted"], errors=out["errors"]))
         elif out["fingerprinted"]:
