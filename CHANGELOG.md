@@ -5,6 +5,17 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
+## Unreleased
+
+- **Less work at night:** song lists stay in memory as long as nothing has changed – a few small questions to Navidrome
+  (scanned? played, rated or favored something?) replace most of the full lists. In a simulated night with 23,000 songs
+  and three accounts, 6 full lists were read instead of 25. New stars and favorites from the music apps show up as
+  quickly as before, plays reach the suggestions within an hour.
+- **A restart during the night** – say, by a backup that stops the container – no longer starts the Deezer refresh a
+  second time. A sound analysis it interrupted carries on, a night run canceled by hand stays canceled.
+- **Calmer Deezer stars:** a song near a star level no longer changes its stars with every check – only once its rank is
+  10 % past the level. “Recalculate stars now” still uses the levels exactly as set.
+
 ## 2.6.0
 
 - **All packages up to date:** the interface, the Docker image and the Navidrome plugin are built with the current

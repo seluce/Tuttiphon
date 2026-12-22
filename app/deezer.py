@@ -87,6 +87,7 @@ def listeners_to_rank(users):
     return pts[-1][1]
 
 
+MARGIN = 0.10   # other stars only once the rank is this far past the limit (steady())
 REFRESH_PER_RUN = 1500   # songs checked per "refresh" run (at night) – every song gets its turn about every 15 nights
 
 
@@ -447,8 +448,10 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     thresholds = dz["thresholds"]
     if overwrite_manual is None:
         overwrite_manual = bool(dz.get("overwriteManual"))
-    admin = Navidrome(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
-    songs = admin.all_songs()
+    from . import stats as accounts
+    from .library import CACHE
+    lib = CACHE.current()
+    songs = lib.songs
     log(_sn(len(songs), "{n} song in Navidrome.", "{n} songs in Navidrome."))
 
     state = _load_for_run(log)
@@ -462,8 +465,8 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
             log(_s("⚠ No password for “{user}” – please enter it under Settings → Navidrome.", user=user))
             continue
         try:
-            nav = Navidrome(env["NAV_URL"], user, pw)
-            users[user] = (nav, {s["id"]: s.get("userRating", 0) for s in nav.all_songs()})
+            theirs = accounts.account_list(env, user, pw, lib, now=True)
+            users[user] = (Navidrome(env["NAV_URL"], user, pw), {s["id"]: s.get("userRating", 0) for s in theirs.songs})
         except NavidromeError as e:
             log("⚠ " + said(e))
             from . import auth
@@ -474,6 +477,7 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
             raise RuntimeError(_("No accounts selected for rating (Settings → Deezer stars)."))
         raise RuntimeError(_("No user available for rating – passwords are missing (Settings → Navidrome)."))
 
+    before = {user: dict(current) for user, (_nav, current) in users.items()}
     entries = state["songs"]
     if mode == "refresh":
         todo = refresh_order(songs, entries)
@@ -611,6 +615,9 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     finally:   # also when an error stops the run: save what was done, otherwise our own stars later count as "manual"
         if not dry_run:
             save_state(state)
+        for user, (_nav, current) in users.items():
+            if current != before[user]:   # the song list in memory gets the new stars – no need to read it again
+                accounts.rated(env, user, user_password(env, user), current)
 
     now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     state["lastRun"] = now
@@ -642,6 +649,21 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
 def refresh_order(songs, entries):
     """Refresh: what has been unchecked the longest first."""
     return sorted((s for s in songs if s["id"] in entries), key=lambda s: entries[s["id"]].get("t") or 0)
+
+
+def steady(rank, before, thresholds=None):
+    """Deezer's ranks go up and down all the time – near a limit the stars would change with every check. So a song only
+    gets other stars once its rank is clearly past the limit (MARGIN). -> the rank to keep: `rank`, or as far as the
+    stars the song has (from `before`) reach."""
+    limits = thresholds or DEFAULT_THRESHOLDS
+    held, stars = rank_to_stars(before, limits), 0
+    for k, limit in enumerate(limits):
+        if rank < limit * (1 - MARGIN if k < held else 1 + MARGIN):
+            break
+        stars = k + 1
+    if stars < len(limits):
+        rank = min(rank, limits[stars] - 1)
+    return max(rank, limits[stars - 1]) if stars else rank
 
 
 def _stars(rank, thresholds, boost):
@@ -689,8 +711,10 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
         result.setdefault(k, 0)
     artist = song.get("artist") or song.get("displayArtist") or ""
     boost = song["id"] in boosted
-    stars = _stars(rank, thresholds, boost) if rank else None
     prev = entries.get(song["id"], {})
+    if rank and prev.get("r") and mode not in ("top", "recalc") and prev.get("src") == (src if src == "lb" else None):
+        rank = steady(int(rank), prev["r"], thresholds)
+    stars = _stars(rank, thresholds, boost) if rank else None
     if mode in ("top", "recalc"):   # the saved rank – and where it came from
         src = prev.get("src")
     entry = {"r": rank, "s": stars, "t": prev.get("t") if mode == "top" else int(time.time()), "u": dict(prev.get("u", {}))}

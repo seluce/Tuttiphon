@@ -1,7 +1,8 @@
 """Cache the song list from Navidrome (for preview, matrix, suggestions and writing).
 
-After 15 minutes it is reloaded in the background – until then the previous one applies, nobody waits. After a scan,
-new stars or credentials (invalidate()), however, the next request waits for the fresh list.
+After 15 minutes Navidrome is asked in the background whether it has scanned meanwhile (scan_stamp(), one small
+request) – only then the list is read again; until then the previous one applies, nobody waits. After a scan, new stars
+or credentials (invalidate()), however, the next request waits for the fresh list.
 """
 import ctypes
 import threading
@@ -12,7 +13,8 @@ from .i18n import _
 from .navidrome import Navidrome
 from .rules import Library
 
-MAX_AGE = 15 * 60
+MAX_AGE = 15 * 60       # seconds until Navidrome is asked whether it has scanned meanwhile
+FULL_AGE = 6 * 3600     # read again at the latest after this – for what changes without a scan (average stars, images)
 
 
 def album_meta(env):
@@ -69,13 +71,30 @@ def release_memory():
         pass
 
 
+def scan_stamp(env):
+    """What Navidrome says about its last scan: as long as it stays the same, so do the songs and their files. None: a
+    scan is going on, or Navidrome does not say."""
+    status = Navidrome(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS")).scan_status()
+    if status.get("scanning") or not status.get("lastScan"):
+        return None
+    return status["lastScan"], status.get("count"), status.get("folderCount")
+
+
+def _unchanged(lib):
+    """Has Navidrome not scanned since this list was read?"""
+    stamp = getattr(lib, "scan_stamp", None)
+    return stamp is not None and scan_stamp(load_env()) == stamp
+
+
 def _load():
     """Song list fresh from Navidrome -> (Library, account of the stars or None). The shared list is neutral: read as
     the Navidrome administrator with the average rating – a person's own view (their stars, plays) is
     stats.songs_for(), mixer.person_lib()."""
     env = load_env()
     nav = Navidrome(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
+    stamp = scan_stamp(env)   # before the songs: a scan while they are read is noticed the next time
     lib = Library(nav.all_songs(), ratings_exact=False, user=None)
+    lib.scan_stamp = stamp
     lib.album_meta = album_meta(env)
     lib.artist_meta = artist_meta(env)
     lib.path_loader = lambda env=env: real_paths(env)
@@ -86,7 +105,8 @@ class LibraryCache:
     def __init__(self):
         self._lock = threading.Lock()
         self._lib = None
-        self._at = 0.0
+        self._at = 0.0           # when the list was read …
+        self._checked = 0.0      # … and when it was last known to be up to date
         self._gen = 0            # counts every new list and every invalidate() – an outdated reload is dropped
         self._refreshing = False
         self.source = None
@@ -94,35 +114,64 @@ class LibraryCache:
     def get(self, force=False):
         with self._lock:
             if self._lib is not None and self._at and not force:
-                if time.time() - self._at > MAX_AGE:
+                if time.time() - self._checked > MAX_AGE:
                     self._refresh_soon()
                 return self._lib
-            self._lib, self.source = _load()
-            self._at = time.time()
-            self._gen += 1
+            self._take(*_load())
             lib = self._lib
         release_memory()   # the previous list is free now
         return lib
 
+    def current(self):
+        """The song list as of now: asks Navidrome first and waits for a fresh list if it has scanned – for runs that
+        must not miss new songs."""
+        with self._lock:
+            lib, at, gen = self._lib, self._at, self._gen
+        if lib is None or not at or time.time() - at > FULL_AGE or not _unchanged(lib):
+            return self.get(force=True)
+        with self._lock:
+            if self._gen == gen:
+                self._checked = time.time()
+        return lib
+
+    def _take(self, lib, source):
+        """The new list (called under self._lock). Without a scan in between the files are the same – the file paths
+        read for the previous list stay (a few seconds and many MB)."""
+        old = self._lib
+        if (getattr(lib, "scan_stamp", None) is not None and getattr(old, "scan_stamp", None) == lib.scan_stamp
+                and getattr(old, "_real_paths", None) is not None):
+            lib._real_paths, lib._embedded = old._real_paths, old._embedded
+        self._lib, self.source = lib, source
+        self._at = self._checked = time.time()
+        self._gen += 1
+
     def _refresh_soon(self):
-        """Reload in the background (called under self._lock)."""
+        """Look in the background whether the list is still up to date, reload it if not (called under self._lock)."""
         if self._refreshing:
             return
         self._refreshing = True
-        gen = self._gen
+        old, gen, expired = self._lib, self._gen, time.time() - self._at > FULL_AGE
 
         def run():
+            lib = source = None
+            same = False
             try:
-                lib, source = _load()
+                same = not expired and _unchanged(old)
+                if not same:
+                    lib, source = _load()
             except Exception:   # noqa: BLE001 – Navidrome briefly away: the previous list still applies
-                lib = source = None
+                pass
             with self._lock:
                 self._refreshing = False
-                if lib is not None and self._gen == gen:
-                    self._lib, self.source, self._at = lib, source, time.time()
-                    self._gen += 1
-                elif lib is None and self._gen == gen:
-                    self._at = time.time() - MAX_AGE + 60   # try again in a minute
+                if self._gen == gen:
+                    if lib is not None:
+                        self._take(lib, source)
+                    else:   # up to date – or try again in a minute
+                        self._checked = time.time() - (0 if same else MAX_AGE - 60)
+            if same:
+                from . import stats
+                stats.look()   # the accounts: their stars and plays need no scan
+                return
             del lib
             release_memory()
         threading.Thread(target=run, daemon=True, name="songliste").start()

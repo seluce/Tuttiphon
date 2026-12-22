@@ -753,6 +753,7 @@ environment and in `.env` ([Keys](#keys)).
 | `audio.defekt-<YYYYMMDD-HHMMSS>.json`, `ml.defekt-…json`, `sound_vectors.defekt-…json`, `fingerprints.defekt-…json`, `deezer.defekt-…json`, `push_keys.defekt-…json`, `mix_history.defekt-…json`, `feedback/<account>.defekt-…json`, `plays/<account>/baseline.defekt-…json` (also `first.…`, `<YYYY-MM-DD>.…`), `liedtexte.defekt-…db` | the file set aside because it was no longer valid (JSON or SQLite) – instead of being overwritten by an empty state | the step that wanted to write it | for manual rescue, otherwise deletable; not in the backup |
 | `passwords.json` | per account whether Navidrome last accepted the stored password: `{account: {"ok": true/false, "at": time}}` – no passwords | `auth.note_password()`, background check (`auth.check_password_soon()`, at most every 6 hours) | state, deletable (checked again) |
 | `daily.json` | day, attempt and result of the last daily refresh | scheduler | state, deletable |
+| `night.json` | what is left of the current night analysis | night run (`night.py`) | state, deletable (then the night analysis may start once more this night) |
 | `watch.json` | state of the folder watch | scheduler | state, deletable |
 | `watch_files.json` | folders of the music folder with modification time, audio files and subfolders at the last look; written only when something changed | scheduler (`watch.check()`) | state, deletable (the next look reads everything and only takes note); not in the backup |
 | `langzeit.json` | state of [long-term maintenance](05-maintenance.md#long-term-maintenance): last pass, last compaction, usual size of the song list, vanished song IDs with date | `langzeit.run()` | state, deletable (then the 30 days for vanished songs start over) |
@@ -841,7 +842,7 @@ a restart) – so that roles are correct even then. After a failure, the server 
 
 | Field | Meaning |
 |---|---|
-| `r` | Deezer rank – or, with `src`, a rank on Deezer's scale from the number of ListenBrainz listeners; `null` = found nowhere |
+| `r` | Deezer rank – or, with `src`, a rank on Deezer's scale from the number of ListenBrainz listeners; `null` = found nowhere. Near a star level it is kept on the side of the song's stars ([ranks near a level](05-maintenance.md#search-and-rank)) |
 | `s` | stars computed from it |
 | `t` | time of the check (seconds) |
 | `u` | stars Tuttiphon has set per account. A star in Navidrome that matches neither the new value nor `u` (and isn't 0) counts as set by hand and stays – except with `overwriteManual` |
@@ -1066,11 +1067,12 @@ an object is set aside as `auto_assigned.defekt-<YYYYMMDD-HHMMSS>.json` (server 
 a briefly unreadable file (`OSError`) stops writing – otherwise bands taken out by hand would come back. See
 [Intelligence](06-intelligence.md#suggestion-or-automatic).
 
-### daily.json, watch.json, watch_files.json
+### daily.json, night.json, watch.json, watch_files.json
 
 | File | Format | Meaning |
 |---|---|---|
 | `daily.json` | `{date, mode, attempt, at, result}` | day and kind (`playlists`/`alles`) of the most recently started daily refresh, which attempt of the day it was (`attempt`, 1–4), start time in Unix seconds (`at`) and – added as soon as the run is over – `result` (`ok`, or `fehler` if a step ended with `fehler`). On `fehler`, the scheduler starts a new attempt no earlier than 15 minutes after `at`, until `attempt` reaches 4 ([Maintenance](05-maintenance.md#daily-refresh)). Written only once the run has actually started – if the start fails (something is already running, another instance is working), the scheduler tries again the next minute. If the file is missing, the refresh runs once more today (after `dailyAt`) |
+| `night.json` | `{end, left}` | `end` = end of the night window (local time, `2026-12-22T05:00:00`), which identifies the night; `left` = steps of its run that are not over yet (`cover`, `deezer`, `analyse`). A step is over when it ended – also with an error, but not when a stop of the container interrupted it. Empty = this night is done ([Maintenance](05-maintenance.md#night-analysis)) |
 | `watch.json` | `{last, checked, found, lastRun}` | files with a modification time (`max(ctime, mtime)`) after `last` count as new if their path isn't in `watch_files.json`; `checked` = last look. `last` only advances if there was nothing new or the run for the new files has started. Turning the watch off empties the file; turning it on starts watching from that moment |
 | `watch_files.json` | `{"v": 2, "dirs": {"Band/Album": [mtime in ns or null, ["01 Title.flac", …], [subfolders …]], …}}` (the music folder itself as `""`) | per folder, what it contained at the last look; `null` = read again next time. The known paths follow from this. Rewritten if there was nothing new or the run for the new files has started. If the file is missing, unreadable or malformed (`watch._load_files()`: `dirs` not an object of `[mtime, [files], [subfolders]]` entries), nothing counts as new at the next look – it only takes note, like the first look. This way, changed permissions or tags (new `ctime`) don't turn an old file into “new music” |
 

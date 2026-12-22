@@ -730,7 +730,7 @@ the next run writes a different selection.
 
 `person_lib()`: the shared song list of the library cache is neutral (admin account, average ratings), so the mixer loads
 the song list from the point of view of the mix's person's account (`stats.songs_for()`: its stars, favorites, plays;
-cached for 10 minutes) – the family's too, with the password stored when it was set up. Without a stored password for
+read again only when something happened in the account) – the family's too, with the password stored when it was set up. Without a stored password for
 the account, it uses the shared list. The selection is then mapped back to the indices of the shared list.
 
 ### Mixes that learn (`app/feedback.py`)
@@ -1392,19 +1392,22 @@ and keeps them for a week in `state/cache/artist_info.json`; if the request fail
 - **Additional data** via the native API: `album_meta()` (album → has cover, `dominantColor`) and `artist_meta()`
   (artist → has image); if they fail, all count as “with image”. Real file paths and embedded lyrics are loaded by
   `real_paths()` only when needed (`path_loader`).
-- **Validity:** 15 minutes; `get(force=True)` and `invalidate()` force a reload (after every scan, after
+- **Validity:** until Navidrome scans. After 15 minutes (`MAX_AGE`) a request asks for it in the background
+  (`scan_stamp()`: time, number of songs and folders of the last scan); without a new scan the list stays, at most 6 hours (`FULL_AGE`).
+  `get(force=True)` and `invalidate()` force a reload (after every scan, after set stars, after
   changing the credentials or one's own password). Loading runs under a lock – parallel requests
-  wait for it.
+  wait for it. The file paths stay for the next list if there was no scan in between.
 - `loaded_at` goes into the cache keys of `web._memoized()`; together with the modification time of
-  `config.json` and the date, it determines when expensive responses (playlists, suggestions, matrix …) are
-  recalculated.
+  `config.json`, the date and `stats.revision()` (stars, favorites and plays of the accounts), it determines when
+  expensive responses (playlists, suggestions, matrix …) are recalculated.
 
 ## Navidrome calls in this chapter
 
 `app/navidrome.py` encapsulates both APIs (structure: [Architecture](01-architecture.md)). The Subsonic API authenticates on every
 call with a token (MD5 of password and salt); the native API (`NativeApi`) signs in once, renews its
 token with every response, signs in again once on HTTP 401 and waits on HTTP 429 (sign-in limit). Sessions
-are reused per account (`native_session()`).
+are reused per account (`native_session()`; `account_session()` for the small requests on a person's account does not
+wait for the sign-in limit).
 
 | Call | API | Used for |
 |---|---|---|

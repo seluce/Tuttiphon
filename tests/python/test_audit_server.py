@@ -16,7 +16,7 @@ import time
 import unittest
 from unittest import mock
 
-from app import (auth, config, deezer, events, feedback, i18n, langzeit, lautstaerke, liedtext, mixer, notify, playlists,
+from app import (auth, config, deezer, events, feedback, i18n, langzeit, lautstaerke, library, liedtext, mixer, notify, playlists,
                  rueckblick, similar, suggest, web, webpush)
 from app.library import Library
 from app.rules import BuildContext
@@ -530,10 +530,10 @@ class DamagedStateTest(unittest.TestCase):
             def __init__(self, *a, **k):
                 pass
 
-            def all_songs(self):
-                return [{"id": "s1", "title": "t", "artist": "a"}]
         lines = []
-        with mock.patch.object(deezer, "Navidrome", FakeNav), self.assertRaises(RuntimeError):
+        lib = Library([{"id": "s1", "title": "t", "artist": "a"}])
+        with mock.patch.object(deezer, "Navidrome", FakeNav), mock.patch.object(library.CACHE, "current", return_value=lib), \
+                self.assertRaises(RuntimeError):
             deezer.run({"NAV_URL": "http://x"}, mode="new", log=lines.append, cfg=base_config())
         aside = list(deezer.STATE_FILE.parent.glob("deezer.defekt-*.json"))
         self.assertEqual(len(aside), 1)

@@ -9,7 +9,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from app import config, deezer
+from app import config, deezer, library, stats
+from app.rules import Library
 from tests.python.factory import base_config
 
 M_LB = "11111111-1111-4111-8111-111111111111"     # ListenBrainz has listeners for it
@@ -26,9 +27,6 @@ class FakeNav:
     def __init__(self, *a, **k):
         pass
 
-    def all_songs(self):
-        return [{**s, "userRating": self.ratings.get(s["id"], 0)} for s in SONGS]
-
     def set_rating(self, sid, stars):
         FakeNav.calls.append((sid, stars))
 
@@ -36,6 +34,33 @@ class FakeNav:
 class FakeNative:
     def _request(self, method, path):
         return {"mbzRecordingID": MBIDS.get(path.rsplit("/", 1)[-1], "")}
+
+
+class SteadyTest(unittest.TestCase):
+    """deezer.steady(): other stars only once the rank is clearly (10 %) past the limit."""
+    LIMITS = [10000, 100000, 300000, 600000, 850000]
+
+    def stars(self, rank, before):
+        return deezer.rank_to_stars(deezer.steady(rank, before, self.LIMITS), self.LIMITS)
+
+    def test_near_a_limit_the_stars_stay(self):
+        for rank, before, stars, kept in ((105000, 90000, 1, 99999), (95000, 120000, 2, 100000),
+                                          (111000, 90000, 2, 111000), (89000, 120000, 1, 89000),
+                                          (150000, 120000, 2, 150000), (9500, 12000, 1, 10000), (500, 12000, 0, 500)):
+            with self.subTest(rank=rank, before=before):
+                self.assertEqual(self.stars(rank, before), stars)
+                self.assertEqual(deezer.steady(rank, before, self.LIMITS), kept)
+
+    def test_a_big_jump_goes_all_the_way(self):
+        self.assertEqual(self.stars(20000, 900000), 1)
+        self.assertEqual(self.stars(990000, 5000), 5)
+        self.assertEqual(self.stars(590000, 900000), 4)          # five stars are gone, four are near enough
+
+    def test_it_does_not_creep(self):
+        rank = 90000
+        for new in (101000, 105000, 109000, 104000, 108000):     # never clearly past it: no step by step
+            rank = deezer.steady(new, rank, self.LIMITS)
+        self.assertEqual(deezer.rank_to_stars(rank, self.LIMITS), 1)
 
 
 class StarsWithListenBrainzTest(unittest.TestCase):
@@ -51,7 +76,11 @@ class StarsWithListenBrainzTest(unittest.TestCase):
         self.deezer_down = False
         self.lb_down = False
         self.lb_asked = []
+        self.rated = mock.MagicMock()
         for p in (mock.patch.object(deezer, "Navidrome", FakeNav),
+                  mock.patch.object(library.CACHE, "current", side_effect=lambda: Library(SONGS)),
+                  mock.patch.object(stats, "account_list", side_effect=self.account_list),
+                  mock.patch.object(stats, "rated", self.rated),
                   mock.patch("app.navidrome.native_session", return_value=FakeNative()),
                   mock.patch.object(deezer.DeezerClient, "best_rank", side_effect=self.best_rank),
                   mock.patch.object(deezer.DeezerClient, "rank_by_isrc", return_value=None),
@@ -60,6 +89,11 @@ class StarsWithListenBrainzTest(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.lines = []
+
+    @staticmethod
+    def account_list(env, user, pw, base, now=False):
+        assert now   # a star set by hand a minute ago must be seen
+        return Library([{**s, "userRating": FakeNav.ratings.get(s["id"], 0)} for s in base.songs])
 
     def best_rank(self, song):
         if self.deezer_down:
@@ -135,6 +169,28 @@ class StarsWithListenBrainzTest(unittest.TestCase):
         self.assertNotIn(("lbonly", 0), FakeNav.calls)
         self.assertEqual(res["skipped"], 1)
         self.assertEqual(sum("ListenBrainz does not answer" in x for x in self.lines), 1)
+
+    def test_the_list_in_memory_gets_the_stars(self):
+        self.rate()
+        env_, user, _pw, stars = self.rated.call_args.args
+        self.assertEqual((env_, user, stars["dz"], stars["none"]), (self.env, "anna", 4, 0))
+        self.rated.reset_mock()
+        FakeNav.ratings = {sid: n for sid, n in stars.items() if n}
+        self.rate("full")                                        # the same stars again: nothing to carry over
+        self.rated.assert_not_called()
+
+    def test_a_star_near_a_limit_stays(self):
+        self.rate()                                              # 700000: four stars (from 600000 on)
+        FakeNav.ratings = {"dz": 4}
+        FakeNav.calls = []
+        self.deezer_ranks = {"dz": 560000}                       # below the limit, but not clearly
+        self.rate("refresh")
+        self.assertEqual((self.entries()["dz"]["s"], self.entries()["dz"]["r"]), (4, 600000))
+        self.assertNotIn("dz", [sid for sid, _ in FakeNav.calls])
+        self.deezer_ranks = {"dz": 530000}
+        self.rate("refresh")
+        self.assertEqual((self.entries()["dz"]["s"], self.entries()["dz"]["r"]), (3, 530000))
+        self.assertIn(("dz", 3), FakeNav.calls)
 
     def test_deezer_finds_it_again(self):
         deezer.save_state({"version": 1, "songs": {"lbonly": {"r": 5000, "s": 0, "t": 5, "u": {}, "src": "lb"}}})

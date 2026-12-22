@@ -739,9 +739,11 @@ class Library:
     an index of the distinct values (value -> songs, lowercased text -> songs), built in one pass per field – a band
     rule ("is artist X") costs microseconds instead of milliseconds.
     """
+    _serials = itertools.count(1)
 
     def __init__(self, songs, ratings_exact=True, user=None):
         self.songs = songs
+        self.serial = next(self._serials)    # a list created later has a higher number
         self.ratings_exact = ratings_exact   # False: average rating as an approximation
         self.user = user
         self._cache = {}       # rule results of fields that depend on the account or the file paths
@@ -1053,7 +1055,8 @@ class Library:
         if getattr(self, "_real_paths", None) is None:
             loader = getattr(self, "path_loader", None)
             data = loader() if loader else {}
-            self._real_paths, self._embedded = data if isinstance(data, tuple) else (data, set())
+            paths, self._embedded = data if isinstance(data, tuple) else (data, set())
+            self._real_paths = paths   # last: it says that both are there
 
     def embedded_lyrics(self):
         """Songs with lyrics embedded in the file (Navidrome already shows them): song ID -> text

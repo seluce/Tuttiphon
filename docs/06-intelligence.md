@@ -1331,8 +1331,14 @@ personal statistics need one.”) and no recap. The Deezer stars need the same p
 as do mixes that select by their person's plays and stars (`mixer.person_lib()`, without a password the
 shared list). The family's account gets its password when it is set up (`POST /api/family`), so its statistics, recap
 and mixes work like any account's. The library cache itself is neutral (admin account, average ratings – nobody's view,
-[04](04-playlists.md#library-cache-applibrarypy)), so `songs_for()` loads every account's own list and keeps it in memory for
-10 minutes; after that the scheduler releases it (`stats.purge()`, every minute). It lies as an overlay on the
+[04](04-playlists.md#library-cache-applibrarypy)), so `songs_for()` loads every account's own list and keeps it in memory. After
+10 minutes it asks Navidrome whether something happened in the account – newest play, number of favorites and newest one,
+number of songs and newest rating per star level (`_marks()`: seven small requests, about a second) – and reads the
+list again only if so, at the latest after 6 hours (`FULL_AGE`). The one thing this misses until then: plays an app
+delivers later with a time before the newest play. A Navidrome that does not answer these requests as expected gets the
+list read every 10 minutes. `stats.look()` asks the same for the prepared pages while the app is in use: stars and
+favorites renew them right away, plays at most once an hour. The scheduler releases a list nobody has needed for 6 hours, and all but the 8 used
+last (`stats.purge()`, every minute). It lies as an overlay on the
 shared list (`stats.overlay()`) – only songs with different stars, favorites or plays get their own
 entry. If the account sees the same songs in the same order as the shared list (the normal case), the list also
 shares the shared list's account-independent caches (`rules.Library.share_with()`): the evaluated rules of music

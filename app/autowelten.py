@@ -198,7 +198,7 @@ def candidates(cfg, lib, today=None):
     for w in cfg["welten"]:   # decade worlds overlap with everything – they do not prevent a style world
         if w.get("scene") not in decades:
             taken |= set(rules.welt_artists(w, ctx))
-    shares = _heard_shares(cfg, lib, today)
+    shares = None   # who listens to what: needs the song lists of all accounts – only asked if a world depends on it
     out = []
     for sc in scenes.catalog():
         if sc["id"] in linked or f"scene|{sc['id']}" in dismissed:
@@ -209,9 +209,14 @@ def candidates(cfg, lib, today=None):
         if not sc.get("decade") and len([a for a in bands if a in taken]) >= 0.5 * len(bands):
             continue   # basically exists already (a world created by hand with these bands)
         songs = _songs(lib, bands)
-        heard = [name for name, share in shares.items() if sum(share.get(a, 0) for a in bands) >= HEARD[2]]
         need = CREATE_ERA if sc.get("decade") else CREATE
-        if (len(bands) >= need[0] and songs >= need[1]) or (heard and len(bands) >= HEARD[0] and songs >= HEARD[1]):
+        enough = len(bands) >= need[0] and songs >= need[1]
+        if not enough and not (len(bands) >= HEARD[0] and songs >= HEARD[1]):
+            continue
+        if shares is None:
+            shares = _heard_shares(cfg, lib, today)
+        heard = [name for name, share in shares.items() if sum(share.get(a, 0) for a in bands) >= HEARD[2]]
+        if enough or heard:
             out.append({"scene": sc, "bands": bands, "songs": songs, "heard": heard})
     out.sort(key=lambda c: (-len(c["heard"]), -c["songs"]))
     return out

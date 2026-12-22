@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 import traceback
 
-from . import deezer, events, instances, playlists, progress, rules
+from . import deezer, events, instances, night, playlists, progress, rules
 from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_text, sandbox, update_config, write_atomic
 from .i18n import N_, _, _s, _sn, english, join, said
 from .library import CACHE
@@ -321,6 +321,12 @@ class TaskRunner:
                 self.thread.join()
         threading.Thread(target=go, daemon=True).start()
 
+    def cancel_by_hand(self):
+        """Someone canceled the run – a night run then stays canceled for this night (night.py)."""
+        if self.running() and self._opts.get("night_end"):
+            night.close()
+        self.cancel()
+
     def cancel(self):
         self.stop.set()
         for proc in list(self.children):
@@ -364,6 +370,8 @@ class TaskRunner:
         progress.clear()
         try:
             self.log("▶ " + self.name + f" – {started:%d.%m.%Y %H:%M}")   # + keeps the English form of the name
+            if opts.get("night_end"):
+                night.begin(opts["night_end"], steps)
             self._langzeit(opts)
             for pos, step in enumerate(steps):
                 if self.stop.is_set():
@@ -383,6 +391,8 @@ class TaskRunner:
                     self.log("❌ " + said(e))
                     if not isinstance(e, RuntimeError):
                         self.log(traceback.format_exc().strip().splitlines()[-1])
+                if opts.get("night_end") and not self.stop.is_set():   # stopped in the middle: may also look like an error
+                    night.finished(step)
                 self.durations[pos] = int(time.time() - t0)
                 self.log(f"   ({self.durations[pos]} s)")
             self.step = None

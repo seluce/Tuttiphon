@@ -80,7 +80,7 @@ Tuttiphon sync name, owner and visibility.
 
 ### What Tuttiphon reads from Navidrome
 
-- **Song list** (`library.CACHE`, valid for 15 minutes): neutral – always via the admin account with the average
+- **Song list** (`library.CACHE`, read again after a scan of Navidrome, checked every 15 minutes): neutral – always via the admin account with the average
   rating (stars only approximate, no one's favorites). A person's own view (their stars, favorites, plays) is a song
   list of their account (`stats.songs_for()`, `mixer.person_lib()`) when its password is stored.
 - **Plays:** the music apps report every play to Navidrome (scrobbling). Tuttiphon reads `playCount` and `played` per account for
@@ -159,8 +159,8 @@ In every pass the scheduler does the following, in order:
 2. **Tidy-up:** once a day `tasks.tidy()` – deletes old logs and cached images, shortens the history (see
    [Maintenance](05-maintenance.md#daily-tidy-up)). Each instance tidies up its own data folder, including a PC instance
    next to a container. The day already done is kept only in memory.
-3. **Free memory:** `stats.purge()` releases song lists of other accounts that were loaded more than 10 minutes ago
-   (statistics, mixes from a person's view; around 15 MB per account) – in every instance – and then returns the memory
+3. **Free memory:** `stats.purge()` releases song lists of other accounts that nobody has needed for 6 hours, and all but
+   the 8 used last (statistics, mixes from a person's view; around 15 MB per account) – in every instance – and then returns the memory
    to the system (`library.release_memory()`).
 4. **Container priority:** if Tuttiphon runs on the PC and a Docker instance is active (registration younger than 180 s),
    the pass ends here. Recap, backup, folder watch, night analysis and daily refresh are then handled by
@@ -174,7 +174,8 @@ In every pass the scheduler does the following, in order:
    [Maintenance](05-maintenance.md).
 8. **Night analysis:** `_night_analysis()` – in the time window `analysis.night` (default 01:00–05:00), once per night an
    `analyse` run in which sound analysis and AI may work until the end of the window – only if one of them
-   still has songs left ([Maintenance](05-maintenance.md#night-analysis)).
+   still has songs left; after a restart during the night only with the steps that were not over yet
+   ([Maintenance](05-maintenance.md#night-analysis)).
 9. **Daily refresh:** `dailyMode` = `playlists` (steps `playlists` + `scan`), `alles` (the steps of
    “Update everything”) or `aus` (off). It starts from `dailyAt` on (default 05:30) if no run is in progress and
    `state/daily.json` doesn't already carry today's date. Only once the run has really started does it write the
@@ -191,8 +192,8 @@ The scheduler catches errors and tries again in the next pass.
 |---|---|---|
 | Run control | `web.RUNNER` (one `TaskRunner` instance) | at most one run per process (`start_lock`); across processes and computers additionally the registrations of the other instances and the lock file `task.lock` in the shared folder (`tasks._InstanceLock`) |
 | Instance registration | `instances._state` | whether a run is currently in progress in this process; the shared folder is determined anew at most once per minute |
-| Song list | `library.CACHE` | reloaded in the background after 15 min – until then the previous one applies, nobody waits (if loading fails, again after one minute). `invalidate()` after a scan, set stars, new credentials: the next request waits for the fresh one. After that the memory of the old one is returned to the system (`release_memory()`, glibc `malloc_trim`). `GET /api/library?refresh=1` reloads only for administrators and at most once per minute. Kept lean: only the needed fields, recurring values (album, band, genres, artist and genre entries) exist only once (`navidrome._slim()`) – 22,400 songs take about 26 MB |
-| Computed pages | `web._memoized()` | valid as long as `config.json`, the song list and the date don't change; outdated states drop out with the next entry, otherwise at most 60 entries (least recently used first); playlist status at most 20 s old |
+| Song list | `library.CACHE` | after 15 min Navidrome is asked in the background whether it has scanned meanwhile (`scan_stamp()`, one small request) – only then, or after 6 hours, the list is read again; until then the previous one applies, nobody waits (if Navidrome does not answer, again after one minute). `current()` asks right away and waits (Deezer run). File paths read for the previous list stay as long as there was no scan. `invalidate()` after a scan, set stars, new credentials: the next request waits for the fresh one. After that the memory of the old one is returned to the system (`release_memory()`, glibc `malloc_trim`). `GET /api/library?refresh=1` reloads only for administrators and at most once per minute. Kept lean: only the needed fields, recurring values (album, band, genres, artist and genre entries) exist only once (`navidrome._slim()`) – 22,400 songs take about 26 MB |
+| Computed pages | `web._memoized()` | valid as long as `config.json`, the song list, the date and what the accounts rated and played (`stats.revision()`) don't change; outdated states drop out with the next entry, otherwise at most 60 entries (least recently used first); playlist status at most 20 s old |
 | New music worlds during warm-up | `web._sync_welten()` | `autowelten.sync()` only if the song list, worlds, hidden scenes or `settings.welten` have changed since the last time |
 | World assignment | `autowelten._memo` | per loaded song list (weak reference), recomputed on new band tags, AI results, scene catalog or after a completed lyrics read-in (`liedtext.generation()`) |
 | Lyrics index | `liedtext.derb()`, `liedtext.languages()` | until `liedtexte.db` or `liedtexte.db-wal` changes; if reading fails (locked), the last result applies |
@@ -205,7 +206,7 @@ The scheduler catches errors and tries again in the next pass.
 | Navidrome accounts | `auth.navidrome_users()` | cached for 10 min; if the query fails (any exception), the last state applies, after a restart the one from `state/navidrome_users.json`, and for 60 s it doesn't ask again |
 | Sessions | `auth._load_sessions()` | `state/sessions.json` in memory until the file changes |
 | Administrator password | `Handler._pw_cache`, `localadmin._cache` | whether a password is set, read again at most every 10 s (`Handler._admin()`); the hash from `state/admin_password.json` in memory until the file changes; setting a password resets both |
-| Song lists of other accounts | `stats._cache` | 10 min per account; the scheduler releases older ones every minute (`stats.purge()`). Only one request per account loads at a time, a second one waits for it. Loaded page by page and laid over the shared list (`stats.overlay()`): songs with the same stars, favorites and plays are the same entries, only the rest are copies – around 15 MB per account instead of a second full list |
+| Song lists of other accounts | `stats._cache` | stay as long as the account has played, rated and favored nothing: after 10 min seven small requests ask for that (`stats._marks()`), a full list is read only after a change or after 6 hours. A new shared list with the same songs needs no reading either (`stats._rebased()`), nor do the stars of a Deezer run (`stats.rated()`). Released after 6 hours without use, at most 8 accounts (`stats.purge()`). Only one request per account loads at a time, a second one waits for it. Loaded page by page and laid over the shared list (`stats.overlay()`): songs with the same stars, favorites and plays are the same entries, only the rest are copies – around 15 MB per account instead of a second full list |
 | Live log | `TaskRunner.lines` | the last up to 4,000 lines, available via `GET /api/task?since=…` |
 | Queued runs | `TaskRunner._chain` | after `pause_for()`: the apply run and the continuation; empty as long as nothing is paused |
 | Server log | `events.say()` | writes lines with a timestamp to standard output, under a lock so that lines from several threads don't get mixed up |
@@ -230,6 +231,7 @@ run.
 | `instances.py` | multiple instances (PC, container): registration every minute, the ID of the installation (`install_id()`, `state/install_id`) and the location of the lock file in the shared folder `<playlist folder>/.tuttiphon/` |
 | `watch.py` | folder watch: detects new files by checking regularly (only changed folders) and starts a run |
 | `langzeit.py` | long-term maintenance, once a week at the start of a run: empty the trash after 30 days, forget entries of vanished songs, remove old skip marks, compact the lyrics index |
+| `night.py` | what the night analysis has done this night (`state/night.json`), so a restart neither repeats it nor drops the rest ([Maintenance](05-maintenance.md#night-analysis)) |
 | `navidrome.py` | clients for Navidrome's Subsonic API and native API |
 | `library.py` | caches the song list from Navidrome, plus album and artist details and real file paths |
 | `rules.py` | music world × vibe × person → rules of a smart playlist; local evaluation for preview and song counts |

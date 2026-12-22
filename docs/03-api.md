@@ -404,7 +404,7 @@ other indented lines are appended to the previous item. `levels` runs parallel t
   the paused run continues as “… (continued)” ([05](05-maintenance.md#short-pause-for-an-apply-pause_for)).
   It cancels the auto-apply only once the run has actually started or the pause is queued – if the
   start fails (run can't be paused, another instance), the auto-apply stays scheduled. `/api/task/cancel` stops the current run including
-  its subprocesses and cancels the auto-apply.
+  its subprocesses and cancels the auto-apply; a night analysis does not start again this night, not even after a restart.
 - `progress` (`app/progress.py`): `part` is an id the interface names – `maintenance`, `flac`, `lyrics`, `cover`,
   `bands`, `lastfm`, `audio`, `ml`, `loudness`, `classify`, `fingerprints`, `learn`, `playlists`, `scan`, `sync`,
   `lyricsindex`, `selfcheck`, `deezer`; `done` and `total` items (`total` `null` where it is not known, e.g. the scan:

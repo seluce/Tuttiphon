@@ -17,7 +17,7 @@ from pathlib import Path
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
+from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
 from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, pass_key, paths, paths_info,
@@ -42,8 +42,9 @@ INFLIGHT_WAIT = 120   # seconds; after that a waiting request computes the resul
 
 
 def _base_stamp():
-    """What the remembered results (_memoized()) depend on: the configuration, the song list and the day."""
-    return (CONFIG_FILE.stat().st_mtime if CONFIG_FILE.exists() else 0, CACHE.loaded_at, dt.date.today())
+    """What the remembered results (_memoized()) depend on: the configuration, the song list, the day and what the
+    accounts rated and played."""
+    return (CONFIG_FILE.stat().st_mtime if CONFIG_FILE.exists() else 0, CACHE.loaded_at, dt.date.today(), stats.revision())
 
 
 def _memoized(name, fn, *extra):
@@ -67,7 +68,7 @@ def _memoized(name, fn, *extra):
     try:
         value = fn()
         with _memo_lock:
-            for k in [k for k in _memo if k[1:4] != stamp]:   # free outdated states right away
+            for k in [k for k in _memo if k[1:1 + len(stamp)] != stamp]:   # free outdated states right away
                 del _memo[k]
             _memo[key] = value
             while len(_memo) > 60:   # otherwise the least recently used
@@ -248,7 +249,7 @@ def _warm_now():
         except Exception:   # noqa: BLE001 – Navidrome away or not set up yet: the watcher tries again later
             _warmed["failed"] = time.time()
             return
-        for fn in (_warm_learning, _sync_welten, soundmap.prepare):
+        for fn in (stats.look, _warm_learning, _sync_welten, soundmap.prepare):
             _safe(fn)
         _warmed["stamp"] = _base_stamp()   # after the steps that may change it – a change from here on is noticed
         for fn in (api_library, api_playlists, api_inbox, api_suggestions):
@@ -2519,7 +2520,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/paths/check": api_paths_check,
         "/api/lastfm/test": api_lastfm_test,
         "/api/task": api_task_start,
-        "/api/task/cancel": lambda b: (RUNNER.cancel(), AUTO.cancel(), {"ok": True})[2],
+        "/api/task/cancel": lambda b: (RUNNER.cancel_by_hand(), AUTO.cancel(), {"ok": True})[2],
         "/api/me/password": api_me_password,
         "/api/apply/now": lambda b: api_apply_now(),
         "/api/backups/now": lambda b: backup.create(log=lambda *_: None),
@@ -2746,9 +2747,6 @@ def _plays_snapshot_daily():
         pass
 
 
-_night = {"end": None}
-
-
 def _hm(value, default):
     try:
         hh, mm = (int(x) for x in str(value).split(":"))
@@ -2760,21 +2758,23 @@ def _hm(value, default):
 def _night_analysis():
     """Night analysis: within the set time window (default 01:00–05:00) analyze open songs – own measurement, then
     AI. Without a time limit, but ending at the latest at the end of the window and 10 minutes before the daily
-    refresh. Once per night (even if someone cancels the run)."""
+    refresh. Once per night (even if someone cancels the run) – after a restart in the middle of it only what was not
+    over yet (night.py)."""
     st = load_config()["settings"]
     an = st.get("analysis") or {}
-    night = an.get("night") or {}
-    if not night.get("enabled", True) or RUNNER.running():
+    hours = an.get("night") or {}
+    if not hours.get("enabled", True) or RUNNER.running():
         return
     now = dt.datetime.now()
-    start, end = _hm(night.get("from"), (1, 0)), _hm(night.get("to"), (5, 0))
+    start, end = _hm(hours.get("from"), (1, 0)), _hm(hours.get("to"), (5, 0))
     t = (now.hour, now.minute)
     if not (start <= t < end if start < end else (t >= start or t < end)):
         return
     window = now.replace(hour=end[0], minute=end[1], second=0, microsecond=0)
     if window <= now:
         window += dt.timedelta(days=1)
-    if _night["end"] == window:
+    left = night.left(window.isoformat())
+    if left == []:
         return   # already ran this night
     until = window
     if st.get("dailyMode", "playlists") != "aus":
@@ -2787,25 +2787,28 @@ def _night_analysis():
         return
     cfg = load_config()
     lib = CACHE.get()
-    from . import albumcover
-    covers = (cfg["settings"].get("covers") or {}).get("enabled", True) and albumcover.due()   # once a week
-    from . import fingerprint, lautstaerke
-    analyse = ((an.get("enabled", True) and (audio.pending(cfg, lib) or ml.pending(cfg, lib))) or lautstaerke.pending(cfg, lib)
-               or fingerprint.pending(cfg, lib))
+    from . import albumcover, fingerprint, lautstaerke
+
+    def todo(step):
+        return left is None or step in left
+    covers = (todo("cover") and (cfg["settings"].get("covers") or {}).get("enabled", True)
+              and albumcover.due())   # once a week
+    analyse = todo("analyse") and ((an.get("enabled", True) and (audio.pending(cfg, lib) or ml.pending(cfg, lib)))
+                                   or lautstaerke.pending(cfg, lib) or fingerprint.pending(cfg, lib))
     # refresh Deezer ranks: a portion every night (deezer.REFRESH_PER_RUN) when there are accounts to rate with
     dz = deezer.settings(cfg)
-    refresh = dz.get("refresh", True) and any(user_password(load_env(), u) for u in rating_users(load_env(), cfg))
+    refresh = (todo("deezer") and dz.get("refresh", True)
+               and any(user_password(load_env(), u) for u in rating_users(load_env(), cfg)))
     if not covers and not analyse and not refresh:
-        _night["end"] = window
+        night.begin(window.isoformat(), [])
         return
     try:
         steps = (["cover"] if covers else []) + (["deezer"] if refresh else []) + (["analyse"] if analyse else [])
         name = (_s("Sound analysis (at night)") if analyse else _s("Refresh Deezer (at night)") if refresh
                 else _s("Missing covers (at night)"))
-        RUNNER.start(steps, name=name, night_until=until.timestamp(), deezer_mode="refresh")
+        RUNNER.start(steps, name=name, night_until=until.timestamp(), night_end=window.isoformat(), deezer_mode="refresh")
     except RuntimeError:
         return   # something else is running right now -> try again in a minute
-    _night["end"] = window
 
 
 def _daily_state():
@@ -2823,7 +2826,7 @@ def daily_loop():
         try:
             heartbeat()
             _safe(_tidy_daily)   # own logs and caches – even when the container is otherwise in charge
-            _safe(stats.purge)   # do not keep song lists of other accounts in memory permanently
+            _safe(stats.purge)   # release song lists of other accounts nobody has needed for hours
             if not IN_DOCKER and any(o["docker"] for o in other_instances()):
                 continue   # the container is in charge
             _safe(_plays_snapshot_daily)

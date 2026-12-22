@@ -206,7 +206,7 @@ following queued runs are dropped too.
 | Folder watch | only once the first `scan` is done and no `playlists` or `scan` is pending: without classification during `analyse` and `deezer`, with classification (second `playlists` + `scan`) only during `deezer` |
 | `playlists` + `scan` (applies, daily refresh `playlists`) | never |
 
-The continuation gets the same options as the paused run (for the night analysis the same `night_until`, for the folder
+The continuation gets the same options as the paused run (for the night analysis the same `night_until` and `night_end`, for the folder
 watch the same file lists). Time limits (`budgetMinutes` etc.) start afresh in the continuation. Callers are
 `AutoApply._fire()` and `POST /api/apply/now`, both with `["playlists", "scan"]`.
 
@@ -263,6 +263,7 @@ instance report and the lock file are written, plus the log file and the history
 | `lyrics_files` | `lyrics` | only these files, tags from the file | folder watch only |
 | `flac_files` | `flac` | convert only these files, without the waiting time `minAgeMinutes` | folder watch only |
 | `night_until` | `analyse` | sound analysis and AI without a time limit, but at the latest until this point in time (a `time.time()` value); the similar bands keep their time limit | night analysis only |
+| `night_end` | – | the night the run belongs to (end of the window): what is over is noted in `state/night.json` | night analysis only |
 
 `api_task_start()` accepts only the first seven options from the request body and validates `deezer_mode`.
 
@@ -720,6 +721,20 @@ as a result (mode `top`, without asking Deezer, without a new check date); manua
 not checked for the longest time first (`refresh_order()`, by `t`). A library of 20,000 songs is checked through in
 about two weeks; this way the ranks stay current.
 
+**Ranks near a level** (`steady()`): Deezer's ranks go up and down all the time – between two checks two weeks apart by
+about 10 % in the middle –, and a fifth of the songs lie that close to one of the levels. So that their stars do not change with
+every check, a song only gets other stars once its rank is more than `MARGIN` = 10 % past the level: with the level
+300,000, a song with two stars gets the third from 330,000 on and loses it below 270,000. In between it keeps its stars,
+and the rank kept in `state/deezer.json` goes only as far as these stars reach (here 299,999 or 300,000), so rank, stars
+and the distribution in the settings always agree. This applies to a song that already has a rank from the same source;
+new songs and “Recalculate stars now” use the levels as they are. In a sample of 148 songs after two weeks, 11 got
+other stars instead of 22.
+
+**Song lists:** the run takes the shared list and the lists of the accounts from memory if nothing has changed since
+(`CACHE.current()`, `stats.account_list(now=True)` – it asks Navidrome right before, so a star set by hand a minute ago is
+seen) and carries the new stars over into them (`stats.rated()`). If an account did something itself during the run, its
+list is read again when it is needed.
+
 Requests are throttled to `settings.deezer.rate` per second (default 9; Deezer allows 50 in 5 s). Network errors and
 error responses (e.g. quota exceeded) are retried up to six times with increasing pauses. After that, with ListenBrainz
 on, the run goes on without Deezer ([below](#listenbrainz-as-the-second-source)); with ListenBrainz off, the step
@@ -907,8 +922,8 @@ Navidrome reads the values at the next scan and passes them on to the music apps
 1. `heartbeat()` – the instance reports in the shared folder `<playlist folder>/.tuttiphon/` (see
    [08-operations.md](08-operations.md#multiple-instances)).
 2. `_tidy_daily()` – tidy up once a day (see [below](#daily-tidy-up)); each instance for its own data folder.
-3. `stats.purge()` – release song lists of other accounts that were loaded more than 10 minutes ago (about 10–20 MB
-   per account; [Statistics](06-intelligence.md#statistics)).
+3. `stats.purge()` – release song lists of other accounts that nobody has needed for 6 hours (about 10–20 MB per
+   account; [Statistics](06-intelligence.md#statistics)).
 4. If this is **not** running in the container and a Docker instance has reported within the last 3 minutes, the
    round ends here: the container is in charge.
 5. `_plays_snapshot_daily()` – once a day from `dailyAt` on, save the play counts for the recap (independent of
@@ -960,8 +975,8 @@ It is called in every round of the scheduler and starts a run if all of the foll
 1. `settings.analysis.night.enabled` is on (default), and no run is in progress.
 2. The time is within the window `night.from` to `night.to` (default 01:00–05:00; a window across midnight, e.g.
    23:00–05:00, works too).
-3. No night analysis has run this night yet. What is remembered is the end of the window, only in memory – a canceled
-   run counts too; after a restart it can start once more in the same night.
+3. No night analysis has run this night yet – a canceled run counts too. After a restart during the night (e.g. a
+   backup that stops the container) it carries on with the steps that were not over: see [below](#after-a-restart-during-the-night).
 4. End = end of the window; with the daily refresh turned on (`dailyMode` ≠ `aus`), at the latest 10 minutes
    before `dailyAt`. If less than 10 minutes remain until then, nothing starts.
 5. There is something to do: sound analysis or AI still have songs open (only with `settings.analysis.enabled`;
@@ -970,7 +985,7 @@ It is called in every round of the scheduler and starts a run if all of the foll
    only if turned on and `fpcalc` is installed), missing covers are due (once a week) or Deezer should be refreshed
    (`settings.deezer.refresh` and at least one account with a password). Otherwise the night counts as done.
 
-Then `RUNNER.start([…], night_until=<end>, deezer_mode="refresh")` starts with the steps `cover`, `deezer`,
+Then `RUNNER.start([…], night_until=<end>, night_end=<end of the window>, deezer_mode="refresh")` starts with the steps `cover`, `deezer`,
 `analyse` – depending on what is due; name “Sound analysis (at night)”, “Refresh Deezer (at night)” or “Missing covers
 (at night)”. The `analyse` step
 works as usual (similar bands with their time limit, classification at the end); only sound analysis and AI run without
@@ -983,6 +998,15 @@ While the run lasts, the [folder watch](#folder-watch) waits: it only looks when
 new music afterwards. “Cancel” ends the night analysis like any run. An apply (auto-apply, “Apply now”), on the other
 hand, only pauses it; afterwards it continues as “Sound analysis (at night) (continued)” with the same end
 ([Short pause](#short-pause-for-an-apply-pause_for)).
+
+### After a restart during the night
+
+`night.py` keeps in `state/night.json` which steps of the night are not over yet. The run writes them down at its start
+(`night.begin()`) and crosses off each one that ended (`night.finished()`) – with an error too: its next turn is the next
+night. A step interrupted by the stop of the container stays. The new process then starts only what is left, and only if
+there is still something to do for it; an interrupted sound analysis carries on, a Deezer refresh that was over does not
+run a second time. “Cancel” in the interface ends the night for good (`TaskRunner.cancel_by_hand()`, `night.close()`).
+Within one process nothing starts twice, whatever the file says.
 
 ## Daily tidy-up
 

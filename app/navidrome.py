@@ -230,20 +230,24 @@ class NativeApi:
     Navidrome limits logins (HTTP 429). Therefore: reuse one session per user (native_session),
     log in again once when the token has expired, wait briefly on 429."""
 
-    def __init__(self, url, user, password):
+    def __init__(self, url, user, password, patient=True):
+        """patient=False: do not wait when Navidrome limits logins right now (account_session)."""
         _check_url(url)
         if not user or not password:
             raise NavidromeError(_("Navidrome admin access missing – Settings → Navidrome"))
         self.url = url.rstrip("/")
         self._user, self._password = user, password
         self.token = None
+        self._patient = patient
         self._login()
+        self._patient = True
 
     def _login(self):
         body = self._raw("POST", "/auth/login", {"username": self._user, "password": self._password}, auth=False)
         self.token = body["token"]
 
-    def _raw(self, method, path, body=None, auth=True, data=None, content_type="application/json"):
+    def _raw(self, method, path, body=None, auth=True, data=None, content_type="application/json", total=False):
+        """total: answer (data, how many entries there are altogether – Navidrome says so for every list, or None)."""
         if method != "GET" and path != "/auth/login":
             _read_only(f"{method} {path.split('?')[0]}")
         headers = {"Content-Type": content_type, "Accept-Encoding": "gzip"}
@@ -261,9 +265,11 @@ class NativeApi:
                     if resp.headers.get("Content-Encoding") == "gzip":
                         raw = gzip.decompress(raw)
                     raw = raw.decode("utf-8")
-                return json.loads(raw) if raw.strip() else {}
+                    count = resp.headers.get("X-Total-Count")
+                answer = json.loads(raw) if raw.strip() else {}
+                return (answer, int(count) if str(count or "").isdigit() else None) if total else answer
             except urllib.error.HTTPError as e:
-                if e.code == 429 and attempt < 3:
+                if e.code == 429 and attempt < 3 and self._patient:
                     time.sleep(int(e.headers.get("Retry-After") or 0) or 5 * (attempt + 1))
                     continue
                 raise NavidromeError(_("Navidrome API {method} {path}: HTTP {code}", method=method, path=path, code=e.code),
@@ -280,6 +286,13 @@ class NativeApi:
                 raise
             self._login()   # token expired -> log in again once
             return self._raw(method, path, body, **kw)
+
+    def newest(self, sort, **filters):
+        """-> (the first song in descending order of `sort`, number of songs) as this account sees them – with
+        filters like starred="true". Tiny compared with the song list: enough to notice that something changed."""
+        query = urllib.parse.urlencode({"_start": 0, "_end": 1, "_sort": sort, "_order": "DESC", **filters})
+        rows, count = self._request("GET", f"/api/song?{query}", total=True)
+        return (rows[0] if rows else None), count
 
     def users(self):
         return self._request("GET", "/api/user")
@@ -334,3 +347,16 @@ def native_session(url, user, password):
         if sess is None:
             sess = _sessions[key] = NativeApi(url, user, password)
         return sess
+
+
+def account_session(url, user, password):
+    """native_session() for a person's account – without holding up others meanwhile, and without waiting when Navidrome
+    limits logins right now (NavidromeError: what it is for works without it, too)."""
+    key = (url, user, hashlib.sha256((password or "").encode()).hexdigest())
+    with _sessions_lock:
+        sess = _sessions.get(key)
+    if sess is None:
+        sess = NativeApi(url, user, password, patient=False)
+        with _sessions_lock:
+            sess = _sessions.setdefault(key, sess)
+    return sess

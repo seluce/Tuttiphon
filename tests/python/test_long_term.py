@@ -53,7 +53,7 @@ class BackgroundReloadTest(unittest.TestCase):
             return second, None
         with mock.patch.object(library, "_load", return_value=(first, None)):
             self.assertIs(cache.get(), first)
-        cache._at = time.time() - library.MAX_AGE - 1                  # expired
+        cache._checked = time.time() - library.MAX_AGE - 1             # expired
         with mock.patch.object(library, "_load", side_effect=slow):
             self.assertIs(cache.get(), first)                          # the previous one right away
             gate.set()
