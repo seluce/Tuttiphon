@@ -29,19 +29,21 @@ import json
 import math
 import sys
 import threading
+import time
 from array import array
 from collections import OrderedDict
 from itertools import repeat
 from operator import add, mul, sub
 
-from .config import STATE_DIR, read_text, write_atomic
+from .config import READ_AGAIN, STATE_DIR, read_text, write_atomic
 
 STATE_FILE = STATE_DIR / "sound_vectors.json"
 VERSION = 1          # belongs to ml_worker.SOUND_SEED and SOUND_DIM – vectors of another version are ignored
 DIM = 128
 MIN_SONGS = 2        # a band needs this many songs with a vector for its sound
 _lock = threading.Lock()
-_store = {"stamp": None, "ids": frozenset(), "rows": {}, "mean": None, "pos": None}
+_store = {"stamp": None, "ids": frozenset(), "rows": {}, "mean": None, "pos": None,
+          "pause": 0.0}   # pause: could not be read – not again before (monotonic clock)
 _indexes = OrderedDict()   # (song list, file state) -> Index
 
 try:
@@ -62,9 +64,10 @@ def _stamp():
 
 
 def _read():
+    """OSError: briefly not readable."""
     try:
         data = json.loads(read_text(STATE_FILE))
-    except (OSError, ValueError):
+    except ValueError:
         return {}
     if not isinstance(data, dict) or data.get("v") != VERSION or data.get("dim", DIM) != DIM:
         return {}
@@ -107,12 +110,16 @@ def _refresh():
     u_i · u_j = (q_i · q_j) · s_i · s_j − (h_i + h_j) · w_i · w_j with s = 1 / (|q| · |v − m|), h = v · m − |m|² / 2 and
     w = 1 / |v − m| – one dot product of the int8 values per pair, everything else is precomputed."""
     stamp = _stamp()
-    if stamp == _store["stamp"]:
+    if stamp == _store["stamp"] or stamp and time.monotonic() < _store["pause"]:
         return
     with _lock:
-        if stamp == _store["stamp"]:
+        if stamp == _store["stamp"] or stamp and time.monotonic() < _store["pause"]:
             return
-        raw = _read()
+        try:
+            raw = _read() if stamp else {}
+        except OSError:   # what is known stays
+            _store["pause"] = time.monotonic() + READ_AGAIN
+            return
         vecs = {}
         for sid, text in raw.items():
             vec = decode(text) if isinstance(text, str) else None

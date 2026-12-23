@@ -139,8 +139,7 @@ export default {
     'Démarrer',
   'Deezer rating':
     'Notation Deezer',
-  '{n} new':
-    '{n} nouveaux',
+  '{n} new': { one: '{n} nouveau', other: '{n} nouveaux' },
   'up to date':
     'à jour',
   'rated':
@@ -191,8 +190,6 @@ export default {
     '{n} album encore en MP3 – liste',
   '{n} albums still in MP3 – list':
     '{n} albums encore en MP3 – liste',
-  '{loved} favorites · {played} songs with plays':
-    '{loved} favoris · {played} titres écoutés',
   'Plays':
     'Écoutes',
   'Listening time':
@@ -279,6 +276,8 @@ export default {
     'mélanger à nouveau',
   'This is how a mix could look – Navidrome reshuffles on every request.':
     'Voici à quoi pourrait ressembler un mix – Navidrome remélange à chaque requête.',
+  'Only Navidrome can evaluate these rules – there is no preview here.':
+    'Seul Navidrome peut évaluer ces règles – il n’y a pas d’aperçu ici.',
   'Who’s in it?':
     'Qui y joue ?',
   'How it is made':
@@ -384,6 +383,12 @@ export default {
     'Supprimée',
   'Empty trash?':
     'Vider la corbeille ?',
+  'Remove from the music apps?':
+    'Retirer des applis de musique ?',
+  '{n} playlist is removed from the music apps. Its rules are then gone.':
+    '{n} playlist sera retirée des applis de musique. Ses règles seront alors perdues.',
+  '{n} playlists are removed from the music apps. Their rules are then gone.':
+    '{n} playlists seront retirées des applis de musique. Leurs règles seront alors perdues.',
   '{n} playlist is removed from the tool. Its rules are then gone.':
     '{n} playlist sera retirée de l’outil. Ses règles seront alors perdues.',
   '{n} playlists are removed from the tool. Their rules are then gone.':
@@ -412,12 +417,14 @@ export default {
     'Mix – {when}',
   'Take over unchanged':
     'Prendre en charge telle quelle',
-  '{n} songs · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
-    '{n} titres · les règles restent exactement telles qu’elles sont. Vous pouvez ensuite changer le nom, la personne, le nombre et l’ordre.',
+  '{songs} · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
+    '{songs} · les règles restent exactement telles qu’elles sont. Vous pouvez ensuite changer le nom, la personne, le nombre et l’ordre.',
+  'Kid-safe mode: songs with explicit lyrics stay out.':
+    'Mode enfants : les titres aux paroles explicites restent exclus.',
   'Switch to the builder: {what}':
     'Passer à l’éditeur : {what}',
-  '{n} songs · with automatically detected bands, a more precise live filter and all the tool’s settings.':
-    '{n} titres · avec des groupes détectés automatiquement, un filtre en direct plus précis et tous les réglages de l’outil.',
+  '{songs} · with automatically detected bands, a more precise live filter and all the tool’s settings.':
+    '{songs} · avec des groupes détectés automatiquement, un filtre en direct plus précis et tous les réglages de l’outil.',
   'The playlist stays the same in Navidrome, with the same file and the same ID – the music apps won’t notice. The original is backed up before it is overwritten for the first time.':
     'La playlist reste la même dans Navidrome, avec le même fichier et le même ID – les applis de musique ne s’en apercevront pas. L’original est sauvegardé avant d’être écrasé pour la première fois.',
   'Take over “{name}”':

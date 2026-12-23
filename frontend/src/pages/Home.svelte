@@ -23,7 +23,7 @@
   import { accept } from '../lib/discover.js'
   import { plural, greeting } from '../lib/format.js'
   import { t, tn, locale } from '../lib/i18n.svelte.js'
-  import { cache, loadHome, loadInbox } from './start/cache.svelte.js'
+  import { cache, loadHome, loadInbox, loadSuggestions, dropSuggestion, weekAfterError } from './start/cache.svelte.js'
 
   const isActive = (p) => (p.status || 'aktiv') === 'aktiv'
   const me = $derived(S.me || {})
@@ -32,7 +32,7 @@
   const family = $derived(S.config.playlists.filter((p) => isFamily(p.person) && isActive(p)))
   const familyEditable = $derived((S.config.settings.familyEdit || 'all') === 'all')
   const mixes = $derived(mine.filter((p) => p.type === 'mix'))
-  const date = $derived(new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
+  const date = $derived(S.now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
 
   /* --- Next steps (only if there are any). Without an own playlist, "Let's go" takes over the first one. */
   const STEP_ICONS = { profil: 'user', likes: 'heart', 'erste-playlist': 'playlists', passwort: 'key', unused: 'pause', dup: 'copy' }
@@ -51,7 +51,7 @@
   const mixIdeas = $derived((cache.sg || []).filter((x) => x.playlist?.type === 'mix' && own && x.person === own && !S.config.dismissed.includes(x.key) && !ideas.includes(x)).slice(0, 3))
   function take(s) {
     accept(s)
-    cache.sg = cache.sg.filter((x) => x !== s)
+    dropSuggestion(s)
   }
   function dismiss(s) {
     snapshot()
@@ -60,24 +60,28 @@
     toast(t('Hidden'), { undo: true })
   }
 
-  /* --- Loading: when opened and after every run */
-  let woche = $state(null)   // { d } | { error, noPw } | { none: true }
-  const loadSuggestions = () => api('/api/suggestions').then((d) => { cache.sg = d; sgError = null }).catch((e) => (sgError = e.message))
+  /* --- Loading: when opened, after every run, on a new day and as soon as Tuttiphon is back */
+  const day = $derived(S.now.toDateString())
+  let woche = $state(null)   // { d, who } | { error, noPw } | { none: true }
+  const loadIdeas = () => loadSuggestions().then(() => (sgError = null)).catch((e) => { if (!cache.sg) sgError = e.message })
   function loadWoche() {
     const pid = myPerson()?.id
     if (!pid) { woche = { none: true }; return }
-    api(`/api/rueckblick?kind=woche&person=${encodeURIComponent(pid)}`).then((d) => (woche = { d }))
-      .catch((e) => (woche = { error: e.message, noPw: /passwor[dt]/i.test(e.message) }))   // the server's error text, German or English
+    api(`/api/rueckblick?kind=woche&person=${encodeURIComponent(pid)}`).then((d) => (woche = { d, who: pid }))
+      .catch((e) => (woche = weekAfterError(woche, pid, e)))
   }
+  let opened = false
   $effect(() => {
-    S.done
+    S.done; day
+    if (S.offline && opened) return
+    opened = true
     untrack(() => {
-      loadSuggestions()
+      loadIdeas()
       loadWoche()
+      loadInbox()
+      loadHome()
     })
   })
-  loadInbox()
-  loadHome()
 
   const recent = (d) => d.since && new Date(d.since) > new Date(Date.now() - 7 * 864e5)
 </script>
@@ -92,7 +96,7 @@
   <!-- Greeting: short – the space belongs to the mixes and suggestions -->
   <div class="hero grad compact">
     <div class="eyebrow">{date}</div>
-    <h1>{me.name ? t('{greeting}, {name}!', { greeting: greeting(), name: me.name }) : t('{greeting}!', { greeting: greeting() })}<HelpLink /></h1>
+    <h1>{me.name ? t('{greeting}, {name}!', { greeting: greeting(S.now), name: me.name }) : t('{greeting}!', { greeting: greeting(S.now) })}<HelpLink /></h1>
     {#if !mine.length}
       <p class="lead max-w-[620px] opacity-92">{t('This is where your own playlists are made. Pick a suggestion below – one tap creates it and it shows up in your music app.')}</p>
     {/if}

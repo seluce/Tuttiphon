@@ -1,6 +1,8 @@
 {
  "The data folder {path} is not writable ({error}). In the container: create the folder for /config beforehand and give the user from “user:” (e.g. 1000:1000) write access.": "La cartella dati {path} non è scrivibile ({error}). Nel container: crea prima la cartella per /config e dai all'utente indicato in «user:» (ad es. 1000:1000) i permessi di scrittura.",
+ "{path} cannot be read ({error}). The files in the data folder must belong to the user Tuttiphon runs as – in the container the one from “user:” (e.g. chown -R 1000:1000).": "{path} non è leggibile ({error}). I file nella cartella dati devono appartenere all'utente con cui gira Tuttiphon – nel container quello indicato in «user:» (ad es. chown -R 1000:1000).",
  "Unknown key: {key}": "Chiave sconosciuta: {key}",
+ "⚠ The password of {user} could not be stored for statistics and stars: {error}": "⚠ Non è stato possibile salvare la password di {user} per statistiche e stelle: {error}",
  "Only plain text values without line breaks/control characters are allowed": "Sono ammessi solo valori di testo semplice senza a capo/caratteri di controllo",
  "config: '{key}' is missing": "config: manca '{key}'",
  "config: {kind} need unique ids": "config: {kind} richiedono id univoci",
@@ -128,6 +130,7 @@
  "“{account}” already belongs to a person – please choose another name.": "«{account}» appartiene già a una persona – scegli un altro nome.",
  "Navidrome could not create the account: {error}": "Navidrome non è riuscito a creare l'account: {error}",
  "Navidrome already has an account “{account}” – please choose another name.": "In Navidrome esiste già un account «{account}» – scegli un altro nome.",
+ "{key} is set in docker-compose.yaml or as an environment variable – please choose another account name.": "{key} è impostato in docker-compose.yaml o come variabile d'ambiente – scegli un altro nome per l'account.",
  "Family set up: Navidrome account {account}": "Famiglia configurata: account Navidrome {account}",
  "Could not load the accounts from Navidrome: {error}": "Impossibile caricare gli account da Navidrome: {error}",
  "Navidrome has no account “{account}”.": "In Navidrome non esiste un account «{account}».",

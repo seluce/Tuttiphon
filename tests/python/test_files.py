@@ -1,5 +1,5 @@
 """Files in the music folder (only in the temp folder): saving lyrics (app/lyrics.py), files to convert and
-covers (app/opus.py), detecting new music (app/watch.py)."""
+covers (app/opus.py), detecting new music (app/watch.py), temporary files next to them (app/config.py)."""
 from tests.python import env  # noqa: F401  (before app.*)
 
 import os
@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from app import lyrics, opus, watch
+from app import config, lyrics, opus, watch
 
 SYNCED = "[00:01.00] Hallo\n[00:03.50] Welt"
 
@@ -33,6 +33,25 @@ class FolderTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
+
+
+class TestTemporaryFiles(FolderTest):
+    name = "temp"
+
+    def test_long_names(self):
+        """A file name may have 255 bytes, in an encrypted folder (eCryptfs) 143 – temporary files next to it as well."""
+        for name in ("Kurz.flac", "a" * 134 + ".flac", "ü" * 125 + ".flac", "愛" * 83 + ".flac"):
+            tmp, fd = config.new_temp(self.root / name, "encode")
+            os.close(fd)
+            with self.subTest(name=name):
+                self.assertLessEqual(len(os.fsencode(tmp.name)), 143)
+                self.assertRegex(tmp.name, r"^\.(Kurz\.flac|a+|ü+|愛+)\.encode\.[0-9a-f]{12}\.part$")   # cut between letters
+            tmp.unlink()
+            path = (self.root / name).with_suffix(".lrc")
+            config.write_atomic(path, "Text")
+            self.assertEqual(config.read_text(path), "Text")
+            self.assertEqual([p.name for p in self.root.iterdir()], [path.name])   # no temporary file left
+            path.unlink()
 
 
 class TestLyricsWrite(FolderTest):
@@ -79,6 +98,12 @@ class TestLyricsWrite(FolderTest):
     def test_instrumental_skip(self):
         self.assertEqual(self.write(res(instrumental=True), {"instrumental": "skip"}), ("skip", False))
         self.assertFalse(self.lrc.exists())
+
+    def test_lrc_already_there(self):
+        self.lrc.write_text("[00:01.00] mine")   # saved while the search was running
+        for result in (res(SYNCED), res(instrumental=True), res(plain="Nur Text")):
+            self.assertEqual(self.write(result), ("plain-had", False))
+        self.assertEqual((self.lrc.read_text(), self.txt.exists()), ("[00:01.00] mine", False))
 
     def test_plain(self):
         self.assertEqual(self.write(res(plain="Nur Text")), ("plain", False))
@@ -139,14 +164,14 @@ class TestLyricsResult(unittest.TestCase):
             def __init__(self, answers):
                 self.answers, self.asked = answers, []
 
-            def find(self, artist, title, album, duration):
-                self.asked.append(artist)
+            def find(self, artist, title, album, duration, first=False):
+                self.asked.append((artist, first))
                 return self.answers.get(artist)
         first = Fake({"Band A": res(plain="Text A")})
         second = Fake({"Band A": res(SYNCED)})
         self.assertEqual(lyrics.lookup([("eins", first), ("zwei", second)], "Band A feat. B", "Lied", "", 200),
                          (res(SYNCED), "zwei"))
-        self.assertEqual(first.asked, ["Band A feat. B", "Band A"])
+        self.assertEqual(first.asked, [("Band A feat. B", False), ("Band A", True)])   # True: only the first of several names
         only_plain = Fake({"Band A": res(plain="Text A")})
         self.assertEqual(lyrics.lookup([("eins", only_plain), ("zwei", Fake({}))], "Band A", "Lied", "", 200),
                          (res(plain="Text A"), "eins"))
@@ -176,6 +201,14 @@ class TestOpusSources(FolderTest):
         self.touch("A/neu.flac")
         self.assertEqual(self.found(original="keep", minAgeMinutes=5), [])
         self.assertEqual(self.found(original="keep"), ["A/neu.flac"])
+
+    def test_a_time_stamp_in_the_future_does_not_count(self):
+        path = self.touch("A/uhr-falsch.flac")
+        now = time.time()
+        os.utime(path, (now, now + 3 * 365 * 86400))
+        self.assertEqual(self.found(original="keep", minAgeMinutes=5), [])   # came here just now: may still be being written
+        with mock.patch("app.opus.time.time", return_value=now + 600):
+            self.assertEqual(self.found(original="keep", minAgeMinutes=5), ["A/uhr-falsch.flac"])
 
     def test_m4a_only_when_alac(self):
         self.touch("A/alac.m4a")
@@ -218,6 +251,13 @@ class TestWatchFindNew(FolderTest):
         new, seen = watch.find_new(self.root, now - 60, now - 30)
         self.assertEqual((new, seen), ([], set()))   # not unchanged long enough yet – not remembered either
         self.assertEqual(len(watch.find_new(self.root, now - 60, now + 60)[0]), 1)
+
+    def test_a_time_stamp_in_the_future_does_not_count(self):
+        path = self.touch("A/uhr-falsch.flac")
+        now = time.time()
+        os.utime(path, (now, now + 3 * 365 * 86400))
+        self.assertEqual(watch.find_new(self.root, now - 60, now - 30), ([], set()))   # came here just now
+        self.assertEqual(watch.find_new(self.root, now - 60, now + 60), ([path], {"A/uhr-falsch.flac"}))
 
     def test_known_paths_are_not_new(self):
         # permissions or tags changed (new ctime), but path already known -> no new music

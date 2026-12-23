@@ -1,6 +1,8 @@
 {
  "The data folder {path} is not writable ({error}). In the container: create the folder for /config beforehand and give the user from “user:” (e.g. 1000:1000) write access.": "Folder danych {path} nie jest zapisywalny ({error}). W kontenerze: utwórz wcześniej folder dla /config i daj użytkownikowi z „user:” (np. 1000:1000) prawo zapisu.",
+ "{path} cannot be read ({error}). The files in the data folder must belong to the user Tuttiphon runs as – in the container the one from “user:” (e.g. chown -R 1000:1000).": "Nie można odczytać {path} ({error}). Pliki w folderze danych muszą należeć do użytkownika, jako który działa Tuttiphon – w kontenerze do tego z „user:” (np. chown -R 1000:1000).",
  "Unknown key: {key}": "Nieznany klucz: {key}",
+ "⚠ The password of {user} could not be stored for statistics and stars: {error}": "⚠ Nie udało się zapisać hasła konta {user} do statystyk i gwiazdek: {error}",
  "Only plain text values without line breaks/control characters are allowed": "Dozwolone są tylko zwykłe wartości tekstowe bez podziałów wierszy i znaków sterujących",
  "config: '{key}' is missing": "config: brak '{key}'",
  "config: {kind} need unique ids": "config: {kind} wymagają unikalnych id",
@@ -149,6 +151,7 @@
  "“{account}” already belongs to a person – please choose another name.": "„{account}” należy już do jakiejś osoby – wybierz inną nazwę.",
  "Navidrome could not create the account: {error}": "Navidrome nie mógł utworzyć konta: {error}",
  "Navidrome already has an account “{account}” – please choose another name.": "W Navidrome istnieje już konto „{account}” – wybierz inną nazwę.",
+ "{key} is set in docker-compose.yaml or as an environment variable – please choose another account name.": "{key} jest ustawione w docker-compose.yaml albo jako zmienna środowiskowa – wybierz inną nazwę konta.",
  "Family set up: Navidrome account {account}": "Rodzina skonfigurowana: konto Navidrome {account}",
  "Could not load the accounts from Navidrome: {error}": "Nie udało się wczytać kont z Navidrome: {error}",
  "Navidrome has no account “{account}”.": "W Navidrome nie ma konta „{account}”.",

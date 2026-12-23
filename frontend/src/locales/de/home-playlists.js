@@ -114,7 +114,6 @@ export default {
   '{n} album still in MP3 – list':
     '{n} Album noch als MP3 – Liste',
   '{n} albums still in MP3 – list': '{n} Alben noch als MP3 – Liste',
-  '{loved} favorites · {played} songs with plays': '{loved} Favoriten · {played} Songs mit Wiedergaben',
   // start/WeekCard.svelte
   'Plays': 'Wiedergaben',
   'Listening time': 'Hörzeit',
@@ -165,6 +164,7 @@ export default {
   'reshuffle': 'neu würfeln',
   'shuffle again': 'neu mischen',
   'This is how a mix could look – Navidrome reshuffles on every request.': 'So könnte eine Mischung aussehen – Navidrome würfelt bei jedem Abruf neu.',
+  'Only Navidrome can evaluate these rules – there is no preview here.': 'Diese Regeln kann nur Navidrome auswerten – hier gibt es keine Vorschau.',
   'Who’s in it?': 'Wer ist drin?',
   'How it is made': 'So entsteht sie',
   'Technical rule: selection pool': 'Technische Regel: Auswahl-Pool',
@@ -228,6 +228,9 @@ export default {
   '“{name}” is removed from the tool. Its rules are then gone.': '„{name}“ wird aus dem Tool entfernt. Die Regeln sind dann weg.',
   'Deleted': 'Gelöscht',
   'Empty trash?': 'Papierkorb leeren?',
+  'Remove from the music apps?': 'Aus den Musik-Apps entfernen?',
+  '{n} playlist is removed from the music apps. Its rules are then gone.': '{n} Playlist wird aus den Musik-Apps entfernt. Ihre Regeln sind dann weg.',
+  '{n} playlists are removed from the music apps. Their rules are then gone.': '{n} Playlists werden aus den Musik-Apps entfernt. Ihre Regeln sind dann weg.',
   '{n} playlist is removed from the tool. Its rules are then gone.': '{n} Playlist wird aus dem Tool entfernt. Ihre Regeln sind dann weg.',
   '{n} playlists are removed from the tool. Their rules are then gone.': '{n} Playlists werden aus dem Tool entfernt. Ihre Regeln sind dann weg.',
   '{n} playlist deleted permanently': '{n} Playlist endgültig gelöscht',
@@ -245,9 +248,12 @@ export default {
   'Mix – {when}': 'Mix – {when}',
   // components/TakeoverChoice.svelte
   'Take over unchanged': 'Unverändert übernehmen',
-  '{n} songs · the rules stay exactly as they are. You can change name, person, count and order afterwards.': '{n} Songs · die Regeln bleiben exakt so. Name, Person, Anzahl und Reihenfolge kannst du danach ändern.',
+  '{songs} · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
+    '{songs} · die Regeln bleiben exakt so. Name, Person, Anzahl und Reihenfolge kannst du danach ändern.',
+  'Kid-safe mode: songs with explicit lyrics stay out.': 'Kinderschutz: Songs mit derben Texten bleiben draußen.',
   'Switch to the builder: {what}': 'Auf Baukasten umstellen: {what}',
-  '{n} songs · with automatically detected bands, a more precise live filter and all the tool’s settings.': '{n} Songs · mit automatisch erkannten Bands, genauerem Live-Filter und allen Einstellungen des Tools.',
+  '{songs} · with automatically detected bands, a more precise live filter and all the tool’s settings.':
+    '{songs} · mit automatisch erkannten Bands, genauerem Live-Filter und allen Einstellungen des Tools.',
   'The playlist stays the same in Navidrome, with the same file and the same ID – the music apps won’t notice. The original is backed up before it is overwritten for the first time.':
     'Die Playlist bleibt in Navidrome dieselbe, mit gleicher Datei und gleicher ID – die Musik-Apps merken nichts. Das Original wird vor dem ersten Überschreiben gesichert.',
   // lib/takeover.js

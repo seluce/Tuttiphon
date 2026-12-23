@@ -1,4 +1,5 @@
-<!-- Horizontal row with arrows (they appear on hover). wide: wider cards. -->
+<!-- Horizontal row with arrows (they appear on hover and with the keyboard, not on touch screens – there one swipes).
+     wide: wider cards. -->
 <script>
   import Icon from './Icon.svelte'
   import { t } from '../lib/i18n.svelte.js'
@@ -23,7 +24,8 @@
   .track > :global(*) { scroll-snap-align: start; }
   .wide .track { grid-auto-columns: minmax(280px, 320px); }
   .nav-btn { position: absolute; top: 34%; z-index: 2; opacity: 0; transition: opacity .2s; box-shadow: var(--shadow-sm); }
-  .carousel:hover .nav-btn { opacity: 1; }
+  .carousel:hover .nav-btn, .nav-btn:focus-visible { opacity: 1; }
+  @media (hover: none) { .nav-btn { display: none; } }   /* invisible there, it would still catch taps on the cards */
   @media (max-width: 900px) {
     .track { grid-auto-columns: minmax(140px, 150px); }
     .wide .track { grid-auto-columns: minmax(250px, 82vw); }

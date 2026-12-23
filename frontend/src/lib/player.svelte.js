@@ -8,6 +8,7 @@ export const player = $state({ queue: [], i: -1, playing: false, loading: false,
 
 let audio = null
 let mp3 = null
+let startAt = 0   // where the song being loaded begins (seconds) – done once its length is known
 
 function el() {
   if (audio) return audio
@@ -16,7 +17,11 @@ function el() {
   mp3 = !audio.canPlayType('audio/ogg; codecs="opus"')
   audio.addEventListener('play', () => { player.playing = true; player.error = false })
   audio.addEventListener('pause', () => (player.playing = false))
-  audio.addEventListener('timeupdate', () => (player.time = audio.currentTime))
+  audio.addEventListener('loadedmetadata', () => {
+    if (startAt) audio.currentTime = startAt
+    startAt = 0
+  })
+  audio.addEventListener('timeupdate', () => (player.time = startAt || audio.currentTime))
   audio.addEventListener('durationchange', () => {
     player.dur = Number.isFinite(audio.duration) ? audio.duration : current()?.duration || 0
   })
@@ -32,7 +37,7 @@ function el() {
   })
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession
-    ms.setActionHandler('play', () => audio.play())
+    ms.setActionHandler('play', () => { if (player.error || audio.paused) toggle() })
     ms.setActionHandler('pause', () => audio.pause())
     ms.setActionHandler('nexttrack', () => next())
     ms.setActionHandler('previoustrack', () => prev())
@@ -43,16 +48,17 @@ function el() {
 export const current = () => player.queue[player.i] || null
 export const isCurrent = (id) => !!id && current()?.id === id
 
-function load(startAt = 0) {
+/** Load the current song and play it from `at` (seconds). */
+function load(at = 0) {
   const tr = current()
   const a = el()
   if (!tr) return
-  player.time = 0
+  startAt = at
+  player.time = at
   player.dur = tr.duration || 0
   player.error = false
   player.loading = true
   a.src = `/api/stream?id=${encodeURIComponent(tr.id)}${mp3 ? '&f=mp3' : ''}`
-  if (startAt) a.addEventListener('loadedmetadata', () => { a.currentTime = startAt }, { once: true })
   a.play().catch(() => { player.loading = false })
   if ('mediaSession' in navigator && 'MediaMetadata' in window) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -62,7 +68,8 @@ function load(startAt = 0) {
   }
 }
 
-/** Play a list from track `start`. If exactly this track is already playing, only pause/resume. */
+/** A tap on track `start` of a list: play from there. If exactly this track is already playing, only pause/resume –
+ *  the “Play” button of a whole list is continueWith(). */
 export function playList(list, start = 0, from = '') {
   const tracks = (list || []).filter((tr) => tr?.id)
   const tr = (list || [])[start]
@@ -96,7 +103,7 @@ export function playAt(tr, seconds) {
 export function toggle() {
   const a = el()
   if (!current()) return
-  if (player.error) { load(); return }
+  if (player.error) { load(player.time); return }   // e.g. the connection was gone: on from where it stopped
   if (a.paused) a.play().catch(() => {})
   else a.pause()
 }
@@ -108,19 +115,23 @@ export function next(auto = false) {
 
 export function prev() {
   const a = el()
-  if (a.currentTime > 3 || player.i === 0) { a.currentTime = 0; return }
+  if (a.currentTime > 3 || player.i === 0) { seek(0); return }
   player.i--
   load()
 }
 
 export function seek(seconds) {
   const a = el()
-  if (Number.isFinite(seconds)) a.currentTime = Math.max(0, Math.min(seconds, player.dur || seconds))
+  if (!Number.isFinite(seconds)) return
+  const to = Math.max(0, Math.min(seconds, player.dur || seconds))
+  if (a.readyState && !player.error) a.currentTime = to
+  else player.time = startAt = to   // still loading or failed: it begins there
 }
 
 /** Close the player: sound off, list empty */
 export function stop() {
   const a = el()
+  startAt = 0
   a.pause()
   a.removeAttribute('src')
   a.load()
@@ -128,8 +139,10 @@ export function stop() {
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
 }
 
-/** Continue with this list after the playing song (if it is not playing, the list starts with `first`). */
+/** Continue with this list after the playing song (if it is not playing, the list starts with `first`) – also the
+ *  “Play” button of a list: when its first song is playing already, that goes on and the others follow. */
 export function continueWith(first, list, from = '') {
+  if (!first?.id) return
   const rest = (list || []).filter((tr) => tr?.id && tr.id !== first.id)
   if (isCurrent(first.id)) {
     player.queue = [current(), ...rest]

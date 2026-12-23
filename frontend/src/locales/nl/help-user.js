@@ -370,14 +370,14 @@ export default {
     '<b>Album van de week</b> – elke maandag een heel album dat je nog niet kent.',
   '<b>Good night</b> and <b>Good morning</b> – calming down in the evening, waking up gently in the morning.':
     '<b>Welterusten</b> en <b>Goedemorgen</b> – ’s avonds tot rust komen, ’s ochtends rustig wakker worden.',
-  '<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys.':
-    '<b>Autorit</b> en <b>Wat iedereen leuk vindt</b> – voor het gezin: muziek waar iedereen van geniet.',
+  '<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys. An administrator creates them.':
+    '<b>Autorit</b> en <b>Wat iedereen leuk vindt</b> – voor het gezin: muziek waar iedereen van geniet. Een beheerder maakt ze aan.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Helemaal onderaan toont “Misschien ook iets voor jou” bands die nog niet in de bibliotheek staan – vind je er een leuk, laat het de beheerder weten.',
   'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.':
     'De <a class="link" href="#/karte">klankkaart</a> toont alle nummers op klank – wat op elkaar lijkt, ligt dicht bij elkaar. Tik op een punt om te luisteren, laat oplichten wat je luistert, of omcirkel een gebied en bewaar het als je mix.',
   '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
-    '<b>“rustige kinderliedjes”</b> of <b>“rockfeest”</b> – als er iets past, verschijnt <b>Als mix maken</b> bovenaan.',
+    '<b>“rustige kinderliedjes”</b> of <b>“feest rock”</b> – als er iets past, verschijnt <b>Als mix maken</b> bovenaan.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':
     '<b>“om in slaap te vallen”</b>, <b>“zonder zang”</b> of <b>“rustige pianomuziek”</b> – vindt nummers op klank.',
   '<b>A line of the lyrics</b>, such as “hands up in the air” – finds the song by its words.':

@@ -7,6 +7,7 @@ All lyrics of the library are in a full-text index (SQLite FTS5, state/liedtexte
   after every lyrics run, at the daily refresh and at the first search (then in the background)
 * search(q): songs whose text contains all words, with the matching line
 * derb(): songs with rude lyrics (kid-safe mode) – detected by a word list; what the administrator allows does not count
+* follow_allowed(lib): what the administrator allowed stays allowed when a song gets a new ID (state/kidsafe.json)
 * languages(): language per song (the eight of the interface) – for the automatic music worlds (autowelten.py)
 """
 import hashlib
@@ -17,64 +18,136 @@ import sqlite3
 import stat
 import threading
 import time
+import unicodedata
+from functools import lru_cache
 
-from .config import STATE_DIR, read_text
+from .config import STATE_DIR, load_config, load_to_write, read_bytes, update_config, write_atomic
 from .i18n import _s
+from .scenes import searchable
 
 DB_FILE = STATE_DIR / "liedtexte.db"
-MARKS = 3                 # version of the word lists and the language detection – a new one marks every song again
+KIDSAFE_FILE = STATE_DIR / "kidsafe.json"   # what kid-safe mode knew before (follow_allowed(), blocked_before())
+MARKS = 4                 # version of the word lists and the language detection – a new one marks every song again
 MAX_BYTES = 512 * 1024    # larger files are not lyrics
 RETRY_SECONDS = 6 * 3600  # start reading in on its own at most every 6 hours
 _lock = threading.Lock()
 _soon_lock = threading.Lock()
-_state = {"running": False, "error": None, "soon": 0, "gen": 0}
-_derb_cache = {"stamp": None, "ids": frozenset()}
+_kidsafe_lock = threading.Lock()
+_state = {"running": False, "error": None, "soon": 0, "gen": 0, "damaged": 0}
+_derb_cache = {"stamp": None, "ids": frozenset()}   # all rude songs, the allowed ones too
+_kept = {"ids": None}   # rude songs known before the index was lost – they count until it is complete (None: not looked yet)
 
-# Rude words: one from STRONG is enough, from MILD only two hits or more. Searched at the start of a word – "Scheißegal"
-# counts, "Marsch" does not; a trailing "!" means the whole word only ("kut!" – not "Kutsche"). Every list is checked
-# on every text, so no entry may start an ordinary word of another language. Word lists and patterns are data.
+# Rude words: one from STRONG is enough, from MILD only two hits or more. Searched in lower case at the start of a word –
+# "Scheißegal" counts, "Marsch" does not. The entries are regular expressions, in which "!" means the end of the word
+# ("kut!" – not "Kutsche"). These lists are checked on every text, so no entry may match an ordinary word of another
+# language – such words are in STRONG_IN and MILD_IN. Word lists and patterns are data.
 # i18n-ignore-start
 STRONG = (
+    # inside a word, too: "motherfucker", "wkurwiony" – not "Muckefuck" (malt coffee) or Spanish "pierdalo" (lose it)
+    r"\w*(?<!mucke)fuck", r"\w*kurw(?!en)", r"\w*pierdol", r"\w+pierdal",
     # German
-    "fick", "gefickt", "fotze", "hurensohn", "hure", "nutte", "schlampe", "wichs", "arschfick", "schwuchtel",
-    "missgeburt", "titten", "muschi", "porno",
+    "fick(?!l)", r"\w+(?<![fi])fick(?:[eits]|!)", "fotze", "hure", "nutte!", "nutten", "schlampe(?!r)", "wichs",
+    "schwuchtel", "mi(?:ss|ß)geburt", "titten", "muschi(?!o|at)", "porno", r"(?:lutsch|blas)\w*(?: \w+){0,2} schwanz", "schwanzlutsch",
+    r"leck\w*(?: \w+){0,2} arsch!", "(?:am|im|dein|mein) arsch!",
     # English
-    "fuck", "motherfuck", "cunt", "bitch", "whore", "slut", "nigga", "nigger", "faggot",
+    "cunt(?![aiouà])", "bitch", "whore", "slut", "nigga(?!rd)", "nigger", "faggot", "pussy!", "pussies!", "titties!",
+    "(?:blow|hand)[ -]?jobs?!", "cock[ -]?suck", r"suck\w*['’]?(?: \w+){0,3} (?:dick|cock)s?!",
+    "(?:my|your|his|this|big) dick!", "wank(?:ers?|ing)!",
     # French
-    "putain", "putes", "fils de pute", "sale pute", "salope", "encul", "niqu", "pédé",
+    "putain", "putes!", "(?:fils de|sale|une|petite|grosse) pute!", "(?:une|ma|ta|sa|les|des|grosse) bites?!",
+    "salope(?!tt)", "encul(?!t)", "(?<!pique[ -])niqu(?!el)", "pédé", "enfoiré",
     # Spanish
-    "puta", "joder", "jodid", "coño", "cabrón", "cabron", "maricón", "maricon", "chinga",
+    "puta(?!ti|re|ca)", "(?:hijue|jue)put", "joder", "jodid[oa]", "j[oó]d(?:as|an|es?|ete)!", "coño", "cabrón", "cabron",
+    "maricón", "maricon", "chinga(?!ch)", "chingón!", "follar(?!e)", "foll[aá]ndo", "(?:mi|tu|su) verga!",
     # Italian
-    "cazz", "fott", "vaffancul", "fancul", "puttan", "minchi", "frocio", "froci",
+    "cazz(?!ott|uol|ar)", "incazz", "fott[aeiouò]", "v?af+ancul", "fancul", "(?:in|nel) culo!", "rottincul", "puttan",
+    "minchi(?!n)", "froci", "pompin[io]!", "zoccol[ae]!",
     # Portuguese
-    "caralh", "foder", "fodid", "foda", "buceta", "viado", "arrombad",
+    "caralh", "fod(?:er?|eu|eram|endo|as?)!", "fodid", "buceta", "viad(?:os?!|inh)", "arrombad", "tomar no c[uú]!",
+    "piroca", "xereca",
     # Dutch
-    "kut!", "kutwijf", "kutzooi", "neuk", "geneukt", "hoer!", "hoeren", "slet!", "sletje", "kankerlijer",
-    "teringlijer", "flikker!", "kutje",
+    "kut!", "kutwijf", "kutzooi", "neuk!", "neuken", "neukt", "geneukt", "hoer!", "hoeren", "slet!", "sletje", "sletten",
+    "(?:kanker|tering|tyfus)(?:hoer|lijer)", "flikker!", "kutje",
     # Polish
-    "kurw", "skurw", "pierdol", "spierdal", "wypierdal", "zapierdal", "odpierdal", "rozpierdal", "jeba", "jebi",
-    "jebn", "zajeb", "wyjeb", "pojeb", "odjeb", "chuj", "pizd", "dziwk",
+    "(?:w|wy|za|od|roz|na|prze|przy|pod|do|po|u|ob|s|z)jeb", "jeb(?:[inł]|a(?!d))", "chuj", "pizd", "dziwk",
 )
 MILD = (
-    "scheiß", "scheiss", "arschloch", "verpiss", "pisser", "wixer",          # German
-    "shit", "bullshit", "asshole", "bastard",                                # English
-    "merde", "connard", "connasse", "foutre", "salaud", "bordel",            # French
+    "scheiß", "scheiss", "arsch!", "ärsche", "arschl[oö]ch", "verpiss", "pisser", "wixer",             # German
+    "shit", "bullshit", "asshole", "bastard", "dickhead",                                              # English
+    "merde", "connard", "connasse", "foutre!", "salaud", "salopard", "bordel", "bâtard", "couille",     # French
     "mierda", "gilipoll", "pendej", "cojon", "cojón", "carajo",              # Spanish ("hostia" is in hymns too)
     "merda", "stronz", "coglion",                                            # Italian
     "porra", "bosta",                                                        # Portuguese
     "klootzak", "godverdomme", "verdomme", "tyfus", "kolere",                # Dutch
-    "gówno", "gowno", "dupa", "dupek", "dupy", "sukinsyn",                   # Polish
+    "gówno", "gowno", "dupa", "dupek", "dupy", "sukinsyn", "kutas",          # Polish
 )
+# Rude in one language, ordinary words elsewhere (German “Pute”, English “bite”, the city of Troy …): only where the text
+# is in this language, at least in part. “Schwanz” and “dick” alone are in no list: children's songs have them too.
+STRONG_IN = {"fr": ("pute!", "la bite!"), "es": ("putos?!",), "it": (r"(?<!\bdi )(?<!\bda )(?<!\ba )troi[ae]!",),
+             "pt": ("(?:no|teu|seu|meu) c[uú]!",)}
+MILD_IN = {"fr": ("bites?!",), "es": ("vergas?!",), "nl": ("lul!", "lullen!")}
+# The other way round: words of these lists that are ordinary ones where the text says so (_setting()) – Dutch “huren”
+# (to rent), “hoeren” for “hören”, Italian “muschi” (mosses), Portuguese “puto” (boy), Swedish “fick” (got) and “slut”
+# (end), the cat of the nursery rhymes, the song “Dominique, nique, nique”
+NORTH, CAT, DOMINIQUE = "north", "cat", "dominique"
+NOT_IN = {"nl": ("huren!",), "de": ("hoer",), "it": ("muschi!",), "pt": ("putos?!",), NORTH: (r"\w*fick", "slut", "slet"),
+          CAT: (r"(?<!\bmy )(?<!\byour )(?<!\bthis )(?<!\bthat )(?<!\bwet )(?<!\beat )pussy!",),
+          DOMINIQUE: ("nique!(?! (?:ta|sa|la|les|tes|ton) )",)}
+_NORTH_WORDS = frozenset("jag inte är att på som när för mig dig jeg og til være hvor hva hvad ikke".split())
+_CAT_RE = re.compile(r"pussy[ -]?(?:cat|willow)|i (?:love|like) little pussy|pussy(?:['’]?s)? in the well")
+_DOMINIQUE_RE = re.compile(r"dominique\W+nique")
+# Written with asterisks and the like – “f**k”, “n***a”, “sh#t”: the signs stand for about as many letters of one of
+# these words, endings may follow (_starred())
+STARRED = """fuck fuk fucker fucking fuckin motherfucker motherfucking mothafucka muthafucka bitch cunt cock dick pussy
+    pussies nigga nigger whore slut faggot fick ficken fotze hure nutte schlampe wichser pute putain enculé salope niquer
+    puta puto cabrón coño joder verga cazzo vaffanculo puttana troia caralho foder buceta viado kut hoer kurwa kurwy chuj
+    pizda jebać jebany pierdolić""".split()
+STARRED_MILD = """shit shitty bullshit ass asshole arsch arschloch scheiße scheisse bastard merde connard mierda pendejo merda
+    stronzo coglione dupa""".split()
 
 
-def _words(words):
-    return "|".join(re.escape(w[:-1]) + r"(?![^\W\d_])" if w.endswith("!") else re.escape(w) for w in words)
+def _any(words):
+    return re.sub(r"(?<!\(\?)(?<!\(\?<)!", lambda m: r"(?![^\W\d_])", "|".join(words))
 
 
 _START = r"(?<![^\W\d_])"   # not right after a letter (of any language)
-_STRONG_RE = re.compile(_START + "(?:" + _words(STRONG) + ")", re.I)
-_MILD_RE = re.compile(_START + "(?:" + _words(MILD) + ")", re.I)
-_WORD_RE = re.compile(_START + "(?:" + _words(STRONG + MILD) + r")[^\W\d_]*", re.I)   # whole word for showing
+_DEPENDS_RE = re.compile(_START + "(?:" + _any([w for group in (STRONG_IN, MILD_IN, NOT_IN) for words in group.values()
+                                               for w in words]) + ")")
+
+
+@lru_cache(maxsize=None)
+def _rude_re(setting=frozenset()):
+    """Pattern for the rude words of a text with this _setting(): the match is the whole word, the group that matched says
+    "strong" or "mild"."""
+    def of(group):
+        return tuple(w for x in sorted(setting) for w in group.get(x, ()))
+    but = f"(?!{_any(of(NOT_IN))})" if of(NOT_IN) else ""
+    return re.compile(f"{_START}{but}(?:(?P<strong>{_any(of(STRONG_IN) + STRONG)})|(?P<mild>{_any(of(MILD_IN) + MILD)}))"
+                      r"[^\W\d_]*")
+
+
+_STARRED_RE = re.compile(_START + r"[^\W\d_]{1,20}[*#@](?:[^\W\d_]|[*#@]){0,20}")
+
+
+def _starred(word):
+    """Is a word with asterisks a rude one? -> "strong", "mild" or None. A single # or @ inside is a vowel – not the
+    sharp of a chord –, at the end only asterisks count."""
+    parts = re.findall(r"[^\W\d_]|[*#@]+", word.rstrip("#@"))
+    pattern, hidden = "", next((k for k, x in enumerate(parts) if not x.isalpha()), None)
+    if hidden is None:
+        return None
+    for k in range(len(parts) - 1, -1, -1):   # from the end: what follows the hidden letters may be the word's ending
+        x = parts[k]
+        if x.isalpha():
+            pattern = x + (f"(?:{pattern})?" if pattern and k > hidden else pattern)
+        elif k == len(parts) - 1:
+            pattern = rf"[^\W\d_]{{{len(x)}}}"
+        else:
+            pattern = ("[aeiou]" if x in ("#", "@") else rf"[^\W\d_]{{{len(x)},{len(x) + 1}}}") + pattern
+    fits = re.compile(pattern).fullmatch
+    return "mild" if any(map(fits, STARRED_MILD)) else "strong" if any(map(fits, STARRED)) else None
+
+
 _LRC_TIME = re.compile(r"\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]|<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>")
 _LRC_TAG = re.compile(r"^\s*\[[a-z]{2,8}:[^\]]*\]\s*$", re.I)
 # Frequent short words per language. A word that is frequent in two of them ("die", "in", "a", "no", "je", "come",
@@ -145,7 +218,8 @@ def _corrupt(e):
 
 def _set_aside(e):
     """A damaged index would leave the kid-safe mode without its list of rude songs for good: set it aside
-    (liedtexte.defekt-<time>.db) – the next indexing builds it anew, right away instead of after hours."""
+    (liedtexte.defekt-<time>.db) – the next indexing builds it anew, right away instead of after hours (damaged()).
+    Until it is through, the rude songs known so far count (derb())."""
     with _schema_lock:
         if not DB_FILE.exists():
             return
@@ -159,9 +233,21 @@ def _set_aside(e):
         except OSError:
             return
         _state["soon"] = 0
-        _derb_cache.update(stamp=None, ids=frozenset())
+        _state["damaged"] += 1
+        _keep()
     from . import events
     events.say(_s("⚠ Lyrics index damaged ({error}) – set aside as {name}, it is built anew.", error=e, name=broken.name))
+
+
+def _keep():
+    """The index is gone or not complete: the rude songs known so far go on counting – from memory, after a restart from
+    what the playlists left out last."""
+    try:
+        before = blocked_before() or ()
+    except OSError:
+        before = ()
+    _kept["ids"] = _derb_cache["ids"].union(_kept["ids"] or (), before)
+    _derb_cache["stamp"] = None
 
 
 def lang_counts(text):
@@ -221,9 +307,33 @@ def embedded_text(value):
     return "\n".join(out)
 
 
+def _setting(text):
+    """What decides about words that are rude in some texts only: the languages a good part of the text is in (songs mix
+    them), NORTH for a Scandinavian one, CAT where “pussy” is a cat, DOMINIQUE for that song."""
+    counts = lang_counts(text)
+    least = max(3, sum(counts.values()) / 4)
+    out = {lang for lang, n in counts.items() if n >= least}
+    if len(_NORTH_WORDS.intersection(_TOKEN.findall(text))) >= 3:
+        out.add(NORTH)
+    if _CAT_RE.search(text):
+        out.add(CAT)
+    if _DOMINIQUE_RE.search(text):
+        out.add(DOMINIQUE)
+    return frozenset(out)
+
+
+def _rude_hits(text):
+    """[(rude word, is it a strong one?), …]"""
+    text = unicodedata.normalize("NFC", text or "").lower()
+    pattern = _rude_re(_setting(text) if _DEPENDS_RE.search(text) else frozenset())
+    found = [(m[0], m.lastgroup) for m in pattern.finditer(text)] + [(w, _starred(w)) for w in _STARRED_RE.findall(text)]
+    return [(w, kind == "strong") for w, kind in found if kind]
+
+
 def rude(text):
     """Rude text? One strong word or at least two mild ones."""
-    return bool(_STRONG_RE.search(text)) or len(_MILD_RE.findall(text)) >= 2
+    hits = _rude_hits(text)
+    return len(hits) >= 2 or any(strong for _word, strong in hits)
 
 
 def _connect():
@@ -305,6 +415,11 @@ def _size():
     return total
 
 
+def damaged():
+    """Counts the damaged indexes that were set aside – the watcher (web._warm_check()) then has a new one built soon."""
+    return _state["damaged"]
+
+
 def generation():
     """Counts finished runs with changes – for caches that should only see finished states."""
     return _state["gen"]
@@ -314,9 +429,23 @@ def ready():
     return DB_FILE.exists() and (status()["songs"] or 0) > 0
 
 
+def complete():
+    """ready(), and the last indexing with these word lists got to its end – Tuttiphon stopped in the middle of the very
+    first one, the index only knows some of the songs."""
+    if not ready():
+        return False
+    try:
+        con = _connect()
+        try:
+            return con.execute("PRAGMA user_version").fetchone()[0] >= MARKS
+        finally:
+            con.close()
+    except sqlite3.Error:   # busy: not now
+        return True
+
+
 def update(lib, cfg=None, log=lambda *_: None, stop=None):
     """Bring the index up to date with the library. -> (new/changed, removed)."""
-    from .config import load_config
     from .opus import music_dir
     cfg = cfg or load_config()
     root = music_dir(cfg=cfg)
@@ -336,8 +465,6 @@ def update(lib, cfg=None, log=lambda *_: None, stop=None):
 def _remark(con):
     """Word lists or language detection changed (MARKS): mark every song of the index again, from the text kept there.
     -> number of songs."""
-    if con.execute("PRAGMA user_version").fetchone()[0] >= MARKS:
-        return 0
     n, last = 0, 0
     while True:
         rows = con.execute("SELECT rowid, song, text FROM texts WHERE rowid > ? ORDER BY rowid LIMIT 500", (last,)).fetchall()
@@ -348,30 +475,41 @@ def _remark(con):
                         (int(bool(text) and rude(text)), lang_of(text[:800]) if text else None, sid))
         n += len(rows)
         con.commit()
-    con.execute(f"PRAGMA user_version = {MARKS}")
-    con.commit()
     return n
 
 
+def _decoded(raw):
+    """Lyrics files are not always UTF-8: older programs save them in the Windows code page or as UTF-16."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", "replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", "replace")
+
+
 def _update(lib, root, log, stop):
+    if not lib.songs:   # Navidrome is just starting, or its music folder is not mounted: nothing is known to be gone
+        return 0, 0
     embedded = getattr(lib, "embedded_lyrics", lambda: {})()
     listing = {}
     base = root.resolve()
 
     def names_in(folder):   # one directory listing per folder instead of one query per song – only in the music folder
-        if folder not in listing:   # None: outside the music folder; False: not readable right now (NAS)
+        if folder not in listing:   # None: outside the music folder; False: not there or not readable right now
             try:
-                inside = folder.resolve() == base or base in folder.resolve().parents
-                listing[folder] = set(os.listdir(folder)) if inside else None
-            except FileNotFoundError:
-                listing[folder] = None
-            except OSError:
+                real = folder.resolve()
+                listing[folder] = set(os.listdir(folder)) if real == base or base in real.parents else None
+                if real == base and not listing[folder]:   # the music folder itself is empty: not mounted
+                    listing[folder] = False
+            except OSError:   # not there although Navidrome lists songs in it: not mounted, too
                 listing[folder] = False
         return listing[folder]
 
     con = _connect()
     try:
-        if _remark(con):
+        marked = con.execute("PRAGMA user_version").fetchone()[0] >= MARKS
+        if not marked and _remark(con):
             _state["gen"] += 1
         known = {song: (src, stamp) for song, src, stamp in con.execute("SELECT song, src, stamp FROM files")}
         seen, changed, t0 = set(), 0, time.time()
@@ -386,11 +524,8 @@ def _update(lib, root, log, stop):
                 text = emb
             else:
                 rel = lib.real_path(i)
-                if not rel:
-                    continue
-                audio = root / rel
-                names = names_in(audio.parent)
-                if names is False:   # folder not readable right now: keep the existing entry instead of forgetting it
+                names = names_in((audio := root / rel).parent) if rel else False   # no path: Navidrome misses the file
+                if names is False:   # keep the existing entry instead of forgetting it
                     seen.add(sid)
                     continue
                 if not names:
@@ -415,16 +550,15 @@ def _update(lib, root, log, stop):
                     seen.add(sid)
                     continue
                 try:
-                    text = plain(read_text(path))
-                except UnicodeDecodeError:
-                    continue
+                    text = plain(_decoded(read_bytes(path)))
                 except OSError:   # briefly not readable: again next time
                     seen.add(sid)
                     continue
             seen.add(sid)
             if known.get(sid) == (src, stamp):
                 continue
-            con.execute("DELETE FROM texts WHERE song = ?", (sid,))
+            if sid in known:   # (looks through all texts – for every new song a first reading would take ages)
+                con.execute("DELETE FROM texts WHERE song = ?", (sid,))
             if text:
                 con.execute("INSERT INTO texts(song, text) VALUES (?, ?)", (sid, text))
             con.execute("INSERT OR REPLACE INTO files(song, src, stamp, rude, lang) VALUES (?, ?, ?, ?, ?)",
@@ -433,11 +567,18 @@ def _update(lib, root, log, stop):
             if changed % 500 == 0:
                 con.commit()
                 log(_s("Lyrics index: {n} read in …", n=changed))
-        gone = [] if (stop and stop()) else [sid for sid in known if sid not in seen]
-        for sid in gone:
-            con.execute("DELETE FROM texts WHERE song = ?", (sid,))
-            con.execute("DELETE FROM files WHERE song = ?", (sid,))
+        stopped = stop and stop()
+        gone = [] if stopped else [sid for sid in known if sid not in seen]
+        for start in range(0, len(gone), 500):   # 500 at once: every DELETE looks through all texts
+            part = gone[start:start + 500]
+            for table in ("texts", "files"):
+                con.execute(f"DELETE FROM {table} WHERE song IN ({','.join('?' * len(part))})", part)
+        if not marked and not stopped:   # only now: complete()
+            con.execute(f"PRAGMA user_version = {MARKS}")
         con.commit()
+        if _kept["ids"] and not stopped:   # built again after a damaged one – what could not be read just now still counts
+            _kept["ids"] = (_kept["ids"] & seen).difference(sid for sid, in con.execute("SELECT song FROM files"))
+            _derb_cache["stamp"] = None
         if changed or gone:
             try:   # do not let the side file (WAL) grow
                 con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -461,9 +602,9 @@ def update_soon(lib, force=False):
 
     def go():
         _state["running"] = False   # update() sets it again itself
-        before = derb()
+        before = derb() if ready() else frozenset()   # built anew: the playlists are written again in any case
         _quiet(update, lib)
-        new = derb() - before
+        new = derb() - before - (frozenset() if complete() else _kept["ids"] or frozenset())   # failed: not found, only known
         if new:
             for fn in list(_after_index):
                 _quiet(fn, new)
@@ -492,8 +633,8 @@ def text_of(song_id):
     return row[0] if row and row[0] else None
 
 
-def _words(q):
-    return [w for w in re.findall(r"[^\W_']+(?:'[^\W_']+)*", q.lower()) if len(w) >= 2][:12]   # letters of every language
+def _words(q):   # letters of every language; phones type ’
+    return [w for w in re.findall(r"[^\W_']+(?:'[^\W_']+)*", q.lower().replace("’", "'")) if len(w) >= 2][:12]
 
 
 def search(q, limit=6):
@@ -512,6 +653,7 @@ def search(q, limit=6):
             con.close()
     except sqlite3.Error:
         return []
+    words = [_fold(w) for w in words]   # the index finds words without their accents, too
     phrase = " ".join(words)
     out = []
     for song, text in rows:
@@ -525,31 +667,106 @@ def search(q, limit=6):
 
 
 def _fold(text):
-    return " ".join(re.findall(r"[^\W_']+(?:'[^\W_']+)*", text.lower()))   # letters of every language
+    return " ".join(re.findall(r"[^\W_']+(?:'[^\W_']+)*", searchable(text)))   # letters of every language
 
 
-def derb(allow=()):
-    """Song IDs with rude lyrics (without those the administrator allowed). Cached until the index changes."""
-    if not DB_FILE.exists():
-        return frozenset()
+def _rude_ids():
+    """All songs with rude lyrics. Cached until the index changes. As long as it is not complete – damaged, not there
+    (restored backup), stopped in the middle –, the ones known before count as well."""
     try:
-        stamp = (_stamp(), tuple(sorted(allow)))
+        stamp = _stamp()
     except OSError:
-        return frozenset()
-    if _derb_cache["stamp"] != stamp:
+        stamp = "none"
+    if _derb_cache["stamp"] == stamp:
+        return _derb_cache["ids"]
+    found = ()
+    if stamp == "none" or _kept["ids"] is None and not complete():
+        _keep()
+    if stamp != "none":
         try:
             con = _connect()
             try:
-                ids = {row[0] for row in con.execute("SELECT song FROM files WHERE rude = 1")}
+                found = [row[0] for row in con.execute("SELECT song FROM files WHERE rude = 1")]
             finally:
                 con.close()
         except sqlite3.Error as e:   # locked or the like: the last result stays valid, try again next time
             if _corrupt(e):
                 _set_aside(e)
-            return _derb_cache["ids"]
-        _derb_cache.update(stamp=stamp, ids=frozenset(ids - set(allow)))
+            return _derb_cache["ids"].union(_kept["ids"] or ())
+    _kept["ids"] = _kept["ids"] or frozenset()
+    _derb_cache.update(stamp=stamp, ids=_kept["ids"].union(found))
     return _derb_cache["ids"]
 
+
+def derb(allow=()):
+    """Song IDs with rude lyrics (without those the administrator allowed)."""
+    return _rude_ids().difference(allow)
+
+
+# --------------------------------------------------------------------------- kid-safe mode: what it knew before
+
+def _remembered(key, kind):
+    """A part of kidsafe.json: "names" – {ID of an allowed song: [title, band, album]} –, "blocked" – the IDs of the songs
+    kid-safe mode left out when the playlists were written last. None: not there."""
+    value = load_to_write(KIDSAFE_FILE, {}).get(key)
+    return value if isinstance(value, kind) else None
+
+
+def _remember(key, value):
+    if _remembered(key, type(value)) != value:
+        write_atomic(KIDSAFE_FILE, json.dumps({**load_to_write(KIDSAFE_FILE, {}), key: value}, ensure_ascii=False))
+
+
+def blocked_before():
+    """IDs of the songs kid-safe mode left out when the playlists were written last, or None (not known)."""
+    with _kidsafe_lock:
+        ids = _remembered("blocked", list)
+    return None if ids is None else {x for x in ids if isinstance(x, str)}
+
+
+def remember_blocked(ids):
+    with _kidsafe_lock:
+        _remember("blocked", sorted(ids))
+
+
+def follow_allowed(lib):
+    """The songs allowed in kid-safe mode (settings.kinderschutz.allow) are kept by their ID. When one gets a new ID
+    (converted, renamed with new tags), the permission moves on to the song with exactly the same title and band: on the same
+    album, otherwise only if it is the only one and new – not one that was left out before next to the allowed one."""
+    def allowed(cfg):
+        return (cfg["settings"].get("kinderschutz") or {}).get("allow") or []
+
+    allow = allowed(load_config())
+    if not allow or not lib.songs:
+        return
+    index = lib.index_of()
+    who = lambda s: [s.get("title"), lib._main_artist(s), s.get("album")]   # noqa: E731
+    moved = {}
+    with _kidsafe_lock:
+        names, blocked = _remembered("names", dict) or {}, _remembered("blocked", list)
+        names.update((sid, who(lib.songs[index[sid]])) for sid in allow if sid in index)
+        lost = {sid: names[sid] for sid in allow if sid not in index and isinstance(names.get(sid), list) and len(names[sid]) == 3}
+        found = {}   # (title, band) -> the songs there are now
+        for s in lib.songs if lost else ():
+            found.setdefault(tuple(who(s)[:2]), []).append(s)
+        for sid, (title, band, album) in lost.items():
+            songs = [s for s in found.get((title, band), ()) if s["id"] not in allow]
+            same = [s for s in songs if s.get("album") == album]
+            if not same and len(songs) == 1 and blocked is not None and songs[0]["id"] not in blocked:
+                same = songs
+            if same:
+                moved[sid] = [s["id"] for s in same]
+                names.update((s["id"], who(s)) for s in same)
+        _remember("names", {sid: names[sid] for sid in sum(moved.values(), list(allow)) if sid in names})
+    if moved:
+        def change(cfg):
+            ids = [new for sid in allowed(cfg) for new in moved.get(sid, [sid])]
+            if ids:
+                cfg["settings"]["kinderschutz"]["allow"] = list(dict.fromkeys(ids))
+        update_config(change)
+
+
+# --------------------------------------------------------------------------- language and words per song
 
 def languages():
     """Song ID -> language code for all songs with a recognizable language. Cached until the index changes."""
@@ -575,7 +792,7 @@ def languages():
 def rude_words(text, n=3):
     """Rude words found in a text, most frequent first -> [[word, count], …] (for the settings)."""
     from collections import Counter
-    found = Counter(m.group(0).lower() for m in _WORD_RE.finditer(text or ""))
+    found = Counter(word for word, _strong in _rude_hits(text))
     return [[w, k] for w, k in found.most_common(n)]
 
 
@@ -586,7 +803,8 @@ def derb_details():
     try:
         con = _connect()
         try:
-            rows = con.execute("SELECT f.song, t.text FROM files f LEFT JOIN texts t ON t.song = f.song WHERE f.rude = 1").fetchall()
+            # all texts once: a full-text table has no index on the song ID, a join would look through all of them per song
+            rows = con.execute("SELECT song, text FROM texts WHERE song IN (SELECT song FROM files WHERE rude = 1)").fetchall()
         finally:
             con.close()
     except sqlite3.Error:

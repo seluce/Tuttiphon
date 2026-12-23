@@ -18,6 +18,12 @@
 </script>
 
 <Card title={t('Connection')} icon="plug">
+  {#if S.status?.navidrome?.admin === false}
+    <div class="note border border-warn/40 flex items-start gap-2.5">
+      <Icon name="alert" size={18} class="warn-t shrink-0 mt-0.5" />
+      <span class="flex-1 min-w-0">{t('“{user}” is not an administrator in Navidrome – Tuttiphon needs an admin account for scans, playlists and their owners.', { user: env.admin })}</span>
+    </div>
+  {/if}
   <Connection />
 </Card>
 

@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from app import (audio, auth, bandinfo, config, fingerprint, lastfm, lautstaerke, listenclock, localadmin, lyrics, mixer, notify,
-                 rueckblick, webpush)
+                 rueckblick, web, webpush)
 from app.rules import Library
 from tests.python.factory import base_config, song
 
@@ -85,13 +85,13 @@ class PushTest(StateCase):
         self.addCleanup(self.tidy, webpush.SUBS_FILE)
 
     def test_the_other_devices_stay(self):
-        webpush.add("ferris", device(1), admin=True)
+        webpush.add("niklas", device(1), admin=True)
         before = content(webpush.SUBS_FILE)
-        self.kept(webpush.SUBS_FILE, before, lambda: webpush.add("iris", device(2)))
+        self.kept(webpush.SUBS_FILE, before, lambda: webpush.add("anna", device(2)))
         self.kept(webpush.SUBS_FILE, before, lambda: webpush.remove("https://fcm.googleapis.com/fcm/send/9"))
-        self.set_aside(webpush.SUBS_FILE, lambda: webpush.add("iris", device(2)))
+        self.set_aside(webpush.SUBS_FILE, lambda: webpush.add("anna", device(2)))
 
-    def send(self, answer, accounts=("iris", "jonas"), **kw):
+    def send(self, answer, accounts=("anna", "jonas"), **kw):
         """send_to() with answer(request) in place of the push services -> (result, addresses asked)"""
         asked = []
 
@@ -108,40 +108,40 @@ class PushTest(StateCase):
         return res
 
     def test_a_broken_device_does_not_hold_up_the_others(self):
-        webpush.add("iris", device(1))
+        webpush.add("anna", device(1))
         webpush.add("jonas", device(2))
         data = content(webpush.SUBS_FILE)
-        data["iris"][0]["p256dh"] = base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).rstrip(b"=").decode()   # not on the curve
+        data["anna"][0]["p256dh"] = base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).rstrip(b"=").decode()   # not on the curve
         self.write(webpush.SUBS_FILE, data)
         self.assertEqual(self.send(self.fine), (True, ["https://fcm.googleapis.com/fcm/send/2"]))
 
     def test_only_who_is_administrator_now(self):
         """Messages for administrators follow the role – not the one of the day the device was added."""
-        webpush.add("iris", device(1), admin=True)
+        webpush.add("anna", device(1), admin=True)
         webpush.add("jonas", device(2))
         webpush.add("gone", device(3), admin=True)
-        users = [{"name": "Iris", "admin": False}, {"name": "Jonas", "admin": True}]
+        users = [{"name": "Anna", "admin": False}, {"name": "Jonas", "admin": True}]
         with mock.patch.object(auth, "navidrome_users", return_value=users):
             self.assertEqual(self.send(self.fine, accounts=(), admins=True)[1], ["https://fcm.googleapis.com/fcm/send/2"])
-            self.assertEqual(self.send(self.fine, accounts=("iris", "gone"))[1], ["https://fcm.googleapis.com/fcm/send/1"])
+            self.assertEqual(self.send(self.fine, accounts=("anna", "gone"))[1], ["https://fcm.googleapis.com/fcm/send/1"])
         with mock.patch.object(auth, "navidrome_users", return_value=[]):   # not known right now: as it was
             self.assertEqual(len(self.send(self.fine, accounts=(), admins=True)[1]), 2)
 
     def test_a_new_address_replaces_the_old_one(self):
-        webpush.add("iris", device(1), lang="fr")
-        webpush.add("iris", device(2), replaces=device(1)["endpoint"])
-        self.assertEqual([x["endpoint"][-1] for x in content(webpush.SUBS_FILE)["iris"]], ["2"])
-        self.assertEqual(webpush.lang_of("iris"), "fr")
+        webpush.add("anna", device(1), lang="fr")
+        webpush.add("anna", device(2), replaces=device(1)["endpoint"])
+        self.assertEqual([x["endpoint"][-1] for x in content(webpush.SUBS_FILE)["anna"]], ["2"])
+        self.assertEqual(webpush.lang_of("anna"), "fr")
         webpush.add("jonas", device(3), replaces=device(2)["endpoint"])   # someone else's device stays
-        self.assertEqual(len(webpush.devices("iris")), 1)
+        self.assertEqual(len(webpush.devices("anna")), 1)
 
     def test_keys_that_cannot_work_are_refused(self):
         sub = device(1)
         sub["keys"]["p256dh"] = base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).rstrip(b"=").decode()
-        self.assertRaises(ValueError, webpush.add, "iris", sub)
+        self.assertRaises(ValueError, webpush.add, "anna", sub)
 
     def test_half_an_answer(self):
-        webpush.add("iris", device(1))
+        webpush.add("anna", device(1))
         webpush.add("jonas", device(2))
 
         def answer(req):
@@ -152,28 +152,28 @@ class PushTest(StateCase):
 
     def test_a_long_message_fits(self):
         """Push services take 4096 bytes – also of a text in another script."""
-        webpush.add("iris", device(1))
+        webpush.add("anna", device(1))
         sizes = []
 
         def answer(req):
             sizes.append(len(req.data))
             return self.fine(req)
         with mock.patch("urllib.request.urlopen", lambda req, timeout=None: answer(req)):
-            webpush.send_to("東京事変" * 40, "椎名林檎" * 200, accounts=["iris"])
+            webpush.send_to("東京事変" * 40, "椎名林檎" * 200, accounts=["anna"])
         self.assertLessEqual(sizes[0], 4096)
 
 
 class NotifyTest(StateCase):
     def test_what_was_reported_is_not_reported_again(self):
-        before = {f"fav|iris|{n}": dt.date.today().isoformat() for n in range(3)}
+        before = {f"fav|anna|{n}": dt.date.today().isoformat() for n in range(3)}
         self.write(notify.SENT_FILE, before)
         sent = []
-        self.kept(notify.SENT_FILE, before, lambda: notify.once("fav|iris|1", lambda: sent.append(1) or True))
+        self.kept(notify.SENT_FILE, before, lambda: notify.once("fav|anna|1", lambda: sent.append(1) or True))
         self.assertEqual(sent, [])
-        self.set_aside(notify.SENT_FILE, lambda: notify.once("fav|iris|9"))
+        self.set_aside(notify.SENT_FILE, lambda: notify.once("fav|anna|9"))
 
     def test_half_an_answer_of_the_ntfy_server(self):
-        with mock.patch("urllib.request.urlopen", side_effect=http.client.IncompleteRead(b"")):
+        with mock.patch.object(notify.STRAIGHT, "open", side_effect=http.client.IncompleteRead(b"")):
             self.assertIs(notify.send("topic", "Title", "Text", cfg=base_config()), False)
 
     def test_one_person_does_not_hold_up_the_others(self):
@@ -194,12 +194,12 @@ class NotifyTest(StateCase):
 
 class SignInTest(StateCase):
     def test_everyone_stays_signed_in(self):
-        iris = auth.make_token("iris")
+        anna = auth.make_token("anna")
         before = content(auth.SESSIONS_FILE)
         env.reset_caches()
         auth._sessions_cache.update(key=None, data={})
-        self.kept(auth.SESSIONS_FILE, before, lambda: auth.make_token("ferris"))
-        self.assertEqual(auth.read_token(iris), "iris")
+        self.kept(auth.SESSIONS_FILE, before, lambda: auth.make_token("niklas"))
+        self.assertEqual(auth.read_token(anna), "anna")
         real = Path.stat
 
         def stat(path, **k):
@@ -207,10 +207,10 @@ class SignInTest(StateCase):
                 raise OSError(errno.EIO, "Input/output error")
             return real(path, **k)
         with mock.patch.object(Path, "stat", stat):
-            self.assertEqual(auth.read_token(iris), "iris")   # the last state applies
+            self.assertEqual(auth.read_token(anna), "anna")   # the last state applies
             with contextlib.suppress(OSError):
-                auth.make_token("ferris")
-        self.assertIn(iris, [iris] if auth.read_token(iris) else [])
+                auth.make_token("niklas")
+        self.assertIn(anna, [anna] if auth.read_token(anna) else [])
 
     def test_the_secret_stays(self):
         auth._secret()
@@ -234,11 +234,11 @@ class SignInTest(StateCase):
             self.assertTrue(localadmin.configured())   # never "not set up yet"
 
     def test_passwords_and_tour(self):
-        before = {"iris": {"ok": False, "at": int(time.time())}, "jonas": {"ok": True, "at": 1}}
+        before = {"anna": {"ok": False, "at": int(time.time())}, "jonas": {"ok": True, "at": 1}}
         self.write(auth.PASSWORDS_FILE, before)
         auth._pw.update(key=None, data={})
-        self.kept(auth.PASSWORDS_FILE, before, lambda: auth.note_password("ferris", True))
-        seen = {"tour": ["ferris", "iris"], "welcome": ["iris"]}
+        self.kept(auth.PASSWORDS_FILE, before, lambda: auth.note_password("niklas", True))
+        seen = {"tour": ["niklas", "anna"], "welcome": ["anna"]}
         self.write(auth.SEEN_FILE, seen)
         auth._seen_cache.update(key=None, seen={})
         self.kept(auth.SEEN_FILE, seen, lambda: auth.mark_seen("jonas", "tour"))
@@ -265,6 +265,54 @@ class RecapTest(StateCase):
         self.snapshot({1: 100}, 1)
         self.snapshot({1: 0}, 2)
         self.assertEqual(self.snapshot({1: 2}, 3), 2)
+
+    def failing(self, name):
+        """The disk is full for this file of the account (its name starts with this)."""
+        real = rueckblick.write_atomic
+
+        def write(path, data):
+            if path.name.startswith(name):
+                raise OSError(errno.ENOSPC, "No space left on device")
+            real(path, data)
+        return mock.patch.object(rueckblick, "write_atomic", write)
+
+    def counted(self):
+        return dict(rueckblick.plays_between(self.USER, dt.date(2026, 11, 1), dt.date(2026, 12, 31))[0])
+
+    def test_a_full_disk_does_not_count_plays_again(self):
+        """Every attempt failed on the same file – the day file is small enough to fit, the counters are not."""
+        for name in ("baseline", "2026-12-", "first"):
+            with self.subTest(name):
+                env.clear_dir(rueckblick._dir(self.USER))
+                self.snapshot({1: 100, 2: 0}, 1)
+                with self.failing(name):
+                    for _ in range(3):
+                        self.assertRaises(OSError, self.snapshot, {1: 103, 2: 2}, 2)
+                    self.assertEqual(self.counted(), {})
+                self.assertEqual(self.snapshot({1: 103, 2: 2}, 2), 5)
+                self.assertEqual(self.counted(), {"r1": 3, "r2": 2})
+                self.assertEqual(self.snapshot({1: 103, 2: 2}, 3), 0)
+                self.assertEqual([p.name for p in rueckblick._dir(self.USER).glob("*next*")], [])
+
+    def test_a_first_play_file_briefly_not_readable(self):
+        self.snapshot({1: 100}, 1)
+        path = rueckblick._dir(self.USER) / "first.json"
+        self.write(path, {})
+        with unreadable(path):
+            self.assertRaises(OSError, self.snapshot, {1: 105}, 2)
+        self.snapshot({1: 105}, 2)
+        self.assertEqual(self.counted(), {"r1": 5})
+
+    def test_the_recap_page_shows_what_is_stored_while_nothing_can_be_written(self):
+        cfg = base_config()
+        user = next(p for p in cfg["personen"] if p["id"] == "jonas")["user"]
+        self.addCleanup(env.clear_dir, rueckblick._dir(user))
+        lib = Library([song("r1", plays=5)])
+        rueckblick.snapshot(user, [song("r1", plays=3)], dt.datetime(2026, 12, 1, 12))
+        with mock.patch.object(web, "load_config", lambda: cfg), mock.patch.object(web.CACHE, "get", lambda **k: lib), \
+                mock.patch.object(web.stats, "songs_for", lambda user, base, old_ok=False: lib), \
+                mock.patch.object(web, "_own_person", lambda *a, **k: None), self.failing("baseline"):
+            self.assertEqual(web.api_rueckblick({"person": "jonas"})["lastSnapshot"], config.with_offset("2026-12-01T12:00:00"))
 
     def test_the_times_of_day_stay(self):
         moments = {"v": 1, "moments": [["r1", "2026-12-19T10:00:00Z"]]}

@@ -3,9 +3,11 @@ from tests.python import env  # noqa: F401  (before app.*)
 
 import datetime as dt
 import random
+import re
+import sqlite3
 import unittest
 
-from app import rules
+from app import config, rules
 from app.navidrome import SONG_FIELDS
 from app.rules import BuildContext, Library, build_nsp
 from tests.python.factory import ARTISTS, GENRES, WORDS, base_config, iso_days_ago, random_songs, song
@@ -21,7 +23,7 @@ def ids_of(lib, rule):
 # --------------------------------------------------------------------------- naive reference evaluation
 # Written independently of Library, following the description in the handbook (docs/04-playlists.md, local
 # evaluation) and Navidrome's SQL logic: multi-valued fields = EXISTS/NOT EXISTS, columns with NULL = no match,
-# text case-insensitive, missing rating = 0. For the duration the reference knows the real length with
+# text case-insensitive for A–Z only (SQLite's LIKE), missing rating = 0. For the duration the reference knows the real length with
 # decimals (as in Navidrome's database), the song list only the truncated one (as the API).
 
 MULTI = {"artist", "albumartist", "genre"}
@@ -45,6 +47,10 @@ def days_ago(iso):
     return (dt.date.today() - dt.date.fromisoformat(iso[:10])).days
 
 
+def ref_fold(text):
+    return re.sub("[A-Z]", lambda m: m[0].lower(), text)
+
+
 def ref_match(s, rule, real_duration):
     if "all" in rule:
         return all(ref_match(s, r, real_duration) for r in rule["all"])
@@ -54,9 +60,9 @@ def ref_match(s, rule, real_duration):
     ((field, value),) = body.items()
     v = ref_value(s, field, real_duration)
     if op in ("contains", "notContains", "startsWith", "endsWith"):
-        want = value.lower()
-        test = {"contains": lambda x: want in x.lower(), "notContains": lambda x: want in x.lower(),
-                "startsWith": lambda x: x.lower().startswith(want), "endsWith": lambda x: x.lower().endswith(want)}[op]
+        want = ref_fold(value)
+        test = {"contains": lambda x: want in ref_fold(x), "notContains": lambda x: want in ref_fold(x),
+                "startsWith": lambda x: ref_fold(x).startswith(want), "endsWith": lambda x: ref_fold(x).endswith(want)}[op]
         if field in MULTI:
             hit = any(test(x) for x in v)
             return not hit if op == "notContains" else hit
@@ -308,11 +314,35 @@ class TestBuildNsp(unittest.TestCase):
                 {"isNot": {"artist": "Band X"}}, {"isNot": {"albumartist": "Band X"}},
                 {"notContains": {"title": "(Live"}}, {"notContains": {"title": "Instrumental"}},
                 {"notContains": {"title": "Karaoke"}}, {"notContains": {"title": "(Kapitel"}},
-                {"notContains": {"album": "Hörspiel"}},
+                {"notContains": {"album": "Hörspiel"}}, {"notContains": {"album": "HÖRSPIEL"}},
                 {"gt": {"duration": 45}},
                 {"is": {"missing": False}},
             ],
             "sort": "random", "limit": 100})
+
+    def test_keywords_with_accents_in_every_spelling(self):
+        """Navidrome asks SQLite, whose LIKE knows upper and lower case of A–Z only: the same songs there and here."""
+        self.assertEqual(rules.spellings("Live"), ["Live"])
+        self.assertEqual(rules.spellings("Noël"), ["Noël", "NOËL"])
+        self.assertEqual(rules.spellings("Śnieg"), ["Śnieg", "śnieg"])
+        self.assertEqual(rules.spellings("l’été"), ["l’été", "L’ÉTÉ", "L’Été"])
+        cfg = {**config.default_config(), "personen": self.cfg["personen"], "playlists": []}
+        titles = {"weihnachten": ("NOËL BLANC", "Joyeux noël", "Noël", "KOLĘDA"), "winter": ("Pada śnieg", "ŚNIEG"),
+                  "fruehling": ("FRÜHLINGSLIED", "Im frühling", "PÂQUES"),
+                  "sommer": ("L’Été indien", "L'ÉTÉ", "Un jour d'été"), None: ("Noel Smith", "Fruhling")}
+        lib = Library([song(f"{vibe}-{k}", title=t, artist=f"Band {k}", album=f"Platte {k}", rating=5)
+                       for vibe, ts in titles.items() for k, t in enumerate(ts)])
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        everywhere = ids_of(lib, {"all": build_nsp(cfg, {"welt": "*", "stil": "*", "minRating": 0}, BuildContext(lib, OCT))["all"]})
+        for vibe in ("weihnachten", "winter", "fruehling", "sommer"):
+            nsp = build_nsp(cfg, {"welt": "*", "stil": vibe, "minRating": 0}, BuildContext(lib, OCT))
+            self.assertEqual(ids_of(lib, {"all": nsp["all"]}), {f"{vibe}-{k}" for k in range(len(titles[vibe]))})
+            words = [r["contains"]["title"] for r in rules.stil_block(rules._find(cfg["stile"], vibe)) if "title" in r.get("contains", {})]
+            for s in lib.songs:
+                like = [w for w in words if db.execute("SELECT ? LIKE ?", (s["title"], f"%{w}%")).fetchone()[0]]
+                self.assertEqual(like, [w for w in words if s["id"] in ids_of(lib, {"contains": {"title": w}})])
+        self.assertEqual({x.split("-")[0] for x in everywhere}, {"None", "winter", "fruehling", "sommer"})   # Christmas is hidden
 
     def test_all_playlist_negates_separate_worlds_as_documented(self):
         nsp = self.nsp(welt="*", stil="80er", hits=True, sort="beliebt", person="familie")
@@ -381,6 +411,15 @@ class TestBuildNsp(unittest.TestCase):
         from app import config
         winter = next(s for s in config.default_config()["stile"] if s["id"] == "winter")
         self.assertTrue(rules.season_active(winter["season"], dt.date(2028, 2, 29)))
+
+    def test_season_on_the_leap_day(self):
+        """February 29 as the first or last day of a season counts as the 28th too – active every year."""
+        for season, day, active in ((["02-29", "02-29"], dt.date(2028, 2, 29), True), (["02-29", "02-29"], dt.date(2027, 2, 28), True),
+                                    (["02-29", "02-29"], dt.date(2028, 3, 1), False), (["02-29", "03-10"], dt.date(2028, 2, 29), True),
+                                    (["12-01", "02-29"], dt.date(2027, 2, 28), True), (["12-01", "02-29"], dt.date(2027, 3, 1), False)):
+            self.assertEqual(rules.season_active(season, day), active, (season, day))
+        self.cfg["stile"].append({"id": "leap", "name": "Leap day", "season": ["02-29", "02-29"]})
+        self.assertEqual(rules.resting(self.cfg, {"stil": "leap"}, dt.date(2027, 7, 1)), dt.date(2028, 2, 28))
 
     def test_person_no_gos_and_playlist_exclusions(self):
         all_ = self.nsp(welt="*", stil="*", person="jonas", excludeArtists=["Band C"], radio=None)["all"]
@@ -454,6 +493,15 @@ class TestBuildNsp(unittest.TestCase):
         self.assertEqual(nsp, {"name": "Alt", "comment": "Tuttiphon: eigene Regeln (unverändert übernommen)",
                                "public": False, "any": [{"is": {"loved": True}}], "sort": "title", "limit": 7,
                                "order": "desc"})
+
+    def test_order_of_a_taken_over_playlist(self):
+        """As taken over until one is chosen – “order” would turn that one around."""
+        def order(**fields):
+            nsp = self.nsp(rules=[{"is": {"loved": True}}], sortRaw="-year", rulesExtra={"order": "desc", "offset": 3}, person="jonas", **fields)
+            return nsp["sort"], nsp.get("order"), nsp["offset"]
+        self.assertEqual(order(), ("-year", "desc", 3))
+        self.assertEqual(order(sort="neu"), ("-dateadded", None, 3))
+        self.assertEqual(order(sort="random"), ("random", None, 3))
 
     def test_radio_without_library_uses_seeds(self):
         nsp = self.nsp(welt="*", stil="*", radio={"seed": ["Band C", "Nordwind"]}, type="mix")

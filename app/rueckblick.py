@@ -5,8 +5,9 @@ year in review, Tuttiphon regularly remembers the play counters and saves the in
   state/plays/<account>/<YYYY-MM-DD>.json   increments (song ID -> count), assigned to the listening day
   state/plays/<account>/first.json      when a song was counted for the first time (for "newly discovered")
 
-An increment noticed e.g. at 05:30 mostly belongs to the day before – so the listening day is
-"time minus 6 hours".
+Navidrome does not say when the plays of an increment happened, only that it was between two snapshots – they count for
+the day of the middle between the two minus DAY_SHIFT hours: what is noticed at 05:30 belongs to the day before, also
+when the last snapshot was taken in the evening, and a night counts for the evening it began on.
 """
 import datetime as dt
 import json
@@ -16,11 +17,12 @@ import time
 from collections import Counter, OrderedDict, defaultdict
 
 from . import rules
-from .config import STATE_DIR, load_config, read_text, slug, write_atomic
+from .config import STATE_DIR, load_config, load_env, read_text, slug, user_password, with_offset, write_atomic
 from .i18n import _, _s
 from .rules import ALL, BuildContext
 
 PLAYS_DIR = STATE_DIR / "plays"
+DAY_SHIFT = 4   # hours: what is played until 04:00 still counts for the day before (as in feedback.learn())
 _lock = threading.Lock()
 
 
@@ -75,39 +77,60 @@ def snapshot(user, songs, now=None):
         delta = {sid: c - old.get(sid, 0) for sid, c in counts.items() if c > old.get(sid, 0)}
         if delta:
             # the plays happened somewhere since the last state – they count for the day in the middle of that span
-            # (state at 05:30 or 07:00: the day before; a second state in the afternoon: today)
+            # (state at 05:30 or 07:00: the day before, also after one in the evening; a second one in the afternoon: today)
             try:
                 last = dt.datetime.fromisoformat(base.get("at") or "")
             except (TypeError, ValueError):
                 last = None
-            mid = last + (now - last) / 2 if last and last < now else now - dt.timedelta(hours=6)
+            from . import listenclock
+            if last and dt.timedelta() < now - last < dt.timedelta(days=366):
+                mid = last + (now - last) / 2 - dt.timedelta(hours=DAY_SHIFT)
+            else:   # no usable time – the clock was wrong back then, or is now: when these songs were played last
+                played = [listenclock.local_time(s.get("played")) for s in songs if s["id"] in delta]
+                mid = max(filter(None, played), default=now) - dt.timedelta(hours=6)
             day = mid.date().isoformat()
             path = folder / f"{day}.json"
             cur = _load_to_write(path, {})
             for sid, n in delta.items():
                 cur[sid] = cur.get(sid, 0) + n
-            write_atomic(path, json.dumps(cur))
             first = _load_to_write(folder / "first.json", {})
             new = {sid: day for sid in delta if old.get(sid, 0) == 0 and sid not in first}
-            if new:
-                first.update(new)
-                write_atomic(folder / "first.json", json.dumps(first))
-            from . import listenclock
-            try:   # listening clock: when these plays happened (the last one of each song) – never at the cost of the recap
-                listenclock.record(user, songs, set(delta), now)
-            except (OSError, ValueError):
-                pass
         # a song missing from the list (its folder was not mounted while Navidrome scanned) keeps its last counter –
         # otherwise all of its plays would count anew once it is back
         counts = {**{sid: c for sid, c in old.items() if sid not in there}, **counts}
         base.update(at=now.isoformat(timespec="seconds"), counts=counts)
-        write_atomic(folder / "baseline.json", json.dumps(base))
+        # everything is read and the new counters (by far the largest file) are on the disk before a play is counted;
+        # they take effect last, with a rename – so a full disk never counts the same plays again with every attempt
+        ready = folder / "baseline.next.json"
+        try:
+            write_atomic(ready, json.dumps(base))
+            if delta:
+                if new:   # before the plays: once more does no harm here
+                    write_atomic(folder / "first.json", json.dumps({**first, **new}))
+                write_atomic(path, json.dumps(cur))
+            os.replace(ready, folder / "baseline.json")
+        except BaseException:
+            ready.unlink(missing_ok=True)
+            raise
+        if delta:
+            try:   # listening clock: when these plays happened (the last one of each song) – never at the cost of the recap
+                listenclock.record(user, songs, set(delta), now)
+            except (OSError, ValueError):
+                pass
         return sum(delta.values())
 
 
 def last_snapshot(user):
     base = _load(_dir(user) / "baseline.json", None)
     return base and {"since": base.get("since"), "at": base.get("at")}
+
+
+def counted(user):
+    """From which to which day (ISO) the plays of this account are known – from its counter snapshots, before them or
+    without any from the plays the Navidrome plugin reported. None: it was never counted."""
+    snap = last_snapshot(user) or {}
+    days = [snap[k][:10] for k in ("since", "at") if snap.get(k)] + [p.stem for p in _dir(user).glob("????-??-??.json")]
+    return (min(days), max(days)) if days else None
 
 
 _ever = {}   # folder -> (signature of baseline.json and first.json, song ids)
@@ -196,7 +219,7 @@ def summary(cfg, lib, user, kind="woche", year=None):
     songs = lib.songs
     aid = lib.artist_ids()
     plays = {index[sid]: n for sid, n in per_song.items() if sid in index}
-    total = sum(plays.values())
+    total = sum(per_song.values())   # as in the days below: also songs that have left the library since
     seconds = sum((songs[i].get("duration") or 0) * n for i, n in plays.items())
 
     by_artist, by_album, artist_songs = Counter(), Counter(), defaultdict(set)
@@ -256,7 +279,7 @@ def summary(cfg, lib, user, kind="woche", year=None):
 
     return {
         "kind": kind, "title": title, "from": start.isoformat(), "to": end.isoformat(), "user": user,
-        "since": (snap or {}).get("since"), "lastSnapshot": (snap or {}).get("at"),
+        "since": (snap or {}).get("since"), "lastSnapshot": with_offset((snap or {}).get("at")),
         "totals": {"plays": total, "hours": round(seconds / 3600, 1), "songs": len(plays), "artists": len(by_artist),
                    "days": sum(1 for n in per_day.values() if n), "newSongs": len(new_ids), "newArtists": len(new_artists)},
         "topArtists": [{"name": a, "plays": n, "songs": len(artist_songs[a]), "id": aid.get(a)} for a, n in by_artist.most_common(10)],
@@ -272,21 +295,25 @@ def snapshot_all(cfg=None, base_lib=None, log=lambda *_: None):
     """Record the counter state for every person's Navidrome account (with a password)."""
     from .library import CACHE
     from .stats import songs_for
-    cfg = cfg or load_config()
+    cfg, env = cfg or load_config(), load_env()
     base = base_lib or CACHE.get()
     users = [p["user"] for p in cfg["personen"]]   # one person per account
     done = {}
     from . import listenclock
     for u in users:
-        songs = []   # without its own song list: the time of day only from the plays the plugin reported
+        songs, now = [], dt.datetime.now()   # without its own song list: the time of day only from the plugin's plays
         try:
             lib = songs_for(u, base)
             songs = lib.songs
             done[u] = snapshot(u, songs)
         except Exception as e:   # no password, or a file briefly not readable -> leave out this account this time
             log(_s("Recap: {user} skipped ({error})", user=u, error=e))
+            if user_password(env, u):
+                # only this time without its list: a day counted now would miss its plays for good, so the last days
+                # wait for the next attempt (their moments stay listenclock.KEEP_DAYS)
+                songs, now = [], now - dt.timedelta(days=30)
         try:   # the time of day for the year recap – never at the cost of the counts
-            listenclock.keep_hours(u, songs)
+            listenclock.keep_hours(u, songs, now)
         except (OSError, ValueError):
             pass
     return done

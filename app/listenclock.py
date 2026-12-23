@@ -31,7 +31,8 @@ SONG_MINUTES = 3.5           # a session lasts until its last song has played
 MORNING = (5, 10)            # a session starting from 05:00 to 09:59 is a morning one
 MIN_DAYS, MIN_WEEKS = 6, 3
 MINUTES = (15, 60)           # length of the morning mix: the usual round, within these limits
-LIVE_TOLERANCE = 120         # Navidrome's last play this close to a live one is the same play
+LIVE_TOLERANCE = 120         # Navidrome's last play this shortly before a live one is the same play – after it: until
+                             # listen.play_until(), as some players report a play with the time it ended
 _lock = threading.Lock()
 _memo = {}
 
@@ -72,8 +73,9 @@ def record(user, songs, new_ids, now=None):
     if not played:
         return
     now = now or dt.datetime.now()
-    cutoff = now - dt.timedelta(days=KEEP_DAYS)
     rows = _rows(load_to_write(_file(user), {})) + [[sid, iso] for sid, iso in played.items()]
+    # counted from the newest moment: a clock that is years ahead for a while must not cost them all
+    cutoff = min(now, max(filter(None, (local_time(iso) for _sid, iso in rows)), default=now)) - dt.timedelta(days=KEEP_DAYS)
     seen, keep = set(), []
     for sid, iso in rows:
         t = local_time(iso)
@@ -163,13 +165,18 @@ def moments(user, songs, now=None, days=DAYS):
     near = {}
     for t, sid in live + ([] if listen.is_family(user) else listen.family_moments(cutoff, user)):
         near.setdefault(sid, []).append(t)   # the family's moments on this account: not again from Navidrome
+    length = {s["id"]: s.get("duration") for s in songs if s["id"] in near}
+
+    def known(t, sid):   # the same play, known exactly from the plugin
+        within = listen.play_until(0, length.get(sid))
+        return any(-LIVE_TOLERANCE <= (t - x).total_seconds() < within for x in near.get(sid, ()))
     other = [(local_time(iso), sid) for sid, iso in
              _stored(user) + [[s["id"], s.get("played")] for s in songs if s.get("played")]]
     for t, sid, is_live in [(t, sid, True) for t, sid in live] + [(t, sid, False) for t, sid in other]:
         if t is None or t < cutoff or t > now + dt.timedelta(hours=1):
             continue
-        if not is_live and any(abs((t - x).total_seconds()) <= LIVE_TOLERANCE for x in near.get(sid, ())):
-            continue   # the same play, known exactly from the plugin
+        if not is_live and known(t, sid):
+            continue
         key = (sid, t.replace(second=0, microsecond=0))
         if key not in seen:
             seen.add(key)

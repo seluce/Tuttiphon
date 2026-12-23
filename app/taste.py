@@ -21,7 +21,7 @@ import datetime as dt
 import json
 import math
 import threading
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 
 from . import audio, feedback, ml, rueckblick, rules, soundtaste
 from .i18n import _
@@ -31,7 +31,8 @@ MIN_SIGNAL = 15          # a profile needs this many songs with a signal – oth
 SOUND_KEYS = ("energy", "arousal", "valence", "dance", "inst", "acoustic")
 FLAVOR_SOUND = 1.4       # "Your sound": the sound taste counts this much more (up to 70 % instead of 50 %)
 _lock = threading.Lock()
-_memo = {}
+_memo = OrderedDict()     # the profiles used last (MEMO_SIZE) – a small one per account, with and without exclusions
+MEMO_SIZE = 64
 
 
 def excluded(person):
@@ -128,8 +129,8 @@ def song_scores(plib, user, today=None, cfg=None, exclude=()):
 def _person_lib(cfg, base, user):
     from .stats import songs_for
     try:
-        plib = songs_for(user, base)
-    except Exception:   # noqa: BLE001 – no password, Navidrome briefly away
+        plib = songs_for(user, base, old_ok=True)
+    except Exception:   # noqa: BLE001 – no password, Navidrome away and nothing in memory
         return None
     return plib if getattr(plib, "ratings_exact", False) else None
 
@@ -147,12 +148,14 @@ def profile(cfg, base, user, today=None, exclude=()):
     key = (user.lower(), ml.lib_key(plib), today, audio._cache["stamp"], ml.stamp(), cfg_key(cfg), exclude)
     with _lock:
         out = _memo.get(key)
+        if out is not None:
+            _memo.move_to_end(key)
     if out is None:
         out = _compute(cfg, plib, user, today, exclude)
         with _lock:
-            if len(_memo) > 8:
-                _memo.clear()
             _memo[key] = out
+            while len(_memo) > MEMO_SIZE:
+                _memo.popitem(last=False)
     if out.get("enough"):   # sound taste: cached on its own, per account and day
         st = soundtaste.of(plib, user, today, lambda: song_scores(plib, user, today, cfg, exclude), variant=exclude)
         if st is not None:

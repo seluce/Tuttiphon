@@ -370,14 +370,14 @@ export default {
     '<b>Album tygodnia</b> – w każdy poniedziałek cały album, którego jeszcze nie znasz.',
   '<b>Good night</b> and <b>Good morning</b> – calming down in the evening, waking up gently in the morning.':
     '<b>Dobranoc</b> i <b>Dzień dobry</b> – wyciszenie wieczorem, łagodna pobudka rano.',
-  '<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys.':
-    '<b>Jazda autem</b> i <b>Co lubią wszyscy</b> – dla rodziny: muzyka, która podoba się wszystkim.',
+  '<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys. An administrator creates them.':
+    '<b>Jazda autem</b> i <b>Co lubią wszyscy</b> – dla rodziny: muzyka, która podoba się wszystkim. Tworzy je administrator.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'Na samym dole „Może ci się też spodobać” pokazuje zespoły, których jeszcze nie ma w bibliotece – jeśli któryś ci się spodoba, daj znać administratorowi.',
   'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.':
     '<a class="link" href="#/karte">Mapa brzmień</a> pokazuje wszystkie piosenki według brzmienia – to, co brzmi podobnie, leży blisko siebie. Dotknij punktu, aby posłuchać, podświetl to, czego słuchasz, albo obrysuj obszar i zachowaj go jako swój mix.',
   '<b>“calm kids’ songs”</b> or <b>“rock party”</b> – if something matches, <b>Create as mix</b> appears at the top.':
-    '<b>„spokojne piosenki dla dzieci”</b> albo <b>„rockowa impreza”</b> – jeśli coś pasuje, na górze pojawia się <b>Utwórz jako mix</b>.',
+    '<b>„spokojne piosenki dla dzieci”</b> albo <b>„impreza rock”</b> – jeśli coś pasuje, na górze pojawia się <b>Utwórz jako mix</b>.',
   '<b>“to fall asleep”</b>, <b>“no vocals”</b> or <b>“calm piano music”</b> – finds songs by their sound.':
     '<b>„do zasypiania”</b>, <b>„bez wokalu”</b> albo <b>„spokojna muzyka fortepianowa”</b> – znajduje piosenki po brzmieniu.',
   '<b>A line of the lyrics</b>, such as “hands up in the air” – finds the song by its words.':

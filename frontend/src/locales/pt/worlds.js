@@ -362,8 +362,8 @@ export default {
     'Passar para o construtor',
   'Switch to the builder …':
     'Passar para o construtor …',
-  'New: {describe} – {n} songs. The playlist stays the same in Navidrome.':
-    'Novo: {describe} – {n} músicas. A playlist continua igual no Navidrome.',
+  'New: {describe} – {songs}. The playlist stays the same in Navidrome.':
+    'Novo: {describe} – {songs}. A playlist continua igual no Navidrome.',
   'Switch over':
     'Mudar',
   'This vibe no longer exists – please choose another one.':
@@ -378,12 +378,14 @@ export default {
     'Seleção',
   'Choose below what goes into the playlist.':
     'Escolha abaixo o que entra na playlist.',
-  '{when}: {n} of {pool} matching songs · {bands} bands · {renew}':
-    '{when}: {n} de {pool} músicas compatíveis · {bands} bandas · {renew}',
-  '{n} matching songs by {artists} bands':
-    '{n} músicas compatíveis de {artists} bandas',
-  '{n} matching songs by {artists} bands · Navidrome shuffles {limit} of them on every load':
-    '{n} músicas compatíveis de {artists} bandas · o Navidrome baralha {limit} delas a cada carregamento',
+  '{when}: {n} of {pool} matching songs · {bands} · {renew}':
+    '{when}: {n} de {pool} músicas compatíveis · {bands} · {renew}',
+  '{n} matching song by {bands}':
+    '{n} música compatível de {bands}',
+  '{n} matching songs by {bands}':
+    '{n} músicas compatíveis de {bands}',
+  '{n} matching songs by {bands} · Navidrome shuffles {limit} of them on every load':
+    '{n} músicas compatíveis de {bands} · o Navidrome baralha {limit} delas a cada carregamento',
   'Rather few – maybe a lower selection or more music worlds?':
     'Bastante poucas – talvez uma seleção menos exigente ou mais mundos musicais?',
   'automatic':
@@ -410,10 +412,13 @@ export default {
     'meio ano',
   'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.':
     'Esta playlist ainda tem regras próprias, assumidas sem alterações. Pode alterar o nome, a pessoa, o número e a ordem – ou passá-la para o construtor, e aí tudo pode ser definido.',
+  'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – an administrator can switch it to the builder, then everything can be set.':
+    'Esta playlist ainda tem regras próprias, assumidas sem alterações. Pode alterar o nome, a pessoa, o número e a ordem – um administrador pode passá-la para o construtor, e aí tudo pode ser definido.',
   'What everyone likes – whose taste counts?':
     'Do que todos gostam – o gosto de quem conta?',
   'Songs everyone likes come up more often. Everyone’s dislikes count.':
     'As músicas de que todos gostam aparecem mais vezes. Conta aquilo de que cada um não gosta.',
+  'Everyone switches only themselves on or off – an administrator can do it for everyone.': 'Cada pessoa só se ativa ou desativa a si própria – um administrador pode fazê-lo por todas.',
   'Music world – who plays? You can pick several.':
     'Mundo musical – quem toca? Pode escolher vários.',
   'All':
@@ -432,6 +437,7 @@ export default {
     'últimos {n} dias',
   'Order':
     'Ordem',
+  'As taken over': 'Como no original',
   'Max. songs':
     'Máx. de músicas',
   'All year in the music apps, not just in season':

@@ -13,7 +13,8 @@
 Areas: ui-<file> for the interface (frontend/src/locales/de/<file>.js), srv-<file> for the server
 (app/locales/de/<file>.json), srv-extra for server texts that German writes the same (they need no German entry).
 form: empty for a text; for the plural of a count in a language with more forms (Polish) one line per form –
-"few" (2–4, 22–24 …) and "many" (0, 5–21, 25 …).
+"few" (2–4, 22–24 …) and "many" (0, 5–21, 25 …). A count that English writes the same for one and several
+(“{n} converted”) may have the two lines "one" and "other" in the other languages.
 Checks: the same {placeholders} as the English text ({Every} may stand for {every}, {owner} for {name}), the same
 markup – whole tags with their attributes (<b>, <a class="link" href="…">, <Ui icon="…">, <code>) –, the plural
 forms. Afterwards: npm run test:i18n.
@@ -153,8 +154,9 @@ def export(lang, out_dir, missing=False, root=ROOT):
             now = have.get(en)
             if missing and now:
                 continue
-            if en in plurals and lang in FORMS:
-                for form in FORMS[lang]:
+            forms = en in plurals and (FORMS.get(lang) or (isinstance(now, dict) and tuple(now)))
+            if forms:
+                for form in forms:
                     rows.append((form, en, ger, now.get(form, "") if isinstance(now, dict) else ""))
             else:
                 rows.append(("", en, ger, (now.get("other") or next(iter(now.values()), "")) if isinstance(now, dict) else now or ""))
@@ -240,14 +242,15 @@ def import_(lang, in_dir, root=ROOT):
                 continue
             got.setdefault(en, {})[form] = text
         for en, forms in got.items():
-            if en in plurals and lang in FORMS:
+            if en in plurals and (lang in FORMS or "" not in forms):
+                need = FORMS.get(lang, ("one", "other"))
                 old = entries.get(en) if isinstance(entries.get(en), dict) else {}
                 new = {**old, **{f: v for f, v in forms.items() if f}}
-                lacking = [f for f in FORMS[lang] if f not in new]
+                lacking = [f for f in need if f not in new]
                 if lacking:
                     problems.append(f"{area}: plural forms {lacking} missing – {en[:60]!r}")
                     continue
-                value = {f: new[f] for f in FORMS[lang]}
+                value = {f: new[f] for f in need}
             elif "" in forms:
                 value = forms[""]
             else:

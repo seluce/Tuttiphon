@@ -29,7 +29,7 @@
       </span>
     </button>
     <div class="ctl">
-      <button type="button" class="ib max-mobile:hidden" aria-label={t('Previous song')} onclick={prev}><Icon name="skip-back" size={18} /></button>
+      <button type="button" class="ib max-mobile:hidden!" aria-label={t('Previous song')} onclick={prev}><Icon name="skip-back" size={18} /></button>
       <button type="button" class="ib main" aria-label={player.playing ? t('Pause') : t('Play')} onclick={toggle}>
         {#if player.loading && !player.error}<Icon name="loader" size={20} class="animate-spin" />{:else}<Icon name={player.playing ? 'pause' : 'play'} size={20} />{/if}
       </button>

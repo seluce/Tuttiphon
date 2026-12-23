@@ -2,7 +2,7 @@
 <script>
   import Icon from '../../components/Icon.svelte'
   import Card from './Card.svelte'
-  import { S, changed, loadStatus } from '../../lib/state.svelte.js'
+  import { S, changed, save, loadStatus } from '../../lib/state.svelte.js'
   import { toast, confirmDialog } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
   import { t } from '../../lib/i18n.svelte.js'
@@ -19,7 +19,11 @@
   const info = $derived(S.status?.paths || {})
   const isLocked = (key) => info[key]?.source === 'docker'
 
-  const inputs = $state({ music: conf.music || '', playlists: conf.playlists || '', archive: conf.archive || '' })
+  /** what is typed – until the stored folders change (also back, when the server refuses them) */
+  const inputs = $derived.by(() => {
+    const typed = $state({ music: conf.music || '', playlists: conf.playlists || '', archive: conf.archive || '' })
+    return typed
+  })
   let result = $state({ text: '', cls: '' })
 
   const values = () => Object.fromEntries(Object.keys(LABEL).filter((k) => !isLocked(k)).map((k) => [k, inputs[k].trim()]))
@@ -42,8 +46,8 @@
     const v = values()
     for (const k of Object.keys(v)) { if (v[k]) conf[k] = v[k]; else delete conf[k] }
     changed()
-    toast(t('Storage locations saved ✓'))
-    setTimeout(() => loadStatus(), 1200)
+    if (await save()) toast(t('Storage locations saved ✓'))   // otherwise save() has said why not
+    await loadStatus()
   }
 </script>
 
@@ -68,8 +72,11 @@
           {/if}
         </div>
         {#if i.path && !i.exists}<div class="hint text-warn">{t('The folder does not exist yet – create it or choose another one.')}</div>{/if}
-        <input class="input w-full" bind:value={inputs[key]} placeholder={i.path || ''} disabled={isLocked(key)} />
+        <input class="input w-full" bind:value={inputs[key]} placeholder={i.path || ''} disabled={isLocked(key)} aria-label={label} />
         <div class="hint">{isLocked(key) ? t('Set in docker-compose.yaml as {name} – change it there.', { name: ENV_NAME[key] }) : hint}</div>
+        {#if key === 'playlists' && inputs.playlists.trim() !== (conf.playlists || '')}
+          <div class="hint">{t('Another folder: Tuttiphon creates all playlists anew there and removes the old ones – offline copies in the music apps are downloaded again.')}</div>
+        {/if}
         <div class="tiny muted ell">{t('current: {path}', { path: i.path || '–' })}</div>
       </div>
     </div>

@@ -40,6 +40,8 @@ export default {
     'Mon profil',
   'Show {n} hidden again':
     'Réafficher les {n} masquées',
+  'Show the hidden suggestion again':
+    'Réafficher la suggestion masquée',
   '{n} hidden suggestion comes back by itself after six months.':
     '{n} suggestion masquée revient d’elle-même après six mois.',
   '{n} hidden suggestions come back by themselves after six months.':
@@ -120,7 +122,7 @@ export default {
     'maintenant',
   'Sound map':
     'Carte sonore',
-  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+  'Every song of the library by sound – what sounds alike lies close together, the colors are the music worlds. Tap a dot to listen.':
     'Tous les titres de la bibliothèque selon leur son – ce qui se ressemble est proche, les couleurs sont les univers musicaux. Appuyez sur un point pour écouter.',
   'The sound map could not be loaded':
     'La carte sonore n’a pas pu être chargée',
@@ -128,9 +130,9 @@ export default {
     'Chargement de la carte sonore …',
   'No sound map yet':
     'Pas encore de carte sonore',
-  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analyzed.':
     'La carte sonore vient de l’analyse sonore par IA – elle apparaît dès que des titres sont analysés.',
-  'The sound map appears once {needed} songs are analysed – {count} so far.':
+  'The sound map appears once {needed} songs are analyzed – {count} so far.':
     'La carte sonore apparaît dès que {needed} titres sont analysés – {count} pour l’instant.',
   'The sound map is being drawn – the first time takes about a minute.':
     'La carte sonore est en cours de dessin – la première fois, cela prend environ une minute.',
@@ -216,12 +218,10 @@ export default {
     'nov.',
   'Dec':
     'déc.',
-  '{name}: {plays} plays from {songs} songs':
-    '{name} : {plays} écoutes de {songs} titres',
+  '{name}: {plays} from {songs}':
+    '{name} : {plays} de {songs}',
   'Forgotten favorites':
     'Favoris oubliés',
-  'The vibe “Favorite songs” is missing':
-    'L’ambiance « Titres favoris » est manquante',
   '“Forgotten favorites” created':
     '« Favoris oubliés » créée',
   'No plays counted yet':
@@ -258,16 +258,19 @@ export default {
     'Albums favoris',
   'Music worlds':
     'Univers musicaux',
-  '{name}: {plays} plays · {never} of {songs} songs never played':
-    '{name} : {plays} écoutes · {never} titres sur {songs} jamais écoutés',
+  '{name}: {plays} · {never} of {songs} songs never played': { one: '{name} : {plays} · {never} titre sur {songs} jamais écouté', other: '{name} : {plays} · {never} titres sur {songs} jamais écoutés' },
   'Decades':
     'Décennies',
   'Music from the {decade}: {n} plays':
     '{decade} : {n} écoutes',
+  'Music from the {decade}: {n} play':
+    '{decade} : {n} écoute',
   'Genres':
     'Genres',
   '{name}: {n} plays':
     '{name} : {n} écoutes',
+  '{name}: {n} play':
+    '{name} : {n} écoute',
   'Recently played':
     'Écoutés récemment',
   'Favorites and well-liked hits that have not played in over 90 days.':
@@ -300,8 +303,7 @@ export default {
     '{n} titre différent',
   '{n} different songs':
     '{n} titres différents',
-  '{n} newly discovered':
-    '{n} nouvellement découverts',
+  '{n} newly discovered': { one: '{n} nouvellement découvert', other: '{n} nouvellement découverts' },
   'most music on {n}':
     'le plus de musique le {n}',
   'Keep as playlist':
@@ -310,8 +312,8 @@ export default {
     'Groupe de l’année',
   'Most played':
     'Les plus écoutés',
-  '{plays} plays from {songs} songs':
-    '{plays} écoutes de {songs} titres',
+  '{plays} from {songs}':
+    '{plays} de {songs}',
   'Over the year':
     'Sur l’année',
   'Day by day':
@@ -368,8 +370,7 @@ export default {
     'Un appui ajoute ou retire le groupe. « auto » = reconnu automatiquement via la scène.',
   'Assign vibes':
     'Attribuer des ambiances',
-  '· {n} assigned':
-    '· {n} attribuées',
+  '· {n} assigned': { one: '· {n} attribuée', other: '· {n} attribuées' },
   '· only needed without matching genre tags':
     '· nécessaire seulement sans tags de genre adaptés',
   'People':
@@ -644,6 +645,8 @@ export default {
     'acoustique',
   'Saving failed: {error} – the last change was discarded.':
     'Échec de l’enregistrement : {error} – la dernière modification a été annulée.',
+  'Saving failed: {error} – discarded: {names}':
+    'Échec de l’enregistrement : {error} – annulé : {names}',
   'Undone':
     'Annulé',
   '{name} – done ✓':
@@ -652,6 +655,7 @@ export default {
     '{name} – tout n’a pas fonctionné. L’historique donne les détails.',
   'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
     'Vos modifications ne sont pas encore dans Navidrome – Tuttiphon réessaie de lui-même.',
+  'Your changes are not in Navidrome yet.': 'Vos modifications ne sont pas encore dans Navidrome.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Vos modifications sont maintenant dans Navidrome ✓ – votre appli de musique les affiche après la prochaine synchronisation',
   'Yes':

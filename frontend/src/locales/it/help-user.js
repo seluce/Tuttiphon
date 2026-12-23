@@ -370,8 +370,8 @@ export default {
     '<b>Album della settimana</b> – ogni lunedì un album intero che non conosci ancora.',
   '<b>Good night</b> and <b>Good morning</b> – calming down in the evening, waking up gently in the morning.':
     '<b>Buonanotte</b> e <b>Buongiorno</b> – rilassarsi la sera, svegliarsi con dolcezza la mattina.',
-  '<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys.':
-    '<b>In auto</b> e <b>Quello che piace a tutti</b> – per la famiglia: musica che tutti ascoltano volentieri.',
+  '<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys. An administrator creates them.':
+    '<b>In auto</b> e <b>Quello che piace a tutti</b> – per la famiglia: musica che tutti ascoltano volentieri. Le crea un amministratore.',
   'At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.':
     'In fondo, «Potrebbe piacerti anche» mostra band che non sono ancora nella libreria – se una ti piace, avvisa l\'amministratore.',
   'The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.':

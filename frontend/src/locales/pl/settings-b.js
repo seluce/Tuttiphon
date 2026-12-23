@@ -151,6 +151,8 @@ export default {
     'ty',
   'Default: {role}':
     'Domyślnie: {role}',
+  'Role of {name}':
+    'Rola: {name}',
   'You cannot change your own role':
     'Nie możesz zmienić własnej roli',
   '“Default” means: whoever is an admin in Navidrome is one here too. Changes apply on the next page the person opens.':
@@ -183,6 +185,8 @@ export default {
     'Folder, którego Navidrome używa też jako biblioteki. Tutaj powstają skonwertowane pliki i teksty.',
   'Must be inside the music folder, otherwise Navidrome does not read them. Relative = inside the music folder, e.g. “00_SmartPlaylists”.':
     'Musi być wewnątrz folderu muzyki, inaczej Navidrome ich nie wczyta. Względny = wewnątrz folderu muzyki, np. „00_SmartPlaylists”.',
+  'Another folder: Tuttiphon creates all playlists anew there and removes the old ones – offline copies in the music apps are downloaded again.':
+    'Inny folder: Tuttiphon tworzy tam wszystkie playlisty od nowa i usuwa stare – kopie offline w aplikacjach muzycznych zostaną pobrane ponownie.',
   'Archive':
     'Archiwum',
   'Where the originals go after converting. Relative = next to the music folder, e.g. “Archiv”.':
@@ -325,6 +329,8 @@ export default {
     'Jeszcze nigdy nie działało.',
   'Backed up ✓ – {size} KB':
     'Zabezpieczono ✓ – {size} KB',
+  'Backed up, but not everything could be read':
+    'Zabezpieczono, ale nie wszystko dało się odczytać',
   'Once a day, at the time of the daily refresh, Tuttiphon backs up everything that cannot be restored on its own: settings, people, music worlds and playlists, credentials, Deezer status, sound analysis, listening history for the recap and the saved original playlists. Not images and logs.':
     'Raz dziennie, o godzinie codziennego odświeżania, Tuttiphon zabezpiecza wszystko, czego nie da się samemu odtworzyć: ustawienia, osoby, światy muzyczne i playlisty, dane logowania, stan Deezer, analizę brzmienia, historię słuchania do podsumowań i zapisane oryginalne playlisty. Bez obrazów i dzienników.',
   'Back up daily':
@@ -357,6 +363,8 @@ export default {
     'Utwórz kopię teraz',
   'Latest: {when}':
     'Najnowsza: {when}',
+  'Missing from the latest backup, because Tuttiphon could not read it: {files}':
+    'Brak w najnowszej kopii, ponieważ Tuttiphon nie mógł tego odczytać: {files}',
   'Download':
     'Pobierz',
   'No backup yet.':
@@ -365,8 +373,12 @@ export default {
     'Przywróć',
   'Quit Tuttiphon or stop the Docker container.':
     'Zamknij Tuttiphon albo zatrzymaj kontener Docker.',
+  'In the data folder, rename the folder <code>state</code>, for example to <code>state.old</code> – otherwise everything played since the backup counts twice. Once everything works, it can be deleted.':
+    'W folderze danych zmień nazwę folderu <code>state</code>, na przykład na <code>state.old</code> – inaczej wszystko, czego słuchano od czasu kopii, policzy się podwójnie. Gdy wszystko działa, można go usunąć.',
   'Unpack the chosen ZIP backup into the data folder – in the container, that is the folder mounted as <code>/config</code>. Overwrite existing files.':
     'Rozpakuj wybraną kopię ZIP do folderu danych – w kontenerze to folder zamontowany jako <code>/config</code>. Nadpisz istniejące pliki.',
+  'Everything unpacked must belong to the user Tuttiphon runs as – in the container, the one from <code>user:</code> (for example <code>chown -R 1000:1000</code>).':
+    'Wszystko, co rozpakowano, musi należeć do użytkownika, jako który działa Tuttiphon – w kontenerze do tego z <code>user:</code> (na przykład <code>chown -R 1000:1000</code>).',
   'Start Tuttiphon again. After that, everyone signs in once more.':
     'Uruchom ponownie Tuttiphon. Potem każdy zaloguje się jeszcze raz.',
   'The backup contains credentials – keep it in safe places only.':
@@ -381,8 +393,7 @@ export default {
     'Sprawdź ponownie',
   'all good':
     'wszystko w porządku',
-  '… and {n} more':
-    '… i jeszcze {n}',
+  '… and {n} more': { few: '… i jeszcze {n}', many: '… i jeszcze {n}' },
   'So far {done} of {total} songs compared – the rest follows night after night.':
     'Dotąd porównano {done} z {total} piosenek – reszta noc po nocy.',
   'none so far':
@@ -458,6 +469,8 @@ export default {
     'Ta przeglądarka nie może odbierać powiadomień.',
   'Something is still missing on the server for this – the Docker container includes everything.':
     'Na serwerze czegoś jeszcze do tego brakuje – kontener Docker zawiera wszystko.',
+  'The browser could not start the background service for this. Often it does not trust the certificate of the https address.':
+    'Przeglądarka nie mogła uruchomić potrzebnej do tego usługi w tle. Często nie ufa certyfikatowi adresu https.',
   'Not possible on this device. {why}':
     'Na tym urządzeniu niemożliwe. {why}',
   'Notifications are blocked for Tuttiphon. Allow them again in the browser settings.':

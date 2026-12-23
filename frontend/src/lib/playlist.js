@@ -1,5 +1,6 @@
 // Playlist helpers: name, symbols, description, state, owners.
 import { S, findWelt, findStil, findPerson, myPerson, isFamily, weltIds } from './state.svelte.js'
+import { narrowsLibrary } from './sound.svelte.js'
 import { t, translated } from './i18n.svelte.js'
 
 /** Symbols of a playlist (music worlds + vibe) – as a list for <Mosaic marks>. */
@@ -42,6 +43,33 @@ export function ownerOrder(list) {
   return [...list].sort((a, b) => rank(a) - rank(b))
 }
 
+/** “All × Everything” allowed for this playlist? For those that choose on their own (favorite bands, recap, the morning, by
+ *  taste, from examples …) and for own rules – the same list as config._validate_config() on the server. */
+export const everythingOk = (p) => !!(p.rules || p.fav || p.review || p.together || p.radio || p.daytime || p.unheard || p.heard
+  || p.album || p.mixtape || p.episodes || p.examples || narrowsLibrary(p.sound) || (p.type === 'mix' && p.mix?.flavor === 'geschmack'))
+
+/** The playlists that go to the trash with a music world: they play no other one (paused ones too). */
+export const onlyInWelt = (id) => S.config.playlists.filter((p) => p.status !== 'papierkorb' && weltIds(p).length && weltIds(p).every((x) => x === id))
+
+/** A music world is deleted: the playlist goes on with its other worlds – without any it goes to the trash, with a vibe where
+ *  the server needs one. Changes p. */
+export function dropWelt(p, id) {
+  if (!weltIds(p).includes(id)) return
+  const rest = weltIds(p).filter((x) => x !== id)
+  p.welt = rest.length > 1 ? rest : rest[0] ?? '*'
+  if (rest.length) return
+  p.status = 'papierkorb'
+  if ((p.stil || '*') === '*' && !everythingOk(p)) p.stil = S.config.stile[0]?.id ?? '*'
+}
+
+/** A vibe is deleted: its playlists go to the trash, with a music world where the server needs one. Changes p. */
+export function dropStil(p, id) {
+  if (p.stil !== id) return
+  p.status = 'papierkorb'
+  p.stil = '*'
+  if (!weltIds(p).length && !everythingOk(p)) p.welt = S.config.welten[0]?.id ?? '*'
+}
+
 /**
  * “What everyone likes” exists only for the family, with the other people as members (at least two). Otherwise it
  * goes – and an “All × Everything” left without it becomes a mix by the own taste, as the server does. Changes x.
@@ -53,7 +81,7 @@ export function fixTogether(x) {
     if (x.together.length >= 2) return x
   }
   delete x.together
-  if (!weltIds(x).length && (x.stil || '*') === '*' && !x.radio && !x.fav && !x.review && !x.examples) {
+  if (!weltIds(x).length && (x.stil || '*') === '*' && !everythingOk(x)) {
     x.type = 'mix'
     x.mix = { ...x.mix, flavor: 'geschmack' }
   }

@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .config import STATE_DIR, load_to_write, read_text, write_atomic
+from .config import STATE_DIR, load_to_write, read_text, sandbox, write_atomic
 from .i18n import _
 
 KEYS_FILE = STATE_DIR / "push_keys.json"
@@ -231,7 +231,7 @@ def vapid_header(endpoint, contact):
 
 def send(sub, title, body, path="", tag=None):
     """-> True (delivered), "gone" (subscription expired) or False."""
-    if not push_host_ok(sub.get("endpoint")):
+    if sandbox() or not push_host_ok(sub.get("endpoint")):   # a test server has a copy of the real devices
         return False
     origin = sub.get("origin") or ""
     url = (origin + "/" + path.lstrip("/")) if origin else "/" + path.lstrip("/")

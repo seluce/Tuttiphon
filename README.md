@@ -77,9 +77,9 @@ weeks per pass. The reasoning for each choice: [Under the hood](docs/features.md
 
 ## Development
 
-Python 3 (standard library) and Node.js 22 or newer (Svelte 5, Vite, Tailwind). `npm ci`, `npm run build`, `./tuttiphon.sh`
-starts it on the PC; tests: `npm run test:py` and `npm run test:i18n`. More in the
-[technical handbook](docs/README.md) and [frontend/README.md](frontend/README.md).
+Python 3 (standard library) and Node.js 22.15 or newer (Svelte 5, Vite, Tailwind). `npm ci`, `npm run build`, `./tuttiphon.sh`
+starts it on the PC; tests: `npm run test:py`, `npm run test:js` and `npm run test:i18n`.
+More in the [technical handbook](docs/README.md) and [frontend/README.md](frontend/README.md).
 
 Translations are dictionaries in `frontend/src/locales/<lang>/` (interface) and `app/locales/<lang>/` (server). French,
 Dutch, Spanish, Italian, Portuguese and Polish were translated with AI help – corrections are very welcome as an issue

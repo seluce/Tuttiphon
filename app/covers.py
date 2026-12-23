@@ -7,24 +7,32 @@ Without Pillow only "album" (the cover of the most important album as it is) and
 Custom images ("eigenes") are also kept in state/eigene-cover/ – if Navidrome creates the playlist anew (season pause,
 trash and back), refresh_auto() uploads them again.
 """
+import copy
 import datetime as dt
+import functools
 import hashlib
 import io
 import os
 import re
+import threading
 import time
+import unicodedata
 
 from . import images, rules
-from .config import STATE_DIR, load_config, write_atomic
+from .config import STATE_DIR, all_recently_deleted, load_config, write_atomic
 from .i18n import N_, _, _s
 
 OWN_DIR = STATE_DIR / "eigene-cover"
+CHANGING = threading.Lock()   # held while an image goes to Navidrome and its choice into the configuration – both stay the same
 
 STYLES = {"format": N_("Cover of the format"), "mosaik": N_("Mosaic of album covers"), "band": N_("Band photo"),
           "farbe": N_("Gradient with band photos"), "album": N_("Album cover")}
 SIZE = 600
 FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
          "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"]
+# for the scripts DejaVu does not have: Chinese, Japanese and Korean; Thai
+OTHER_FONTS = ["/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+               "/usr/share/fonts/truetype/tlwg/Loma-Bold.ttf"]
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -40,10 +48,45 @@ def available_styles(playlist=None):
             and (k != "format" or playlist is None or format_kind(playlist))}
 
 
-def _font(size, bold=True):
-    for f in (FONTS if bold else [x.replace("-Bold", "") for x in FONTS]):
-        if os.path.exists(f):
-            return ImageFont.truetype(f, size)
+@functools.lru_cache(maxsize=16)
+def _probe(path):
+    """A font for _has() and what it draws for a character it does not have (the empty box)."""
+    font = ImageFont.truetype(path, 20, layout_engine=0)   # 0: basic (Layout.BASIC from Pillow 9.1 on)
+    return font, _drawn(font, "\U0010FFFF")
+
+
+def _drawn(font, ch):
+    mask = font.getmask(ch)
+    return mask.size, bytes(mask)
+
+
+@functools.lru_cache(maxsize=8192)
+def _has(path, ch):
+    font, box = _probe(path)
+    return ch.isspace() or _drawn(font, ch) != box
+
+
+def _font_file(text, bold=True):
+    """The font for a text: the first one here with all of its characters, otherwise the one that lacks the fewest. None:
+    Pillow's own."""
+    here = [f for f in [x if bold else x.replace("-Bold", "") for x in FONTS] + OTHER_FONTS if os.path.exists(f)]
+    return min(here, key=lambda f: sum(not _has(f, ch) for ch in set(text)), default=None)
+
+
+def _readable(text, bold=True):
+    """A text as it is drawn: without emojis (_clean()) and without characters its font does not have – instead of empty
+    boxes. Of "A · B · C" a part goes that is left empty."""
+    text = _clean(text)
+    path = _font_file(text, bold)
+    parts = (" ".join("".join(ch for ch in part if not path or _has(path, ch)).split()) for part in text.split(" · "))
+    return " · ".join(x for x in parts if x)
+
+
+def _font(size, bold=True, text=""):
+    """text: what is drawn with it – some scripts need another font."""
+    path = _font_file(text, bold)
+    if path:
+        return ImageFont.truetype(path, size)
     try:
         return ImageFont.load_default(size=size)   # Pillow ≥ 10.1
     except TypeError:
@@ -97,24 +140,63 @@ def _shade(im, strength=0.85):
     return im
 
 
-def _wrap(draw, text, font, width, max_lines=3):
-    words, lines, line = text.split(), [], ""
-    for w in words:
-        test = f"{line} {w}".strip()
-        if draw.textlength(test, font=font) <= width:
-            line = test
-        else:
-            if line:
-                lines.append(line)
-            line = w
+def _wrap(draw, text, font, width, split=False):
+    """All lines of a text. A word wider than the picture stays in one piece on a line of its own – split: it goes on in the
+    next line."""
+    lines, line = [], ""
+    for w in text.split():
+        for part in _pieces(draw, w, font, width) if split else (w,):
+            test = f"{line} {part}".strip()
+            if draw.textlength(test, font=font) <= width:
+                line = test
+            else:
+                if line:
+                    lines.append(line)
+                line = part
     if line:
         lines.append(line)
-    return lines[:max_lines]
+    return lines
+
+
+def _pieces(draw, word, font, width):
+    """A word in pieces that fit – an accent or vowel sign stays with its letter."""
+    out = [""]
+    for ch in word:
+        if out[-1] and unicodedata.category(ch)[0] != "M" and draw.textlength(out[-1] + ch, font=font) > width:
+            out.append("")
+        out[-1] += ch
+    return out
+
+
+def _fit(draw, text, sizes):
+    """sizes: [(size, how many lines it may have)], the first one the whole text fits in -> (size, font, lines). If it is too
+    long for all of them: the last one – words too long go on in the next line, and what is still left ends with “…”."""
+    width = SIZE - 72
+    for size, at_most in sizes:
+        font = _font(size, text=text)
+        found = _wrap(draw, text, font, width)
+        if len(found) <= at_most and all(draw.textlength(x, font=font) <= width for x in found):
+            return size, font, found
+    found = _wrap(draw, text, font, width, split=True)
+    if len(found) > at_most:
+        last = found[at_most - 1]
+        while last and draw.textlength(last + " …", font=font) > width:
+            last = last[:-1].rstrip()
+        found = found[:at_most - 1] + [f"{last} …".strip()]
+    return size, font, found
+
+
+def _write(draw, y, text, font, fill):
+    """A line of text, always as high as with DejaVu: some of the others leave more room above their letters and would run
+    into the next line."""
+    if getattr(font, "path", None) in OTHER_FONTS:
+        y += round(font.size * .93) - font.getmetrics()[0]
+    draw.text((36, y), text, font=font, fill=fill)
 
 
 def _fit_parts(draw, text, font, width):
-    """Shorten "A · B · C" until it fits: drop the last parts, if need be cut the first name."""
-    parts = [_clean(x).upper() for x in text.split(" · ") if _clean(x)]
+    """Shorten "A · B · C" (_readable()) until it fits: drop the last parts, if need be cut the first name."""
+    parts = text.upper().split(" · ")
     fits = lambda t: draw.textlength(t, font=font) <= width  # noqa: E731
     out = []
     for part in parts:
@@ -139,21 +221,19 @@ def _fit_parts(draw, text, font, width):
 
 def _title(im, title, subtitle, at_bottom=True):
     draw = ImageDraw.Draw(im)
-    title = _clean(title)
-    for size in (64, 56, 48, 42, 36, 30):
-        font = _font(size)
-        lines = _wrap(draw, title, font, SIZE - 72)
-        if len(lines) <= 3 and all(draw.textlength(line, font=font) <= SIZE - 72 for line in lines):
-            break
-    sub_font = _font(24)
+    title, subtitle = _readable(title), _readable(subtitle)
+    if not title:   # nothing but emojis: the bands name it
+        title, subtitle = subtitle, ""
+    size, font, lines = _fit(draw, title, [(n, 3) for n in (64, 56, 48, 42, 36, 30)])
     line_h = int(size * 1.12)
     block = len(lines) * line_h + (40 if subtitle else 0)
     y = SIZE - 40 - block if at_bottom else 48
     if subtitle:
-        draw.text((36, y), _fit_parts(draw, subtitle, sub_font, SIZE - 72), font=sub_font, fill=(232, 232, 240))
+        sub_font = _font(24, text=subtitle)
+        _write(draw, y, _fit_parts(draw, subtitle, sub_font, SIZE - 72), sub_font, (232, 232, 240))
         y += 40
     for line in lines:
-        draw.text((36, y), line, font=font, fill=(255, 255, 255))
+        _write(draw, y, line, font, (255, 255, 255))
         y += line_h
     return im
 
@@ -319,7 +399,7 @@ def _format_cover(cfg, lib, playlist, pv, title, kind):
         detail = " – ".join(x for x in (pv["topArtists"][0][0], song.get("album")) if x)
     else:
         detail = who
-    from .mixer import options
+    from .mixer import label, options
     if kind == "morning":
         rhythm = _s("{n} minutes every morning", n=options(playlist).get("minutes") or 30)
     elif rules.is_mix(playlist):   # how often it is new
@@ -329,14 +409,12 @@ def _format_cover(cfg, lib, playlist, pv, title, kind):
         rhythm = ""
     if kind == "album" and who:
         rhythm = f"{who} · {rhythm}" if rhythm else who
-    # name: as big as fits in at most two lines, bottom left; above it the details, below the rhythm
-    title = _clean(title)
-    for size in (84, 74, 64, 56, 48, 42):
-        font = _font(size)
-        lines = _wrap(draw, title, font, SIZE - 72, max_lines=3)
-        if len(lines) <= 2 and all(draw.textlength(line, font=font) <= SIZE - 72 for line in lines):
-            break
-    small, tiny = _font(26, bold=False), _font(19)
+    # name: as big as fits in at most two lines (a long one: three smaller ones), bottom left; above it the details, below
+    # the rhythm
+    size, font, lines = _fit(draw, _readable(title) or _readable(label(playlist)),
+                             [(n, 2) for n in (84, 74, 64, 56, 48, 42)] + [(n, 3) for n in (42, 36, 30)])
+    detail, rhythm = _readable(detail, bold=False), _readable(rhythm).upper()
+    small, tiny = _font(26, bold=False, text=detail), _font(19, text=rhythm)
     text_top = SIZE - 42 - (28 if rhythm else 0) - len(lines) * int(size * 1.04) - (38 if detail else 0)
     if kind == "album" and covers:   # the album itself, as big as fits above the text
         side = max(170, min(330, text_top - 74 - 18))
@@ -350,16 +428,15 @@ def _format_cover(cfg, lib, playlist, pv, title, kind):
                           blur=12, strength=120)
     y = text_top
     if detail:
-        detail = _clean(detail)
         while detail and draw.textlength(detail, font=small) > SIZE - 72:   # too long: shorten with “…”
             detail = detail[:-2].rstrip() + "…"
-        draw.text((36, y), detail, font=small, fill=(240, 236, 250))
+        _write(draw, y, detail, small, (240, 236, 250))
         y += 38
     for line in lines:
-        draw.text((36, y), line, font=font, fill=(255, 255, 255))
+        _write(draw, y, line, font, (255, 255, 255))
         y += int(size * 1.04)
     if rhythm:
-        draw.text((36, y + 6), _clean(rhythm).upper(), font=tiny, fill=_mix(bottom, (255, 255, 255), .72))
+        _write(draw, y + 6, rhythm, tiny, _mix(bottom, (255, 255, 255), .72))
     return im
 
 
@@ -410,7 +487,12 @@ def sniff(data):
 
 
 def _own_file(pid):
-    return OWN_DIR / f"{pid}.img" if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", pid or "") else None
+    """Where the custom image of a playlist is kept – a playlist taken over may have an id like “für-kinder”, its file is
+    named after a checksum of it."""
+    if not pid:
+        return None
+    plain = re.fullmatch(r"[A-Za-z0-9_-]{1,80}", pid)
+    return OWN_DIR / f"{pid if plain else 'h-' + hashlib.sha256(pid.encode()).hexdigest()[:32]}.img"
 
 
 def keep_own(pid, data):
@@ -468,17 +550,18 @@ def refresh_auto(cfg, lib, native, by_file, log=print, dropped=None):
     After an upload the image Navidrome reports and the checksum of the image are kept (cover.img, cover.hash): if
     Navidrome later reports another name – or, before a renewal, serves another image (set_by_hand()) – it was set
     there by hand and stays ({"style": "navidrome"}); none at all: it was removed there ("none"). A format cover on a
-    playlist that is no longer a format goes again (its id into `dropped`)."""
+    playlist that is no longer a format goes again (its id into `dropped`). A cover chosen meanwhile wins: nothing is
+    uploaded or deleted over it (_unchanged(), under CHANGING)."""
     changed = 0
     uploaded = []
     today = dt.date.today().isoformat()
     for p in cfg["playlists"]:
-        cv = p.get("cover") or {}
+        cv, was = p.get("cover") or {}, copy.deepcopy(p.get("cover"))
         np = by_file.get(p.get("file") or "")
         if p.get("status", "aktiv") != "aktiv" or not np:
             continue
         if cv.get("style") == "eigenes":
-            changed += _restore_own(p, cv, np, native, log)
+            changed += _restore_own(p, cv, was, np, native, log)
             continue
         if cv.get("style") == "navidrome" and cv.get("nid") and cv["nid"] != np["id"]:
             p.pop("cover", None)   # Navidrome created the playlist anew: the image set there is gone with it
@@ -492,10 +575,13 @@ def refresh_auto(cfg, lib, native, by_file, log=print, dropped=None):
             log(_s("  🖼 Cover changed in Navidrome – it stays: {name}", name=np.get("name")))
             continue
         if cv.get("style") == "format" and not format_kind(p):   # no longer a format: its cover goes again
-            try:
-                native.delete_playlist_image(np["id"])
-            except Exception:   # noqa: BLE001 – a cover must not stop the run
-                pass
+            with CHANGING:
+                if not _unchanged(p, was):
+                    continue
+                try:
+                    native.delete_playlist_image(np["id"])
+                except Exception:   # noqa: BLE001 – a cover must not stop the run
+                    pass
             p.pop("cover", None)
             if dropped is not None:
                 dropped.add(p["id"])
@@ -508,19 +594,22 @@ def refresh_auto(cfg, lib, native, by_file, log=print, dropped=None):
             sig = signature(cfg, lib, p, style)
             if sig == cv.get("sig") and cv.get("nid", np["id"]) == np["id"]:
                 continue   # unchanged (and Navidrome has not created the playlist anew)
-            fresh = next((x for x in load_config()["playlists"] if x["id"] == p["id"]), None)
-            if fresh is None or (fresh.get("cover") or {}).get("style") != cv.get("style"):
-                continue   # deleted, or another cover was chosen in the meantime
+            if not _unchanged(p, was) or _owner_unread(cfg, lib, p):
+                continue
             if set_by_hand(native, cv, np):   # the same name, another image: set in Navidrome itself – it stays
                 p["cover"] = {"style": "navidrome", "at": today, "rev": int(time.time()), "nid": np["id"]}
                 changed += 1
                 log(_s("  🖼 Cover changed in Navidrome – it stays: {name}", name=np.get("name")))
                 continue
-            data = render(cfg, lib, p, style)
-            upload(native, np["id"], data)
+            data = render(cfg, lib, p, style)   # takes a while (band photos, album covers)
+            with CHANGING:
+                if not _unchanged(p, was):
+                    continue
+                upload(native, np["id"], data)
+                served = served_digest(native, np["id"], data)
             if not cv:   # the format's own cover, the first time
                 cv = p["cover"] = {"style": style, "auto": True, "at": today}
-            cv["sig"], cv["nid"], cv["hash"] = sig, np["id"], served_digest(native, np["id"], data)
+            cv["sig"], cv["nid"], cv["hash"] = sig, np["id"], served
             cv.pop("img", None)
             uploaded.append(cv)
             changed += 1
@@ -536,17 +625,33 @@ def refresh_auto(cfg, lib, native, by_file, log=print, dropped=None):
                     cv["img"] = img
         except Exception:   # noqa: BLE001 – without it the image is only not recognized as changed by hand
             pass
-    try:   # clear away images of deleted playlists (freshly loaded, nothing just uploaded)
-        keep = {p["id"] for p in load_config()["playlists"] if (p.get("cover") or {}).get("style") == "eigenes"}
+    try:   # clear away images of deleted playlists (freshly loaded, nothing just uploaded, nothing “Undo” may bring back)
+        keep = {_own_file(p["id"]) for p in load_config()["playlists"] + all_recently_deleted()
+                if (p.get("cover") or {}).get("style") == "eigenes"}
         for f in OWN_DIR.glob("*.img"):
-            if f.stem not in keep and time.time() - f.stat().st_mtime > 3600:
+            if f not in keep and time.time() - f.stat().st_mtime > 3600:
                 f.unlink(missing_ok=True)
     except (OSError, ValueError):
         pass
     return changed
 
 
-def _restore_own(p, cv, np, native, log):
+def _unchanged(p, was):
+    """Is `was` still the cover of this playlist in the configuration? Not if it was deleted or someone has chosen another
+    cover since the run began."""
+    fresh = next((x for x in load_config()["playlists"] if x["id"] == p["id"]), None)
+    return fresh is not None and fresh.get("cover") == was
+
+
+def _owner_unread(cfg, lib, p):
+    """Can the favorites and plays a smart playlist goes by not be read right now? Then its cover would lose its bands."""
+    from . import stats
+    user = (rules.person_of(cfg, p) or {}).get("user")
+    return bool(user and not rules.is_mix(p) and rules.needs_account(rules.build_nsp(cfg, p, rules.BuildContext(lib)))
+                and stats.unread(user, lib))
+
+
+def _restore_own(p, cv, was, np, native, log):
     """Upload the custom image again when Navidrome has created the playlist anew (other ID). -> 1/0"""
     if not np or cv.get("nid") == np["id"]:
         return 0
@@ -555,7 +660,10 @@ def _restore_own(p, cv, np, native, log):
         cv["nid"] = np["id"]
         return 1
     try:
-        upload(native, np["id"], path.read_bytes())
+        with CHANGING:
+            if not _unchanged(p, was):
+                return 0
+            upload(native, np["id"], path.read_bytes())
     except Exception as e:   # noqa: BLE001 – a cover must not stop the run
         log(_s("  ⚠ Custom cover for {name}: {error}", name=np.get('name'), error=e))
         return 0

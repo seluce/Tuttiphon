@@ -4,8 +4,6 @@
   Administrators choose whose suggestions they see (All | <people>), starting with their own.
 -->
 <script module>
-  // Suggestions from the last visit – visible at once until the fresh ones arrive
-  let cache = null
   // Person filter (administrators) – kept when coming back; null = your own (else the family's, else the first)
   const remember = { filter: null }
 </script>
@@ -22,44 +20,31 @@
   import SuggestionCard from './discover/SuggestionCard.svelte'
   import Missing from './discover/Missing.svelte'
   import Matrix from './discover/Matrix.svelte'
-  import { S, isAdmin, myPerson, familyPerson, defaultOwner, findPerson, isFamily, save } from '../lib/state.svelte.js'
+  import { S, isAdmin, myPerson, familyPerson, defaultOwner, findPerson, isFamily } from '../lib/state.svelte.js'
   import { ownerOrder } from '../lib/playlist.js'
-  import { api } from '../lib/api.js'
+  import { cache, loadSuggestions, dropSuggestion } from './start/cache.svelte.js'
   import { hiddenCount, showHidden } from '../lib/discover.js'
   import { t, tn } from '../lib/i18n.svelte.js'
 
   const admin = isAdmin()
-  let sg = $state.raw(cache)
+  const sg = $derived(cache.sg)   // from the last visit (also of the start page) – until the fresh ones arrive
   let error = $state(null)
   let matrixShown = $state(false)   // compute the table only when it is first unfolded
 
-  let first = true
-  function load() {
-    const initial = first
-    first = false
-    api('/api/suggestions')
-      .then((d) => { sg = cache = d; error = null })
-      .catch((e) => { if (initial) error = e.message })
-  }
-  // Reload: on opening, after every finished run and after "Undo" (S.config is replaced then –
-  // save first, then ask, otherwise the server still has the old state)
+  const load = () => loadSuggestions().then(() => (error = null)).catch((e) => { if (!cache.sg) error = e.message })
+  // Reload: on opening, after every finished run and after "Undo" (S.config is replaced then)
   $effect(() => {
     void S.config
     void S.done
-    untrack(() => save().then(load))
+    untrack(load)
   })
-
-  /** Remove an accepted suggestion from the list. */
-  function remove(s) {
-    sg = cache = sg.filter((x) => x !== s)
-  }
 
   const items = $derived((sg || []).filter((s) => !S.config.dismissed.includes(s.key)))
   const hidden = $derived(hiddenCount())
   /** Bring hidden ones back and have them computed again right away */
   function restore() {
     showHidden()
-    save().then(load)
+    load()
   }
 
   /* Person filter (administrators, as on "Playlists"): All | you | the family | the other people */
@@ -110,15 +95,17 @@
 
   {#if sg && !error && filterPersons.length > 1}
     <div class="seg mb-1.5">
-      <button class={{ on: filter === 'alle' }} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
+      <button class={{ on: filter === 'alle' }} aria-pressed={filter === 'alle'} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
       {#each filterPersons as p (p.id)}
-        <button class={{ on: filter === p.id }} onclick={() => (filter = p.id)}><Glyph value={p.icon} size={15} />{p.name}</button>
+        <button class={{ on: filter === p.id }} aria-pressed={filter === p.id} onclick={() => (filter = p.id)}><Glyph value={p.icon} size={15} />{p.name}</button>
       {/each}
     </div>
   {/if}
 
   {#if error}
-    <Empty icon="alert" title={t('Suggestions could not be computed')} text={error} />
+    <Empty icon="alert" title={t('Suggestions could not be computed')} text={error}>
+      <button class="btn" onclick={() => { error = null; load() }}><Icon name="refresh" size={16} />{t('Try again')}</button>
+    </Empty>
   {:else if !sg}
     <Loading text={t('Looking for matching playlists in your library …')} />
   {:else if groups.length}
@@ -150,12 +137,12 @@
         {#if open}
           {const [first, more] = $derived(split(list))}
           <div class={g === 'welten' ? 'g-welt' : 'g-cards'}>
-            {#each first as s (s)}<SuggestionCard {s} onaccepted={() => remove(s)} />{/each}
+            {#each first as s (s)}<SuggestionCard {s} onaccepted={() => dropSuggestion(s)} />{/each}
           </div>
           {#if more.length}
             {#if moreOpen.includes(g)}
               <div class="g-cards mt-3.5">
-                {#each more as s (s)}<SuggestionCard {s} onaccepted={() => remove(s)} />{/each}
+                {#each more as s (s)}<SuggestionCard {s} onaccepted={() => dropSuggestion(s)} />{/each}
               </div>
             {:else}
               <button type="button" class="btn ghost mt-3" onclick={() => (moreOpen = [...moreOpen, g])}>
@@ -172,7 +159,7 @@
       : t('You already have everything that fits. More favorite worlds or bands in your profile bring new ideas.')}>
       <div class="btns justify-center">
         {#if !admin}<a class="btn" href="#/profil">{t('My profile')}</a>{/if}
-        {#if hidden}<button class="btn" onclick={restore}><Icon name="eye" size={16} />{t('Show {n} hidden again', { n: hidden })}</button>{/if}
+        {#if hidden}<button class="btn" onclick={restore}><Icon name="eye" size={16} />{tn(hidden, 'Show the hidden suggestion again', 'Show {n} hidden again')}</button>{/if}
       </div>
     </Empty>
   {/if}

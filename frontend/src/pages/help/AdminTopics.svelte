@@ -117,7 +117,7 @@
 
 {#snippet entdecken()}
   <p>{@html t('Under <a class="link" href="#/entdecken">Discover</a> the tool suggests ready-made playlists – matching your preferences, music worlds and existing playlists, mixes included. One click creates them, “Customize” opens them in the editor first, and the ✕ hides a suggestion for half a year. After that it comes back if it still fits.')}</p>
-  <p>{@html t('The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together, the colours are the music worlds. A dot opens the song, the search zooms onto a band, and an area you draw a line around becomes a mix that renews itself every week. It comes from the AI sound analysis and is drawn again when many songs were added.')}</p>
+  <p>{@html t('The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together, the colors are the music worlds. A dot opens the song, the search zooms onto a band, and an area you draw a line around becomes a mix that renews itself every week. It comes from the AI sound analysis and is drawn again when many songs were added.')}</p>
 {/snippet}
 
 {#snippet suche()}
@@ -248,7 +248,7 @@
     <li><span>{t('In Navidrome under Settings → Plugins, turn on “Tuttiphon”, enter Tuttiphon’s address in the home network and the key, and allow it all users.')}</span></li>
     <li><span>{t('Music apps that ask Navidrome for similar songs – for Instant Mix or song radio – then get them from Tuttiphon. In Symfonium, turn on “Use similar tracks for Radio Mix” for the Navidrome server (Manage media providers → the server) and choose “Sonic Analysis” for the smart queue in the player.')}</span></li>
   </Steps>
-  <p>{t('Navidrome does not say who is asking; Tuttiphon sees it from the plays and answers for the person listening – otherwise for the family, or for everyone if there is none. Songs with explicit lyrics stay out as soon as a person has kid-safe mode or is a child profile. The card shows for whom it last answered.')}</p>
+  <p>{t('For Instant Mix and radio, Navidrome says who is asking from version 0.65 on; otherwise Tuttiphon sees it from the plays. The answer is for that person – when it is unclear, for the family, or for everyone if there is none. Songs with explicit lyrics stay out as soon as a person has kid-safe mode or is a child profile. The card shows for whom it last answered.')}</p>
   <p>{t('Skips steer the smart queue at once: after two in a row it turns to another sound. Every few songs one the account has never played comes in – how often is set per person in the profile (“New songs in the queue”).')}</p>
 {/snippet}
 
@@ -282,7 +282,9 @@
   <p>{@html t('<b>Restoring</b> works by hand:')}</p>
   <Steps>
     <li><span>{t('Quit Tuttiphon or stop the Docker container.')}</span></li>
+    <li><span>{@html t('In the data folder, rename the folder <code>state</code>, for example to <code>state.old</code> – otherwise everything played since the backup counts twice. Once everything works, it can be deleted.')}</span></li>
     <li><span>{@html t('Unpack the chosen ZIP backup into the data folder – in the container, that is the folder mounted as <code>/config</code>. Overwrite existing files.')}</span></li>
+    <li><span>{@html t('Everything unpacked must belong to the user Tuttiphon runs as – in the container, the one from <code>user:</code> (for example <code>chown -R 1000:1000</code>).')}</span></li>
     <li><span>{t('Start Tuttiphon again. After that, everyone signs in once more.')}</span></li>
   </Steps>
   <p>{t('The backup contains credentials – keep it in safe places only.')}</p>

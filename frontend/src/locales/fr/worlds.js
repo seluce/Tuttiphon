@@ -254,8 +254,7 @@ export default {
     'Appuyez sur un groupe pour voir ses albums, des groupes similaires et une radio. S’il manque un groupe ou s’il est au mauvais endroit, prévenez l’administrateur.',
   'Playlists with this world':
     'Playlists avec cet univers',
-  '{names} and {n} more':
-    '{names} et {n} autres',
+  '{names} and {n} more': { one: '{names} et {n} autre', other: '{names} et {n} autres' },
   'Rebuild “{name}”?':
     'Reconstruire « {name} » ?',
   'Rebuild':
@@ -362,8 +361,8 @@ export default {
     'Passer à l’éditeur',
   'Switch to the builder …':
     'Passer à l’éditeur…',
-  'New: {describe} – {n} songs. The playlist stays the same in Navidrome.':
-    'Nouveau : {describe} – {n} titres. La playlist reste la même dans Navidrome.',
+  'New: {describe} – {songs}. The playlist stays the same in Navidrome.':
+    'Nouveau : {describe} – {songs}. La playlist reste la même dans Navidrome.',
   'Switch over':
     'Basculer',
   'This vibe no longer exists – please choose another one.':
@@ -378,12 +377,14 @@ export default {
     'Sélection',
   'Choose below what goes into the playlist.':
     'Choisissez ci-dessous ce qui entre dans la playlist.',
-  '{when}: {n} of {pool} matching songs · {bands} bands · {renew}':
-    '{when} : {n} titres sur {pool} adaptés · {bands} groupes · {renew}',
-  '{n} matching songs by {artists} bands':
-    '{n} titres adaptés de {artists} groupes',
-  '{n} matching songs by {artists} bands · Navidrome shuffles {limit} of them on every load':
-    '{n} titres adaptés de {artists} groupes · Navidrome en mélange {limit} à chaque chargement',
+  '{when}: {n} of {pool} matching songs · {bands} · {renew}':
+    '{when} : {n} titres sur {pool} adaptés · {bands} · {renew}',
+  '{n} matching song by {bands}':
+    '{n} titre adapté de {bands}',
+  '{n} matching songs by {bands}':
+    '{n} titres adaptés de {bands}',
+  '{n} matching songs by {bands} · Navidrome shuffles {limit} of them on every load':
+    '{n} titres adaptés de {bands} · Navidrome en mélange {limit} à chaque chargement',
   'Rather few – maybe a lower selection or more music worlds?':
     'Plutôt peu – peut-être une sélection moins stricte ou plus d’univers musicaux ?',
   'automatic':
@@ -410,10 +411,13 @@ export default {
     'six mois',
   'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.':
     'Cette playlist a encore ses propres règles, conservées telles quelles lors de la prise en charge. Vous pouvez changer le nom, la personne, le nombre et l’ordre – ou la passer à l’éditeur, alors tout est réglable.',
+  'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – an administrator can switch it to the builder, then everything can be set.':
+    'Cette playlist a encore ses propres règles, conservées telles quelles lors de la prise en charge. Vous pouvez changer le nom, la personne, le nombre et l’ordre – un administrateur peut la passer à l’éditeur, alors tout est réglable.',
   'What everyone likes – whose taste counts?':
     'Ce que tout le monde aime – quels goûts comptent ?',
   'Songs everyone likes come up more often. Everyone’s dislikes count.':
     'Les titres que tout le monde aime reviennent plus souvent. Ce que quelqu’un n’aime pas reste exclu.',
+  'Everyone switches only themselves on or off – an administrator can do it for everyone.': 'Chacun ne peut activer ou désactiver que soi-même – un administrateur peut le faire pour tous.',
   'Music world – who plays? You can pick several.':
     'Univers musical – qui joue ? Vous pouvez en choisir plusieurs.',
   'All':
@@ -432,6 +436,7 @@ export default {
     '{n} derniers jours',
   'Order':
     'Ordre',
+  'As taken over': 'Comme dans l’original',
   'Max. songs':
     'Titres max.',
   'All year in the music apps, not just in season':

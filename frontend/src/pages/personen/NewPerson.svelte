@@ -24,7 +24,7 @@
   import { toast } from '../../lib/overlay.svelte.js'
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
-  import { slug, uid, today, clone } from '../../lib/format.js'
+  import { slug, uid, prefixOf, today, clone } from '../../lib/format.js'
   import { plEmoji } from '../../lib/playlist.js'
   import { genreSuggestions } from '../../lib/richtungen.js'
   import { COLORS, users, pwOk, takenAccounts } from './shared.js'
@@ -36,7 +36,7 @@
   /** Navidrome accounts without a person (null = still loading) – the family's has one */
   let us = $state.raw(null)
   const p = $state({ id: '', name: '', icon: 'i:music', color: COLORS[Math.floor(Math.random() * COLORS.length)], user: '',
-    prefix: '', likes: { welten: [], stile: [], artists: [] }, dislikes: { artists: [], genres: [] } })
+    prefix: undefined, likes: { welten: [], stile: [], artists: [] }, dislikes: { artists: [], genres: [] } })
   let step = $state(0)
   let pw = $state('')
   let pwState = $state(null)
@@ -66,21 +66,24 @@
     busy = true
     try {
       if (!p.id) {   // create the first time – after "Back" only update
-        let id = slug(p.name || 'person')
+        let id = slug(p.name || 'person').slice(0, 40)
         while (findPerson(id) || id === 'neu') id += '-2'   // i18n-ignore: "neu" is the route of this assistant
         p.id = id
       }
-      p.prefix ||= `${p.name} · `
       if (pw) {   // only save a password that actually works
         const r = await api('/api/env/test', { body: { user: p.user, password: pw } }).catch((e) => ({ ok: false, error: e.message }))
         if (r.ok) await api('/api/env', { method: 'PUT', body: { [passKey(p.user)]: pw } }).catch(() => {})
         else toast(t('The password for “{user}” does not work and was not saved – enter it later in Settings.', { user: p.user }), { error: true })
       }
+      const person = { ...clone(p), prefix: p.prefix ?? prefixOf(p.name) }   // not typed: follows the name, also after “Back”
       const i = S.config.personen.findIndex((x) => x.id === p.id)
-      if (i >= 0) S.config.personen[i] = clone(p)
-      else S.config.personen.push(clone(p))
+      if (i >= 0) S.config.personen[i] = person
+      else S.config.personen.push(person)
       changed()
-      await save()
+      if (!await save() && !S.offline) {   // refused – the notice says why; the next try makes an id again
+        if (!findPerson(p.id)) p.id = ''
+        return
+      }
       loadStatus()
     } finally {
       busy = false
@@ -89,6 +92,7 @@
     sugg = null
     let list
     try { list = await api(`/api/suggestions?person=${encodeURIComponent(p.id)}`) } catch { list = [] }
+    picks.clear()   // after “Back” there may be others
     list.filter((s) => s.person === p.id && s.playlist && !s.shared).slice(0, 3).forEach((s) => picks.add(s.key))
     sugg = list
   }
@@ -116,7 +120,7 @@
   {:else}
     <div class="stepper" {@attach showChosen(step)}>
       {#each STEPS as label, i (label)}
-        <button class={{ on: i === step, done: i < step }} onclick={() => { if (i < step) step = i }}>
+        <button class={{ on: i === step, done: i < step }} aria-current={i === step ? 'step' : undefined} onclick={() => { if (i < step) step = i }}>
           <span class="n">{i < step ? '✓' : i + 1}</span>{label}
         </button>
       {/each}
@@ -164,7 +168,7 @@
             </div>
           {/if}
           <label class="f">{t('Name prefix')}
-            <input class="input" value={p.prefix || `${p.name} · `} onchange={(e) => (p.prefix = e.currentTarget.value)} />
+            <input class="input" value={p.prefix ?? prefixOf(p.name)} onchange={(e) => (p.prefix = e.currentTarget.value)} />
           </label>
         </div>
       {:else if step === 2}

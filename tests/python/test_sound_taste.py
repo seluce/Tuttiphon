@@ -64,7 +64,7 @@ def library(user="Jonas", played=None, extra=()):
     for band in BANDS:
         n, plays = played.get(band, (0, 0))
         for k in range(10):
-            songs.append(song(f"{band}-{k}", artist=band, album=f"{band} {k // 5}", plays=plays if k < n else 0))
+            songs.append(song(f"{band}-{k}", title=f"Lied {k}", artist=band, album=f"{band} {k // 5}", plays=plays if k < n else 0))
     songs += list(extra)
     return Library(songs, ratings_exact=True, user=user)
 
@@ -88,7 +88,7 @@ class SoundTasteTest(unittest.TestCase):
         self.libs = {"jonas": library("Jonas", FAMILY)}
         self.recent = {}
         patches = [
-            mock.patch.object(stats, "songs_for", side_effect=lambda user, base: self.libs[user.lower()]),
+            mock.patch.object(stats, "songs_for", side_effect=lambda user, base, old_ok=False: self.libs[user.lower()]),
             mock.patch.object(rueckblick, "plays_between", side_effect=lambda user, *a: (Counter(self.recent.get(user.lower(), {})), {})),
             mock.patch.object(classify, "song_features", return_value={}),
         ]
@@ -185,6 +185,17 @@ class TestPrototypes(SoundTasteTest):
         self.assertEqual([list(p[0]) for p in a.like], [list(p[0]) for p in b.like])
         write_vectors(vectors_for(self.libs["jonas"]))       # new state of the sound vectors: computed again
         self.assertIsNot(self.taste_of(), b)
+
+    def test_a_large_family_is_remembered(self):
+        """12 people, each also without the worlds they leave out; yesterday's go."""
+        with mock.patch.object(soundtaste, "compute", side_effect=lambda *a: object()) as computed:
+            def visit(day):
+                return [soundtaste.of(None, f"person{k}", day, dict, variant) for k in range(12) for variant in ((), ("kinder",))]
+            first = visit(TODAY)
+            self.assertEqual(visit(TODAY), first)
+            self.assertEqual(computed.call_count, 24)
+            visit(TODAY + dt.timedelta(days=1))
+        self.assertEqual({k[1] for k in soundtaste._memo}, {TODAY + dt.timedelta(days=1)})
 
     def test_too_few_songs_with_a_vector(self):
         lib = self.libs["jonas"]

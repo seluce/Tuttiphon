@@ -1,6 +1,8 @@
 {
  "The data folder {path} is not writable ({error}). In the container: create the folder for /config beforehand and give the user from “user:” (e.g. 1000:1000) write access.": "Le dossier de données {path} n’est pas accessible en écriture ({error}). Dans le conteneur : créez au préalable le dossier pour /config et donnez à l’utilisateur de « user: » (par ex. 1000:1000) le droit d’y écrire.",
+ "{path} cannot be read ({error}). The files in the data folder must belong to the user Tuttiphon runs as – in the container the one from “user:” (e.g. chown -R 1000:1000).": "{path} est illisible ({error}). Les fichiers du dossier de données doivent appartenir à l’utilisateur sous lequel Tuttiphon s’exécute – dans le conteneur, celui de « user: » (par ex. chown -R 1000:1000).",
  "Unknown key: {key}": "Clé inconnue : {key}",
+ "⚠ The password of {user} could not be stored for statistics and stars: {error}": "⚠ Le mot de passe de {user} n’a pas pu être enregistré pour les statistiques et les étoiles : {error}",
  "Only plain text values without line breaks/control characters are allowed": "Seules les valeurs en texte simple sans retours à la ligne ni caractères de contrôle sont autorisées",
  "config: '{key}' is missing": "config : '{key}' manquant",
  "config: {kind} need unique ids": "config : les {kind} nécessitent des id uniques",
@@ -128,6 +130,7 @@
  "“{account}” already belongs to a person – please choose another name.": "« {account} » appartient déjà à une personne – veuillez choisir un autre nom.",
  "Navidrome could not create the account: {error}": "Navidrome n’a pas pu créer le compte : {error}",
  "Navidrome already has an account “{account}” – please choose another name.": "Navidrome a déjà un compte « {account} » – veuillez choisir un autre nom.",
+ "{key} is set in docker-compose.yaml or as an environment variable – please choose another account name.": "{key} est défini dans docker-compose.yaml ou comme variable d’environnement – veuillez choisir un autre nom de compte.",
  "Family set up: Navidrome account {account}": "Famille configurée : compte Navidrome {account}",
  "Could not load the accounts from Navidrome: {error}": "Impossible de charger les comptes depuis Navidrome : {error}",
  "Navidrome has no account “{account}”.": "Navidrome n’a pas de compte « {account} ».",

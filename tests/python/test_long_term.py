@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from app import config, deezer, feedback, langzeit, library, liedtext, navidrome, playlists, stats
+from app import audio, config, deezer, feedback, langzeit, library, liedtext, navidrome, playlists, stats
 from app.rules import Library
 from tests.python.factory import base_config, song
 
@@ -109,6 +109,33 @@ class LongTermMaintenanceTest(unittest.TestCase):
         self.assertEqual(out["songs"], 1)
         self.assertEqual(set(deezer.load_state()["songs"]), {"s1"})
         self.assertEqual(set(json.loads(self.fb.read_text())), {"s2"})
+
+    def test_whose_stars_they_are_is_known_for_a_year(self):
+        """An album on a disk that is not connected for weeks: Navidrome gives the songs their stars back with it."""
+        self.addCleanup(audio.STATE_FILE.unlink, missing_ok=True)
+        deezer.save_state({"version": 1, "songs": {"s1": {"r": 300000, "s": 2, "u": {"niklas": 2}},
+                                                   "x1": {"r": 90000, "s": 1, "u": {"niklas": 1}},
+                                                   "x2": {"r": 90000, "s": 1, "u": {}}}})
+        audio.save({"songs": {"s1": {"e": 0.5}, "x1": {"e": 0.5}, "x2": {"e": 0.5}}})
+        found = []
+        for week in range(8):
+            found.append(langzeit.run(self.lib, log=lambda *_: None, today=TODAY + dt.timedelta(weeks=week))["songs"])
+        self.assertEqual(found, [0, 0, 0, 0, 0, 2, 0, 0])                  # said once
+        self.assertEqual(set(json.loads(audio.STATE_FILE.read_text())["songs"]), {"s1"})
+        self.assertEqual(set(deezer.load_state()["songs"]), {"s1", "x1"})
+        back = Library([*self.lib.songs, song("x1", rating=1)], user="niklas")
+        self.assertEqual(feedback.manual_dislikes(back, "niklas"), set())   # not by hand: it stays in the mixes …
+        entries, nav = deezer.load_state()["songs"], mock.Mock()
+        result = dict.fromkeys(("processed", "found", "notFound", "kept", "set"), 0)
+        deezer._apply(back.songs[-1], 700000, entries, {"niklas": (nav, {"x1": 1})}, "refresh", False, False, result,
+                      lambda *_: None)
+        self.assertEqual((result["kept"], result["set"], nav.set_rating.call_count), (0, 1, 1))   # … and follows its rank
+        found = []
+        for week in range(8, 55):
+            found.append(langzeit.run(self.lib, log=lambda *_: None, today=TODAY + dt.timedelta(weeks=week))["songs"])
+        self.assertEqual((sum(found), found.index(1)), (1, 53 - 8))         # after a year for good
+        self.assertEqual(set(deezer.load_state()["songs"]), {"s1"})
+        self.assertEqual(json.loads(langzeit.STATE_FILE.read_text())["missing"], {})
 
     def test_nothing_forgotten_when_library_is_suspiciously_small(self):
         deezer.save_state({"version": 1, "songs": {f"s{k}": {} for k in range(10)}})

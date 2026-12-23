@@ -9,7 +9,7 @@
   import Bars from './Bars.svelte'
   import { openArtist } from '../../lib/artist.js'
   import { go } from '../../lib/router.svelte.js'
-  import { fmt, relTime } from '../../lib/format.js'
+  import { fmt, plural, relTime } from '../../lib/format.js'
   import { compact, MONTHS, dayLabel } from './util.js'
   import Icon from '../../components/Icon.svelte'
   import { api } from '../../lib/api.js'
@@ -43,9 +43,8 @@
   const colLabel = (x, i) => (year ? MONTHS[i]
     : kind === 'woche' ? dayLabel(x.key, { weekday: 'short' })
       : i % 5 === 0 || i === d.series.length - 1 ? dayLabel(x.key, { day: 'numeric', month: 'numeric' }) : '')
-  const colTitle = (x, i) => t('{name}: {n} plays', {
+  const colTitle = (x, i) => tn(x.n, '{name}: {n} play', '{name}: {n} plays', {
     name: year ? `${MONTHS[i]} ${x.key.slice(0, 4)}` : dayLabel(x.key, { weekday: 'long', day: 'numeric', month: 'long' }),
-    n: fmt(x.n),
   })
 </script>
 
@@ -67,7 +66,7 @@
       {@render fact(t('{n} of music'), `${fmt(Math.round(tot.hours))} h`)}
       {@render fact(tword(tot.artists, '{n} band', '{n} bands'), fmt(tot.artists))}
       {@render fact(tword(tot.songs, '{n} different song', '{n} different songs'), fmt(tot.songs))}
-      {#if tot.newSongs}{@render fact(t('{n} newly discovered'), fmt(tot.newSongs))}{/if}
+      {#if tot.newSongs}{@render fact(tword(tot.newSongs, '{n} newly discovered', '{n} newly discovered'), fmt(tot.newSongs))}{/if}
       {#if busiest}{@render fact(t('most music on {n}'), busiest)}{/if}
     </div>
     {#if canKeep || year}
@@ -82,7 +81,7 @@
         <div>
           <div class="eyebrow">{year ? t('Band of the year') : t('Most played')}</div>
           <b>{top.name}</b>
-          <div class="muted small">{t('{plays} plays from {songs} songs', { plays: fmt(top.plays), songs: fmt(top.songs) })}</div>
+          <div class="muted small">{t('{plays} from {songs}', { plays: plural(top.plays, 'play', 'plays'), songs: plural(top.songs, 'song', 'songs') })}</div>
         </div>
       </button>
     {/if}
@@ -149,7 +148,7 @@
       {#if d.decades.length}
         <div class="card">
           <div class="card-head"><h2>{t('Decades')}</h2></div>
-          <Bars rows={d.decades} title={(r) => t('Music from the {decade}: {n} plays', { decade: r[0], n: fmt(r[1]) })} />
+          <Bars rows={d.decades} title={(r) => tn(r[1], 'Music from the {decade}: {n} play', 'Music from the {decade}: {n} plays', { decade: r[0] })} />
         </div>
       {/if}
     </div>
@@ -175,11 +174,12 @@
 
   .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end; height: 180px; }
   .cols.dense { gap: 3px; }
-  .col { display: grid; grid-template-rows: 1fr auto; gap: 6px; height: 100%; min-width: 0; }
+  .col { display: grid; grid-template: 1fr auto / minmax(0, 1fr); gap: 6px; height: 100%; min-width: 0; }
   .cbar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; min-height: 0; }
   .cbar i { display: block; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; }
   .cv { font-size: .72rem; color: var(--text-2); text-align: center; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
-  .cl { font-size: .72rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: visible; }
+  /* one line high even without a date (all bars on one base line), centered below its bar although wider than it */
+  .cl { font-size: .72rem; color: var(--muted); min-height: 1lh; justify-self: center; white-space: nowrap; }
   @media (max-width: 900px) {
     .wrap-hero { padding: 20px; }
     .cols { height: 140px; }

@@ -13,7 +13,7 @@ Navidrome, takeover, “Keep this mix”), `app/mixer.py` (mixes), `app/feedback
 
 ```mermaid
 flowchart LR
-  UI["Interface<br>PUT /api/config"] -->|"Auto-apply, 8 s"| W
+  UI["Interface<br>PUT /api/config/changes"] -->|"Auto-apply, 8 s"| W
   D["Daily refresh<br>Update everything"] --> W
   W["Step playlists<br>playlists.write()"] -->|".nsp / .m3u"| F[("Playlist folder<br>inside the music folder")]
   W --> S["Step scan<br>Navidrome scan"]
@@ -49,7 +49,7 @@ A music world is a group of bands, extended by album series and genres.
 `welt_artists()` returns the bands of a world: first `artists`, then the scene bands (`scene_members()` →
 `autowelten.members()`: typical and recognized) without `excludedArtists`. Scene bands can only be determined with the
 library (`BuildContext.lib`); without the library only the typical or manual bands count. `auto_artists()` returns the
-scene bands that are not already included manually (for the “automatic” display).
+scene bands that are not already included manually (for the “automatic” display), `scene_artists()` all of them.
 
 The `welt` field of a playlist is either `"*"` (**All**), an ID or a **list** of IDs (several worlds whose rules are
 merged into one shared OR block). *All* means: the whole library without the worlds with `separate: true` – for each
@@ -69,7 +69,9 @@ existing mixes keep their fingerprint), so mixes are picked anew right away. Eve
 ### Vibe (`stil`)
 
 A vibe describes *what* is played. All criteria are in one OR block (`stil_block()`), filters are added as AND
-rules.
+rules. Keywords (here, of music worlds, `excludeElsewhere`, excluded titles and albums, disliked genres) that contain
+letters outside A–Z become one rule per spelling (`spellings()`: as written, lower case, capitals, capital first letter of the keyword or of
+every word – “Noël” and “NOËL”), because Navidrome ignores upper and lower case only for A–Z.
 
 | Field | Effect |
 |---|---|
@@ -85,7 +87,7 @@ rules.
 
 | Filter (`filters`) | Rule |
 |---|---|
-| `years: [from, to]` | `inTheRange year` |
+| `years: [from, to]` (only “to” entered: from 1900, for a year before that from 1) | `inTheRange year` |
 | `loved: true` | `is loved` |
 | `addedDays: n` | `inTheLast dateadded n` |
 | `notPlayedDays: n` | `notInTheLast lastplayed n` |
@@ -96,12 +98,12 @@ The groups of the bundled vibes (`app/default_config.json`): **Genre** (genre li
 album/title, e.g. dancing, sleep, summer), **Jahreszeit** (“Season”: spring, autumn, Halloween, winter, Christmas with
 `season` and `excludeElsewhere`; plus “Right for the season”), **Zeitreise** (“Time travel”: decades via `years`),
 **Spezial** (“Special”: Top hits `minRating: 4`, Favorite songs `loved`, Newly added `addedDays: 60`, Not heard in a
-while `notPlayedDays: 90` + `minRating: 3`) and **Klang** (“Sound”: Falling asleep, Calm & gentle, Good mood,
-Danceable, Running wild, Full power – only with `sound`).
+while `notPlayedDays: 90` + `minRating: 3`) and **Klang** (“Sound”: Falling asleep, Good morning, Calm & gentle, Good
+mood, Danceable, Running wild, Full power, In the background, For listening closely – only with `sound`).
 
 **Season dates.** `season_active()` compares `MM-DD` as text: if `start <= end`, the range is inclusive,
-otherwise (e.g. `["11-25", "01-06"]`) “from start or until end”. February 29 counts as February 28 – otherwise a
-winter “until `02-28`” would end a day too early in leap years. `season_soon()` checks today, in 10 and in 21 days
+otherwise (e.g. `["11-25", "01-06"]`) “from start or until end”. February 29 counts as February 28, as a day and as a
+border – otherwise a winter “until `02-28`” would end a day too early in leap years. `season_soon()` checks today, in 10 and in 21 days
 (for suggestions). `active_season_stile()` returns all vibes with an active season except the aggregate vibe itself.
 
 **Right for the season** (`kind: "season"`) builds its OR block from the `stil_block()`s of all currently active
@@ -140,6 +142,7 @@ The most important fields of an entry in `config.json → playlists` (complete l
 | `hits` | “Only the hits” |
 | `minRating` | minimum rating; overrides world and vibe |
 | `sort`, `limit`, `notPlayedDays` | sort order, maximum number, “not played for” (smart playlists only) |
+| `heard` | only songs already played or marked as favorite – “Forgotten favorites” from the [statistics](06-intelligence.md#statistics) page |
 | `minDuration` | minimum length; overrides world and setting |
 | `addArtists`, `excludeArtists` | single bands added or never included |
 | `type: "mix"`, `mix` | mix instead of smart playlist, with [options](#options) |
@@ -209,7 +212,7 @@ in this order:
 | 4 | **Dislikes** | the person's `dislikes` and the playlist's `excludeArtists` |
 | 5 | **Tidy up** | `settings.excludeTitles` + `excludeTitles` of all selected worlds (`notContains title`), the worlds' `excludeAlbums`, minimum length `gt duration` |
 | 6 | **Rating** | `any: [gt rating (n−1), is loved true]` – plus, for smart playlists, the albums of the week with songs the owner never played ([New music](#new-music-in-mixes-and-playlists-appfreshpy)) |
-| 7 | **not played** | `notInTheLast lastplayed` from `playlist.notPlayedDays` |
+| 7 | **not played** | `notInTheLast lastplayed` from `playlist.notPlayedDays`; with `playlist.heard` also `any: [gt playcount 0, is loved true]` |
 | 8 | **present** | `{"is": {"missing": false}}` – always (see below) |
 
 Then `sort` and `limit` (`playlist.limit` › `settings.limit` › 100). `_dedupe()` removes duplicate rules.
@@ -224,7 +227,8 @@ title (compared without case, accents, additions in brackets and “ - Remastere
 the vibe (`LEARN_ALBUMS` – albums its `excludeElsewhere` album or genre keywords find) and on at least twice as many of
 them as on other albums belongs to the vibe – “Silent Night” on Christmas albums, so also the “Silent Night” on a
 Celtic album, in every language without a word list. Its songs elsewhere join the vibe (`is title` in its block) and
-are hidden in all other playlists (`isNot title`), with the title exactly as in the file, as kid-safe mode does it.
+are hidden in all other playlists (`isNot title`), with the title exactly as in the file (`rules.in_files()`), as
+kid-safe mode does it.
 “Hallelujah”, which is on other albums just as often, stays everywhere. A song that another hidden vibe's keywords
 find stays there (a lantern song on Christmas compilations remains a lantern song). The queue keeps such songs
 together as well (`sonic._vibe_songs()`). The AI's Christmas theme is not used for this: it finds only one Christmas
@@ -233,6 +237,13 @@ song in five and takes calm Celtic and orchestral songs for Christmas ([Themes](
 **Live, instrumental & co.** `settings.excludeTitles` (the default includes “(Live”, “Live at”, “Unplugged”,
 “Instrumental”, “Karaoke”, “Playback”) applies in every playlist. With several worlds, the `excludeTitles` and
 `excludeAlbums` of *all* selected worlds apply to all songs of the playlist.
+
+**Subtitles and album versions.** In the song list, Navidrome appends the tag `subtitle` to the title and `albumversion` to
+the album name in brackets (“Song (Live in Paris)”, “Album (Deluxe)”), but its rules compare title and album name alone. For
+keywords that are in such an addition, `containing()` therefore also names the tag with its whole text –
+`{"isNot": {"subtitle": "Live in Paris"}}`, for a world or vibe `{"is": {"albumversion": …}}` –, at most 200 texts per keyword list
+(`APPENDED_MAX`), the most frequent first. Which texts there are comes from `library.added_texts()`; without such tags the
+`.nsp` has nothing of it. Locally, such a rule finds the songs whose title or album name ends with the addition.
 
 **Minimum length.** `playlist.minDuration`, otherwise with exactly one world its `minDuration` (or
 `settings.minDuration`), with several worlds the minimum over the worlds (each the world value or the setting),
@@ -359,7 +370,8 @@ Mixes have no sort order; their order is set by the [mixer](#selection).
 If a playlist has `rules` (takeover “unchanged”), `build_nsp()` builds nothing itself: header (name = `name`, otherwise
 `originalName`; comment `Tuttiphon: custom rules (taken over unchanged)`, `public` as for every playlist of the person – `true` for the family) + `rulesOp`
 (`all`/`any`) with the original rules + `sortRaw` + `limit` + all other original keys from `rulesExtra`
-(e.g. `order`).
+(e.g. `order`). An order chosen in the editor (`sort`) replaces `sortRaw` and `order`; “As taken over” removes it again. Only [kid-safe mode](#playlists-from-listening) adds something: `{"all": [{<rulesOp>: original rules}, isNot title …]}`.
+If only Navidrome can evaluate the original rules, all explicit titles of the library are excluded.
 
 ### Local evaluation (`Library`)
 
@@ -371,7 +383,7 @@ of Navidrome 0.64 (`persistence/criteria_sql.go`):
 |---|---|
 | multi-valued fields | `artist`, `albumartist`, `genre` are lists (tags/roles); a rule matches if one value matches |
 | negations | for multi-valued fields like `NOT EXISTS` (a song without a genre passes `notContains genre`); for columns like `NOT LIKE` (missing value = no match) |
-| text | `contains`/`startsWith`/`endsWith` case-insensitive; `is` exact |
+| text | `contains`/`startsWith`/`endsWith` ignore upper and lower case of A–Z only, as SQLite's `LIKE` does (`rules.fold()`): “NOËL” does not contain “Noël”; `is` exact |
 | rating | missing = 0 |
 | `gt duration` | Navidrome stores seconds with decimals, the API returns them truncated – hence `v + 0.999 > value` |
 | date | `inTheLast`/`notInTheLast` compare the date (first 10 characters) with today − n days. As in Navidrome (timestamp > `'YYYY-MM-DD'`), the boundary day belongs to `inTheLast` (date ≥ boundary); `notInTheLast` matches songs without a date or with a date before the boundary |
@@ -380,7 +392,10 @@ of Navidrome 0.64 (`persistence/criteria_sql.go`):
 Supported fields: `artist`, `albumartist`, `genre`, `album`, `title`, `filepath`, `year`, `duration`, `rating`,
 `loved`, `playcount`, `lastplayed`, `dateadded`. Operators: `contains`, `notContains`, `startsWith`, `endsWith`,
 `is`, `isNot`, `gt`, `lt`, `inTheRange`, `inTheLast`, `notInTheLast`. Anything else raises `ValueError` (“is not
-supported in the preview”) – for handmade rules, the takeover then shows no song count. Results are cached
+supported in the preview”); `is`/`isNot` on `subtitle` and `albumversion` only with the texts Tuttiphon wrote itself (see
+[Structure of an `.nsp`](#structure-of-an-nsp)). Rules taken over unchanged are the exception (`rules.matches()`): only Navidrome evaluates
+them then, so the takeover, the cards and the playlist page show no song count and no sample, “To review” leaves the
+playlist out and the self-check skips it; it is written and compared like any other. Results are cached
 per rule (as a JSON key, a bit mask) in the `Library` object; `all` intersects, `any` unites. A rule part is not
 tested song by song but looked up in an index of the field's distinct values (value → songs, lowercased text →
 songs), built once per field – a band rule takes microseconds, so music worlds with hundreds of bands cost little.
@@ -389,10 +404,15 @@ depend on the account (bands, genres, album, title, year, length, date added –
 days”) – see [Statistics](06-intelligence.md#statistics).
 
 **Accuracy.** The shared song list is neutral (see [Library cache](#library-cache-applibrarypy)): read via the admin
-account with the average rating as an approximation (`ratings_exact: false`) and nobody's favorites. Preview and song
-counts of smart playlists compute on it – Navidrome uses the owner's stars and favorites. Mixes compute from their
-person's point of view (`mixer.person_lib()`: the song list of the person's account when its password is stored,
-`ratings_exact: true`).
+account with the average rating as an approximation (`ratings_exact: false`), without anyone's favorites and plays. Preview
+and song counts of smart playlists compute on it – Navidrome uses the owner's stars and favorites. Where that would be
+plainly wrong – rules on plays or favorites, `needs_account()` –, the owner's own list decides (`mixer.owner_lib()`):
+`owner_matches()` for the preview with sample, bands and cover, the counts, the suggestions, “Appears in” of the song window and
+the playlists of the band window (the rows shown still come from the shared list, with everyone's average stars), as well as the
+fixed copy and the notes about few songs and about playlists nobody listens to. While it is not known (no password), the preview
+of a rule on plays counts as if nothing had been played, for one that needs plays or favorites there is none (`count: null`); the fixed copy and the
+notes do nothing. Both notes also look at the owner's list before the average stars alone bring them up. Mixes compute from their person's point of view (`mixer.person_lib()`: the song list
+of the person's account when its password is stored, `ratings_exact: true`).
 
 **Functions built on this:**
 
@@ -400,10 +420,12 @@ person's point of view (`mixer.person_lib()`: the song list of the person's acco
 |---|---|
 | `preview()` | name, song count, limit, `nsp`, top artists, cover, main color, sample (with tempo/mood from the sound analysis) and `summary()`. For mixes exactly the current selection (`mixer.pick()`), plus `pool` = size of the pool |
 | `count()` | song count of a playlist (incl. sound filter) |
-| `matrix()` | song count for every combination world × vibe (incl. *All*/*Everything*, without *All* × *Everything*), without a person (neutral: no one's dislikes); plus the active seasons |
+| `too_few()` | are that many songs (< 15) worth a note (“To review”, playlist page, editor, assistant)? Not for formats that may be small (recap, episodes, album of the week, mixtape), playlists whose songs come and go by themselves (`moving()`), a resting playlist or “Right for the season” between the seasons |
+| `moving()` | do songs leave a playlist by themselves – once they are played or some time after they were added? New from the favorite bands, `notPlayedDays` on the playlist, `notPlayedDays`, `neverPlayed` or `addedDays` of its vibe, rules taken over with `inTheLast`/`notInTheLast` or on `lastplayed`/`playcount` |
+| `matrix()` | song count for every combination world × vibe (incl. *All*/*Everything*, without *All* × *Everything*), without a person (neutral: no one's dislikes; vibes on favorites: `null`, not known); plus the active seasons |
 | `similar_artists()` | bands without a world that fit a world by genre (TF-IDF cosine: rare genres count more; ≥ 5 songs; threshold 0.35; a world genre found in the name of a band genre counts at least 0.9) |
 | `untagged_artists()` | bands with ≥ 5 songs of which ≥ 80 % have no genre |
-| `library_index()` | artists, genres, albums, formats, MP3 albums, favorites, played songs |
+| `library_index()` | artists, genres, albums, songs, formats, MP3 albums |
 
 ## Writing and sync (`app/playlists.py`)
 
@@ -413,6 +435,15 @@ person's point of view (`mixer.person_lib()`: the song list of the person's acco
 [Operations](08-operations.md)) – but only if it is **inside the music folder**, because Navidrome only reads playlists there.
 Otherwise `<music folder>/00_SmartPlaylists` applies. If the folder is missing, `write()` creates it (provided the music
 folder exists).
+
+**Another playlist folder** (setting or `PLAYLIST_DIR`): the next run writes every playlist there and removes its own files from
+the folder before; the sync then deletes their Navidrome playlists. For Navidrome these are new playlists with new IDs –
+music apps download offline copies again. `managed_playlists.json` remembers the folder, seen from the music folder: if only
+the mount point of the music changes, it stays the same. It also remembers the music folder: if that
+setting moves up or down while the playlist folder is still the same one on the disk (`Music/00_SmartPlaylists` in `/nas` is
+`00_SmartPlaylists` in `/nas/Music`), nothing moves and every playlist keeps its ID (`_seen_from()`). Handmade files stay where they are, and so does the old copy of a
+playlist that could not be written yet. While another Tuttiphon reports from the old folder (`.tuttiphon/`, at most 3 minutes old),
+nothing is removed there – the next run does it.
 
 On the NAS share, writing happens exclusively with `write_atomic()` (temporary file, permissions explicitly 664,
 then rename) and reading with retries (`read_text()`); the rename changes the folder time, so
@@ -426,28 +457,35 @@ its name, rules or person change – in Navidrome and the music apps it stays th
 `plan()` goes through all active playlists and assigns missing file names:
 
 1. If the extension no longer matches the type (`.nsp` ↔ `.m3u`, e.g. a smart playlist became a mix), `file` is removed
-   – a new file is created, and `write()` cleans up the old one.
+   – a new file is created, and `write()` cleans up the old one (also the handmade original of a takeover it had not
+   written yet, after backing it up).
 2. If the playlist already had a file before (according to `managed_playlists.json`), it is reused.
 3. Otherwise: `settings.filePrefix` (default `Auto – `) + sanitized name + extension, e.g.
    `Auto – Kinder · Tanzen & Toben.nsp`. Invalid characters become `-`, the name is shortened to 180 bytes.
    On a collision with assigned, handmade or foreign files, ` (2)`, ` (3)` … is appended; an existing
    file with the Tuttiphon marker that belongs to no playlist (e.g. after an aborted run) is
    reused.
+4. If two playlists name the same file, the one written last (`managed_playlists.json`) keeps it, the other one gets a new one.
 
 The file name is set on the first write and carried into the configuration by the run
-(`tasks._step_playlists`). After that, only the server maintains `file` (see [Fields owned by the server](#fields-owned-by-the-server)).
+(`tasks._step_playlists`) – unless another playlist there has it by now (a deleted one brought back during the run): then the
+next run assigns a new one. After that, only the server maintains `file` (see [Fields owned by the server](#fields-owned-by-the-server)).
 
 ### `state/managed_playlists.json`
 
 ```json
 {
   "current": {"Auto – Kinder · Tanzen & Toben.nsp": "kinder-tanzen", "Auto – Daily Mix · Kinder.m3u": "mix-kinder"},
-  "ever": ["Auto – Daily Mix · Kinder.m3u", "Auto – Kinder · Tanzen & Toben.nsp"]
+  "ever": ["Auto – Daily Mix · Kinder.m3u", "Auto – Kinder · Tanzen & Toben.nsp"],
+  "folder": "00_SmartPlaylists",
+  "music": "/music",
+  "old": {}
 }
 ```
 
 `current`: file → playlist ID for everything Tuttiphon manages after the last run. `ever`: all files
-Tuttiphon has ever written. `owned_files()` =
+Tuttiphon has ever written. `folder`: the [playlist folder](#playlist-folder) they are in, relative to the music folder; `music`: that music
+folder; `old`: folder before → its files that still have to go. `owned_files()` =
 `current` ∪ `ever` ∪ all `file` fields of the configuration. `load_managed()` sets a damaged file aside
 (`managed_playlists.defekt-<time>.json`, line in the server log) and coerces wrong types; a file that is briefly not
 readable stops the run – an empty list would make the own files look foreign
@@ -460,20 +498,31 @@ is already backed up. Everything else is considered foreign.
 ### `write()`
 
 1. `plan()` – active playlists with file name and built `.nsp`.
-2. For each playlist, generate the content (`render()`: `.nsp` as JSON with indentation 2, mix as `.m3u`).
+2. For each playlist, generate the content (`render()`: `.nsp` as JSON with indentation 2, mix as `.m3u`). An `.nsp`
+   above 90 KB is written without indentation: Navidrome reads only the first 100 KB of one (`NSP_MAX`) and otherwise
+   keeps the previous rules. If it is still longer, this playlist counts as an error and its old file stays.
    For mixes, the selection is remembered in `state/mixes.json` and in the mix history (`state/mix_history.json`).
 3. Same content as on disk → *unchanged*. Otherwise write – back up first if
    - it is a takeover without a backup (first takeover: original to `backup/`, name in `takeover.backup`), or
    - the existing file is foreign (a foreign file with the same name is never overwritten without a backup).
    Backups are named `backup/YYYY-MM-DD_HHMMSS_<file>`.
-4. An error in one playlist does not stop the others (*with errors*).
+4. An error in one playlist does not stop the others (*with errors*). Those left out because an account cannot be read
+   right now ([Person and view](#person-and-view)) and those whose file could not be written or removed (folder
+   read-only, disk full) make the step end with an error once everything else is written, so the run gets
+   [another try](05-maintenance.md#another-try-by-itself). One that cannot be built does not: no further try would
+   change that.
 5. Files from `current` or the configuration that no longer belong to an active playlist and belong to Tuttiphon
    are deleted (“removed from Navidrome”). Foreign files are left alone. If the file belongs to a taken-over
    playlist that Tuttiphon has never written (`takeover.backup` empty), `write()` first backs up the original
    to `backup/` and records the backup in `takeover.backup` – so the file counts as its own and is removed.
+   The old file of a playlist whose new one could not be written in this run stays until it is.
 6. `managed_playlists.json` is saved even after an error – otherwise the next run would create duplicates.
+7. If the playlist folder has changed, the own files (with the marker) in the one before are deleted (`_clear_old_folders()`), except
+   those of playlists that could not be written in this run. Never on a test server (`TUTTIPHON_SANDBOX`).
 
-Return value: `written`, `unchanged`, `removed`, `failed`. If all playlists fail, `write()` raises an error.
+Return value: `written`, `unchanged`, `removed`, `failed` (names), `unread` (how many of the failed ones wait for an
+account) and `unsaved` (how many of them the folder refused). If none of the playlists can be built, `write()` raises an
+error.
 `dry_run` (dry run) writes, backs up and deletes nothing and remembers no mix selection. New file names and
 `takeover.backup` are then carried into the current configuration by `tasks._step_playlists()` via `update_config()`.
 
@@ -493,18 +542,18 @@ Without this classification, the folder watch starts no `playlists` step, but it
 ([Maintenance](05-maintenance.md#folder-watch)). If the daily refresh cannot start (something is already running,
 or another instance is working), the schedule tries again in the next minute.
 
-**Auto-apply** (`web.AutoApply`, switch `settings.autoApply`, default on): every save via
-`PUT /api/config` and every takeover schedules a run in **8 seconds**; saving again postpones the time.
-When it fires: if no run is in progress and `pending_count()` says there is nothing to do (no playlist in the state *neu*,
-*geändert*, *scan* or *entfernen*, no orphaned files) → nothing. If a run is in progress, something is pending and
+**Auto-apply** (`web.AutoApply`, switch `settings.autoApply`, default on): every save of
+the configuration and every takeover schedules a run in **8 seconds**; saving again postpones the time.
+When it fires: if no run is in progress, the last one did not fail and `pending_count()` says there is nothing to do (no
+playlist in the state *neu*, *geändert*, *scan* or *entfernen*, no orphaned files) → nothing. If a run is in progress, something is pending and
 the run has only pausable steps left (`flac`, `lyrics`, `cover`, `analyse`, `deezer` – e.g. the night analysis),
 `RUNNER.pause_for()` pauses it briefly: first “Applied automatically” runs, then the rest as “… (continued)”
 ([Maintenance](05-maintenance.md#short-pause-for-an-apply-pause_for)). If the current run still writes playlists itself
 (or nothing is pending during the run) → again in 30 s. If the lock against other instances prevents a start → again in 20 s. If Navidrome is
 unreachable → again in 60 s. If the run itself fails, it is tried again after 2, 5, 15 and 60 minutes
-([Maintenance](05-maintenance.md#auto-apply)). Starting a run manually cancels the scheduled time; “Apply now” only does so
-once its run has actually started or the pause is registered (if the start fails, the scheduled time remains); “Apply now”
-also pauses a pausable run. The remaining seconds are in `/api/task` under `auto.due`,
+([Maintenance](05-maintenance.md#auto-apply)). Starting a run manually cancels the scheduled time only if it writes the playlists
+and scans itself, and “Apply now” does so, each once its run has actually started or the pause is registered (if the start
+fails, the scheduled time remains); “Apply now” also pauses a pausable run. The remaining seconds are in `/api/task` under `auto.due`,
 waiting for a running run as `auto.waiting`.
 
 ### Sync with Navidrome (`sync_navidrome()`)
@@ -513,7 +562,8 @@ Runs in the `scan` step after the Navidrome scan, via Navidrome's own REST API (
 dry run (`dry_run`), scan and sync are skipped entirely.
 
 1. `navidrome_index()`: Navidrome playlists whose file is in the playlist folder (the name of the
-   parent folder is compared), as file name → playlist.
+   parent folder is compared; what is left in a folder used before does not count, even one of the same name), as file
+   name → playlist.
 2. For each active playlist, the target values `name`, `comment`, `public` (`true` only for the family's) and – if the
    person's account exists in Navidrome – `ownerId`. Only differing fields are set via `PUT /api/playlist/{id}`. If
    the account does not exist, a warning appears in the log (“User '…' does not exist in Navidrome”) and the
@@ -524,7 +574,8 @@ dry run (`dry_run`), scan and sync are skipped entirely.
    and syncs again; it only counts as successful if nothing is missing afterwards.
 4. Navidrome playlists from the folder that belong to no active playlist, belong to Tuttiphon (file in
    `owned_files()` or comment with the marker) and whose file no longer exists are deleted in Navidrome.
-   If that fails, “⚠ …: not removed from Navidrome” appears in the log, and it continues with the next one.
+   If that fails, “⚠ …: not removed from Navidrome” appears in the log, and it continues with the next one. The same goes for
+   those of a playlist folder used before (`_drop_old_playlists()`); what could not be deleted there stays noted under `old`.
 5. Then `covers.refresh_auto()` renews designed covers (see [Covers](#covers-appcoverspy)).
 6. Finally, the self-check (`selfcheck.run()`) checks whether Navidrome shows as many songs for each playlist as
    Tuttiphon expects – deviations appear under “To review” ([Maintenance](05-maintenance.md#self-check)).
@@ -549,17 +600,26 @@ resting or deleted mixes the pool size counts (at most `mix.size`).
 | `neu` (new) | no file yet |
 | `geändert` (changed) | file content differs (for mixes: today's selection is a different one), file unreadable, takeover still without a backup, or name/visibility/owner differ in Navidrome |
 | `scan` | file matches, but Navidrome does not know the playlist yet |
-| `entfernen` (remove) | paused or in the trash, but still in Navidrome, or its own file still exists |
+| `entfernen` (remove) | paused, in the trash or out of season, but still in Navidrome, or its own file still exists |
+| `ruht` (resting) | its season is over: not in Navidrome until it begins again – from when on is in `back` ([Seasonal playlists](#seasonal-playlists-rest)) |
 | `pausiert`, `papierkorb` (paused, trash) | removed from Navidrome, the definition stays in the tool |
 | `fehler` (error) | rules cannot be built (e.g. world or vibe deleted); message in `error` |
 
-If Navidrome is unreachable, the Navidrome checks are skipped (the message is then in
-`navidromeError`, if any; `GET /api/playlists` gives users only `true`/`false` there, never the message). In addition, `status()` returns `orphans`: files from `current` that belong to no active
-playlist but still exist.
+If Navidrome is unreachable or does not answer within 15 s (after that not asked again for a minute,
+`playlists.quick_api()`, `navidrome.silent()`), the Navidrome checks are skipped (the message is then in
+`navidromeError`; `GET /api/playlists` gives users only `true`/`false` there, never the message). In addition,
+`status()` returns `orphans`: files from `current` that belong to no active playlist but still exist.
+
+**Files that belong to nobody** (`strays()`): files with the Tuttiphon marker that neither `current` nor a playlist of
+the configuration knows – playlists made after the backup that was restored (or written by another Tuttiphon with the
+same folder, so nothing removes them by itself). They stay in Navidrome without being updated and do not count as
+pending. “To review” names them; “Remove” (`POST /api/strays/remove` → `drop_strays()`) enters them in `current`: from
+then on they are orphaned files, which the next run removes. A new playlist with the same name and kind goes on with
+such a file (`plan()`).
 
 ### Rename, pause, delete, duplicate
 
-These actions only change the configuration (interface → `PUT /api/config`); the next run does the rest.
+These actions only change the configuration (interface → `PUT /api/config/changes`); the next run does the rest.
 
 | Action | What happens |
 |---|---|
@@ -567,15 +627,16 @@ These actions only change the configuration (interface → `PUT /api/config`); t
 | **Pause** | `status: "pausiert"` → `write()` deletes its own file (a takeover that was never written only after backing up the original) → the sync deletes the Navidrome playlist. The definition stays; “Reactivate” writes the same file again, and Navidrome creates the playlist with a new ID |
 | **Trash** | like pausing, plus `deletedAt`; “Restore” removes `deletedAt` again |
 | **Delete permanently** | the entry disappears from the configuration; a file that still exists is in `current` and is removed on the next run |
-| **Pause from “To review”** | `pause`/`pauseAll`: playlists from which no song has played on any account for 90 days (`suggest.unused_playlists()` – only once the recap has been counting that long, only for playlists that old, never for seasonal playlists), with “Undo”; duplicate playlists of the same person with exactly the same selection are reported by `duplicate_playlists()` – all fields that select or order are compared (`suggest.CONTENT_FIELDS`, lists regardless of order) |
+| **Pause from “To review”** | `pause`/`pauseAll`: playlists from which no song has played on any account for 90 days (`suggest.unused_playlists()` – only once the recap has been counting the account of its person that long, up to the last 14 days (`COUNTED_DAYS`; the family's playlists: every person's account – `rueckblick.counted()`, also plays from the Navidrome plugin), only for playlists that old, judged by the songs their owner gets, never for seasonal playlists, “Right for the season” and those that lose their songs by themselves, `rules.moving()`), with “Undo”; duplicate playlists of the same person with exactly the same selection are reported by `duplicate_playlists()` – all fields that select or order are compared (`suggest.CONTENT_FIELDS`, lists regardless of order) |
 | **Empty trash** | on the Playlists page: like “Delete permanently” for all playlists the trash currently shows (with filter by person and search; users only their own), after a confirmation and with “Undo” (`purgeAll()`) |
-| **Duplicate** | only in the interface: copy without `file`, `takeover`, `cover`, `deletedAt`, with a new ID and the name “… (copy)”, for your own person (`myPerson()`; administrators without one: `defaultOwner()` – the family, otherwise the first person) – gets its own file |
-| **Undo** | restores the previous state including `file`; the playlist ends up in its old file again |
+| **Duplicate** | only in the interface (“What everyone likes” only for administrators): copy without `file`, `takeover`, `cover`, `deletedAt`, with a new ID and the name “… (copy)”, for your own person (`myPerson()`; administrators without one: `defaultOwner()` – the family, otherwise the first person) – gets its own file |
+| **Undo** | restores the previous state including `file`; the playlist ends up in its old file again. The `cover` comes from the server, which remembers a deleted playlist for ten minutes (`config.recently_deleted()`, in memory) – and so do, when a user brings one back, the rules of a taken-over playlist and the people of “What everyone likes” ([Security](07-security.md#writing-merge_user_changes)). Refused by the server, “Undo” says so instead of “Undone” |
 
 ### Fields owned by the server
 
 `config.merge_server_fields()` protects the fields `file`, `takeover` and `cover` when saving from the interface:
-for existing playlists, the server's state always applies; `cover` from the interface is discarded. Only for
+for existing playlists, the server's state always applies; `cover` from the interface is discarded (a playlist brought back
+by “Undo” within ten minutes gets the one it had, if it still belongs to the same person). Only for
 new playlists (or playlists brought back via undo) is `file` taken from the interface – only a plain
 file name that no other playlist uses and that is not a handmade file in the playlist folder
 ([Security](07-security.md#playlist-file-names)). `file` and
@@ -584,8 +645,12 @@ file name that no other playlist uses and that is not a handmade file in the pla
 ### Taking over handmade playlists (`takeover`)
 
 `handmade()` lists `.nsp` files in the playlist folder that are not in `owned_files()` and carry no Tuttiphon marker
-(broken files appear with empty content). They appear under “To review”; they are only touched
+(broken files appear with empty content). As in Navidrome a file may contain comments (`//` up to the end of the line,
+`/* … */`; `read_nsp()`). They appear under “To review”; they are only touched
 after a takeover. Handmade `.m3u` files are not recognized.
+
+Without readable rules (neither `all` nor `any` holds one, the file is damaged or cannot be read right now) preview and
+takeover are refused, file and configuration stay as they are.
 
 `takeover_preview()` shows the song count of the original rules (local; `null` if they cannot be recomputed) and
 a guessed mapping. `takeover(cfg, file, mode, person=…)` creates a playlist entry (ID from the name, `person` = the one
@@ -601,9 +666,11 @@ backup: null}`). In Navidrome the next sync gives it the owner and visibility of
 
 `guess_mapping()`: if the rules contain `is artist`, the world is the one with the largest share of these bands in its
 manual `artists` (at least 50 %, otherwise no mapping); without such rules *All*. Vibe = the first one
-(except the aggregate vibe) whose name occurs in the playlist name or whose album keywords (only for vibes
+(except the aggregate vibe and sound vibes, which only exist as mixes) whose name occurs in the playlist name or whose album keywords (only for vibes
 with `excludeElsewhere.albums`) are in the `contains album` rules; otherwise the one with the largest genre overlap
-(≥ 50 %). If world and vibe both remain `*`, there is no mapping. `minRating` = largest `gt rating` value + 1.
+(≥ 50 %). If world and vibe both remain `*`, there is no mapping. `minRating` = largest `gt rating` value + 1 (at most 5).
+Handmade rules may hold anything: a number instead of text counts as text, what cannot be used (`null`, an object) is
+left out – one odd file must not stop the suggestions, which ask for the mapping of every handmade playlist.
 The same function serves “Switch to the builder” in the editor (`/api/mapping`).
 
 The file and the Navidrome playlist stay the same. On the first write, `write()` backs up the original to
@@ -611,7 +678,8 @@ The file and the Navidrome playlist stay the same. On the first write, `write()`
 is paused or moved to the trash before Tuttiphon has ever written it, `write()` likewise backs up the original
 before removing the file. Only the server creates takeovers: `auth.merge_user_changes()` never accepts the fields
 `rules`, `rulesExtra`, `sortRaw`, `takeover` and `originalName` from users – existing playlists
-keep the server's state, new ones lose them.
+keep the server's state, new ones lose them. Only a copy (“Duplicate”, “Copy for me”) keeps its rules: a playlist the
+user sees has exactly the same ones (`auth.keep_known_rules()`; the preview does the same).
 
 ### “Keep this mix” (`snapshot()`)
 
@@ -619,8 +687,9 @@ Saves the current selection as a normal, fixed Navidrome playlist – without a 
 On the playlist page it is in the “…” sheet: “Keep this mix” for a mix, “Save as fixed playlist” for a smart
 playlist ([Interface](09-interface.md#playlist-page-and-playlist-cards)).
 
-- Mix: the current mix selection. Smart playlist: all matching songs (local), with sorting by
-  `dateadded`/`rating`/`lastplayed` in that order, otherwise random; at most `limit`.
+- Mix: the current mix selection. Smart playlist: all matching songs (local, on the song list of the owner's account),
+  with sorting by `dateadded`/`rating`/`lastplayed` in that order, otherwise random; at most `limit`. Without the
+  account's list (no password) the shared one serves – except for rules on plays or favorites: then the copy is refused.
 - Name `<name> – <month> <year>`, e.g. “Kinder · Tanzen & Toben – Oct 2026”.
 - Created via Subsonic `createPlaylist` (admin, POST with all song IDs), then comment
   (“Saved mix from …”), `public` (as the person's playlists: `true` only for the family) and owner (the person's
@@ -661,6 +730,8 @@ account, in “Your sound” 70%.
 
 `mix_day()`: the mix day changes at the time of the daily refresh (`settings.dailyAt`, default 05:30), not
 at midnight – otherwise all mixes would be “changed” at night. With `dailyMode = "aus"` (off) it changes at midnight.
+It never goes back: if the time is set to later in the day (or the refresh is turned on before it), the day stays today as
+soon as `state/mixes.json` holds an edition of today – otherwise yesterday's selection would return to Navidrome.
 `period_start()` turns it into the first day of the period: the mix day, the Monday of the week or the first of the month.
 
 ### Selection
@@ -673,7 +744,11 @@ at midnight – otherwise all mixes would be “changed” at night. With `daily
    played from it since (“Discovered”), a star Deezer set anew or a sound measured since do not change it; only a song
    no longer in the library, rated 1 star by hand since (`_never()`) or taken out by kid-safe mode (`rules.rude()`, when
    `rules.kid_safe()`) leaves it (`select(…, keep=…)`). So the file in Navidrome and the state on the page stay
-   “current” until the next edition.
+   “current” until the next edition. Only when more than half of its songs are no longer in the library (deleted, new
+   IDs), a new selection is made at once (`_still_there()`, also for album, mixtape and next episode) – otherwise a
+   monthly mix would consist of a handful of songs for weeks. If the library now gives fewer songs than the mix had, the
+   new selection is written but not remembered: when the songs come back (a disk connected again), so does the old one.
+   And the very first stars of a library let every mix be [chosen anew](05-maintenance.md#accounts-for-the-stars).
    That way the mix stays stable over the period, and preview and Navidrome show the same thing. Only writing
    remembers a selection (`pick(…, keep=True)`): what the page, the preview or the editor look at stays in memory
    (`mixer._looks`, as long as the song list and the settings are the same) – trying something in the editor without
@@ -687,7 +762,8 @@ at midnight – otherwise all mixes would be “changed” at night. With `daily
    live recording would otherwise fill the mix alone). Then the rest from the pool; if the pool is too small for the
    size, more of the new ones fill it up.
 5. **Limits.** Take songs in order as long as the band (`_main_artist()`: album artist, for compilations the
-   track artist) and the album have not reached their limit, until `size` is reached.
+   track artist) and the album have not reached their limit, until `size` is reached. Every recording once: a song of
+   the same title and band with about the same length (± 4 s, `sonic._Seen`) – on a best-of, remastered – is skipped.
 6. **Order.** With `settings.smoothTransitions` (default on) and without an arc (see below), `smooth()` orders the
    new selection so that one song leads into the next – similar sound, close tempo, compatible key, similar energy
    ([Intelligence](06-intelligence.md#smooth-transitions-in-mixes)); never the same band twice in a row. If fewer
@@ -717,7 +793,7 @@ multiplies the weight by the song's learned factor (see [Mixes that learn](#mixe
 `minRating`, `addArtists`, `excludeArtists`, `mix`, `type`, `rules`, `rulesOp`, the definitions of the selected worlds
 and the vibe – without `name`, `icon`, `color`, `description` and `group`, so renaming or a new icon does not
 reshuffle the mixes –, the person's account and dislikes, the settings `minDuration`, `allMinRating`, `excludeTitles`,
-`hitsShare` and – only if set on the playlist – the playlist's `radio`, `examples`, `sound`, `minDuration` and `notPlayedDays`
+`hitsShare` and – only if set on the playlist – the playlist's `radio`, `examples`, `sound`, `minDuration`, `notPlayedDays` and `heard`
 (so the fingerprint of mixes without these fields does not change). If any of this changes, a new selection is made
 immediately. `state/mixes.json` contains, per playlist ID,
 `{"day", "key", "ids"}` – for “Album of the week”, “Mixtape of the week” and “Next episode” also `albums`, the number
@@ -729,10 +805,13 @@ the next run writes a different selection.
 
 ### Person and view
 
-`person_lib()`: the shared song list of the library cache is neutral (admin account, average ratings), so the mixer loads
+`person_lib()`: the shared song list of the library cache is neutral (average ratings, nobody's favorites and plays), so the mixer loads
 the song list from the point of view of the mix's person's account (`stats.songs_for()`: its stars, favorites, plays;
 read again only when something happened in the account) – the family's too, with the password stored when it was set up. Without a stored password for
-the account, it uses the shared list. The selection is then mapped back to the indices of the shared list.
+the account, or with one Navidrome refuses, it uses the shared list. If the account cannot be read right now (timeout,
+an error), the list still in memory serves; without one, a run chooses nothing new (`mixer.unread()`, asked before
+writing): a mix without a selection for this period (or with most of its songs gone), a recap, a smart playlist due for its [new albums](#new-music-in-mixes-and-playlists-appfreshpy)
+and “New from the favorite bands” keep their file, nothing is remembered. The selection is then mapped back to the indices of the shared list.
 
 ### Mixes that learn (`app/feedback.py`)
 
@@ -774,8 +853,8 @@ The result is stored per account in `state/feedback/<account>.json`; the log rep
 evaluated – k× skipped, m× played.”
 
 **Live plays** (the Navidrome plugin as scrobbler, `app/listen.py`): Navidrome hands every start (“now playing”),
-every play (scrobble, with the time it started) and the players' reports (state, position, player) to the plugin,
-which passes them to `POST /api/sonic/listen` ([API](03-api.md#navidrome-plugin)) – only for accounts with a person in
+every play (scrobble, with the time it started or, depending on the player, ended) and the players' reports (state,
+position, player) to the plugin, which passes them to `POST /api/sonic/listen` ([API](03-api.md#navidrome-plugin)) – only for accounts with a person in
 Tuttiphon that are not blocked. `listen.skips()`: per player from its reports – a song that gave way to another one
 before 30 s (`SKIP_SECONDS`; the furthest position reported or the time until the next song, whichever is more) and
 was not scrobbled counts as skipped on that day. Not a skip: a moment of another song between two parts of the same
@@ -811,7 +890,9 @@ Songs played elsewhere in the period count too. Shown on the playlist page (“I
 `usage`, only for own playlists and administrators); a mix whose finished editions cover at least 12 days
 (`UNHEARD_MIX_DAYS`) without a single played song gets the hint “Nobody listens to …” with “Pause” under “To review”
 (`suggest.playlist_tidy_items()`, key `unheard-mix|<id>`, not for seasonal vibes and not if the 90-day hint already
-names it).
+names it). Everyone can play the family's mixes on their own account, but only live plays tell that a song came from
+one: without them a mix of the family gets the hint only if every person's account was counted in that time and none of
+them played one of its songs (`suggest._maybe_heard()`).
 
 **Applying.** `factors(account)` computes per song (cached until the file or the day changes):
 
@@ -855,7 +936,7 @@ counts once: a song the account knows under another name (“(Remastered)”, th
 **Mixes.** `fresh.share()` = 30 % (`SHARE`) of the selection, 60 % for “mostly lesser-known songs” (`entdecken`).
 None for “Only the hits”, “mostly the hits”, “Your sound” (it takes from the whole library and prefers songs never
 played anyway), sound filters with `schlaf`/`ruhig`, vibes with the filter `minRating`, `loved` or `notPlayedDays`,
-`notPlayedDays` on the playlist, rules taken over unchanged and playlists without a person. The candidates
+`notPlayedDays` or `heard` on the playlist, rules taken over unchanged and playlists without a person. The candidates
 (`fresh.candidates()`): the mix's own rules without its inherited minimum rating (a `minRating` set on the mix itself
 stays), plus the songs by up to 25 similar bands (`NEAR`) outside its worlds – `classify.radio_artists()` of up to 30 of
 its bands (`SEEDS`), the most played by the account first; not for separate worlds (children's music keeps to itself),
@@ -890,6 +971,11 @@ filters above (`fresh.can_grow()`), and unless the editor's switch “Add someth
 {"any": [{"gt": {"rating": 2}}, {"is": {"loved": true}},
          {"all": [{"is": {"playcount": 0}}, {"any": [{"is": {"album": "…"}}, {"is": {"album": "…"}}]}]}]}
 ```
+
+An album with a version (“Album (Deluxe)”) is written with both spellings: `{"any": [{"is": {"album": "Album (Deluxe)"}},
+{"all": [{"is": {"album": "Album"}}, {"is": {"albumversion": "Deluxe"}}]}]}` (`rules.is_album()`) – Navidrome's rules know the
+album name without its version. For the same reason “Album” leaves out the versions the library has of it:
+`{"all": [{"is": {"album": "Album"}}, {"isNot": {"albumversion": "Deluxe"}}]}`.
 
 Navidrome evaluates `playcount` with the owner's account – a song drops out once it was played (checked against
 Navidrome 0.64.2). The albums: those with songs of the playlist (without its rating) below the rating that the account
@@ -1004,9 +1090,10 @@ AI's sound vectors – [Intelligence](06-intelligence.md#sound-similarity-appsim
   an example) … 0.6 (the last of its songs, `EXAMPLE_WEIGHT`) – the best of its examples counts.
 - **But not like these:** a song that sounds about as much like one of the `unlike` songs as like its nearest example
   (cosine to it > cosine to the example − 0.1, `EXAMPLE_MARGIN`) stays out, and so do the `unlike` songs themselves.
-- **Songs found again:** an example whose id is gone (converted to Opus, moved) is found by band and title
-  (`sonic.example_song()`); one gone for good no longer counts.
-- **Without any sound** (neither the song nor its album or band analysed): the songs of its band and of up to 10
+- **Songs found again:** an example whose id is gone ([when that happens](05-maintenance.md#song-ids)) is found by band
+  and title (`sonic.example_song()`) – the very same title before another version of the song (live, remix); one gone for
+  good no longer counts.
+- **Without any sound** (neither the song nor its album or band analyzed): the songs of its band and of up to 10
   similar bands (`classify.radio_artists()`).
 
 It is renewed like any mix; settings and selection as in [Mixes](#mixes-appmixerpy). The editor offers it for every
@@ -1028,12 +1115,12 @@ editor.
 | New from the favorite bands | `fav: {days}` | smart playlist: `build_nsp()` replaces the world block with the person's favorite bands (`rules.favorite_artists()`: those chosen by hand, plus the most played from `taste.profile()` with at least a 1 % share, without dislikes, at most 30) and requires `inTheLast dateadded days`. Without favorite bands it stays empty. Newest first, `minRating` 0 (new songs have no stars yet) | “New from our favorite bands” (the family) or “Mia · New from favorite bands”, from 5 songs |
 | What everyone likes | `together: [people]` | a mix of the family – `together` exists only on the family's playlists (`config._validate_owners()`), its members are people other than the family; a user only adds or removes themselves ([Security](07-security.md#writing-merge_user_changes)). Dislikes and kid-safe mode of the family and every member in the rules, 1-star songs of all their accounts drop out (`mixer._never()`). Taste: the family's account and every member's (`rules.together_of()`) count equally – weight × (product of the `taste.factor()`)^(3/count) | only with a family (`suggest.family_mix()`), as soon as two people other than the family have listened enough – they become the members; worlds = favorite worlds and played worlds of the family and everyone; weekly, 50 songs, 2 per band |
 | Good night | `mix.minutes` | see [Falling asleep](#falling-asleep-and-good-night) | per favorite world (children's worlds preferred) |
-| Album of the week | `album: true` | one whole album instead of a selection (`mixer.album_order()`): candidates (`album_candidates()`) are albums with at least 6 songs (`ALBUM_MIN_TRACKS`), at most 3 bands (`ALBUM_MAX_ARTISTS`, no compilations), at least half of them in the playlist's selection (music world, filters, dislikes) and not a single song played on the account; weight = `taste.factor()` of the mean taste similarity of its songs (sound as for “Your sound”)³ × 2 for a favorite band × (0.5 + 0.25 × mean stars). One album per period by weighted random choice with a value fixed for (period, playlist, `salt`), in album order (disc, track); remembered in `state/mixes.json`, so it stays all week even once played | one per account with a listening profile and at least 5 candidates (`MIN_ALBUMS`); weekly; the card counts the candidate albums and shows the 12 best fitting; name “Our album of the week” (the family) or “Anna · Album of the week”, score 2.5, core set |
+| Album of the week | `album: true` | one whole album instead of a selection (`mixer.album_order()`): candidates (`album_candidates()`) are albums with at least 6 songs (`ALBUM_MIN_TRACKS`), at most 3 bands (`ALBUM_MAX_ARTISTS`, no compilations), at least half of them in the playlist's selection (music world, filters, dislikes) and not a single song played on the account; weight = `taste.factor()` of the mean taste similarity of its songs (sound as for “Your sound”)³ × 2 for a favorite band × (0.5 + 0.25 × mean stars). One album per period by weighted random choice with a value fixed for (period, playlist, `salt`), in album order (disc, track), without the songs kid-safe mode takes out; remembered in `state/mixes.json`, so it stays all week even once played | one per account with a listening profile and at least 5 candidates (`MIN_ALBUMS`); weekly; the card counts the candidate albums and shows the 12 best fitting; name “Our album of the week” (the family) or “Anna · Album of the week”, score 2.5, core set |
 | Mixtape of the week | `mixtape: true` | 12 songs of 12 bands that belong together like an album, around a song the account likes (`mixer.mixtape_order()`). **Seed:** each period one song by weighted random choice (value fixed for period, playlist, `salt`) among the liked songs (`mixtape_seeds()`: `taste.song_scores()` > 0 – plays, favorites, stars by hand; without an account the favorites and the songs from 4 stars) of the playlist's selection with a sound vector; never a song of the mixtape's earlier weeks (its mix history), one played in the last 14 days only with weight × 0.2. **Songs** (`mixtape_songs()`): from the 300 pool songs closest to the seed (`similar.Index.neighbors`), always the one that brings the mean similarity of all songs taken closest to 0.5 (`MIXTAPE_COHESION` – as alike as the songs of a real album, [Intelligence](06-intelligence.md#cohesion-how-alike-a-list-sounds)); one closer than 0.1 to a song taken (`MIXTAPE_FLOOR`) only when nothing else is left; between songs that fit about the same the taste (`taste.matcher`, sound as for “Your sound”, × `fresh.rested()`) and a little chance decide. One song per band (`MIXTAPE_PER_BAND`) and per album, every recording once; while at least 36 candidates remain also 100–600 s long, from 15 years around the seed and at most 2 songs of the other kind (with or without vocals, AI value `voice`). **Order** (`mixtape_sequence()`): liveliness = ranks within the mixtape of 60 % mood (party + aggressive + danceable − relaxed − sad, centred per song), 30 % energy, 10 % tempo folded into 70–140 BPM; places 2 and 3 for the two strongest songs (lively + typical = mean similarity to the others), the next one as the opener, the calmest, longest and least typical one at the end; in between a local search (moves and swaps) for getting calmer, no band twice in a row, no two calm songs (lowest quarter) next to each other, smooth transitions (`transition_cost()`). Remembered in `state/mixes.json` with the seed, so it stays all week | one per account with a listening profile, sound vectors and at least 20 songs to build it around (`MIN_SEEDS`); weekly; the card counts those songs and shows the 40 most liked; name “Our mixtape of the week” (the family) or “Anna · Mixtape of the week”, score 2.45, core set |
-| Next episode | `episodes: true` | the audio plays (the worlds of the scene `hoerspiel`, `rules.SPOKEN_SCENE`): for every series (album artist) the account listened to in the last 90 days (`mixer.EPISODE_DAYS`) its next episode (`mixer.episode_order()`): episodes are the albums of the series in the playlist's selection, ordered by the episode number in the album name (`episode_number()`: “Folge 12”, “012/…”, “Episode 3”, “Vol. 4”, “… - 125 - …”, “#7”), without one by year and name. When the account last began a song and which songs it played to the end (`_listened()`): the live plays, the recap's counts (`rueckblick.played_ever()`) and, with a stored password, Navidrome's counters and `played`. The rest of the episode heard last while it is not finished (its tracks not played to the end), otherwise the first episode after it that was never begun – after the last one the first never begun; a series heard to the end drops out. The tracks in album order (disc, track), the series heard last first, at most 12 (`EPISODE_SERIES`); remembered in `state/mixes.json`, so it stays the same for the day | one per person (= per account; the family's from the plays on its account) whose plays go on in an audio play series – also without a stored password and without favorites (the live plays); daily; the card counts the series; name “Next episode” (the family) or “Anna · Next episode”, score 2.6, core set |
+| Next episode | `episodes: true` | the audio plays (the worlds of the scene `hoerspiel`, `rules.SPOKEN_SCENE`): for every series (album artist) the account listened to in the last 90 days (`mixer.EPISODE_DAYS`) its next episode (`mixer.episode_order()`): episodes are the albums of the series in the playlist's selection, ordered by the episode number in the album name (`episode_number()`: “Folge 12”, “012/…”, “Episode 3”, “Vol. 4”, “… - 125 - …”, “#7”, the words for episode, part, chapter and book in the languages of the interface, accents ignored; if no album of the series has one, the number at the end of the name – “TKKG 5” –, where most have one, except a year), without one by year and name (2 before 10). When the account last began a song and which songs it played to the end (`_listened()`): the live plays, the recap's counts (`rueckblick.played_ever()`) and, with a stored password, Navidrome's counters and `played`. The rest of the episode heard last while it is not finished (its tracks not played to the end), otherwise the first episode after it that was never begun – after the last one the first never begun; a series heard to the end drops out. The tracks in album order (disc, track), the series heard last first, at most 12 (`EPISODE_SERIES`); remembered in `state/mixes.json`, so it stays the same for the day | one per person (= per account; the family's from the plays on its account) whose plays go on in an audio play series – also without a stored password and without favorites (the live plays); daily; the card counts the series; name “Next episode” (the family) or “Anna · Next episode”, score 2.6, core set |
 | Discovered for you | `unheard: true` | mix of the whole library (whatever the stars – unless the playlist sets `minRating` itself) restricted to the songs the person's account has **never played** (`mixer.unheard()`: `playCount` 0 in its song list; every recording once, `fresh.unknown()`); bands never heard come 4 times as often; the taste counts as with “Your sound” (sound share `FLAVOR_SOUND`, power 3) – like Spotify's Discover Weekly, but inside the own library | one per person (= per account, the family included) with a listening profile and at least 60 such songs (`MIN_UNHEARD`); 30 songs, 2 per band, 1 per album, weekly (new on Monday); name “Discovered for us” (the family) or “Anna · Discovered”, score 2.6 |
 | Good morning | `daytime: "morning"` | mix in the order calm → livelier (`calm_down(rise=True)`, without a sound vibe); `mixer.morning_sound()` multiplies the weight of every song with a sound vector by `taste.factor()` of its closeness to the **sound of the mornings** (`listenclock.morning_taste()`: sound prototypes of the account's morning plays, `soundtaste.compute()`) to the power of 3 – without sound vectors only the order | only from the [listening clock](06-intelligence.md#listening-clock-applistenclockpy): one per person (= per account, the family included) when the account listens in the morning; length = its usual morning round, worlds = those with ≥ 20 % of the morning plays (at most three, otherwise the whole library), daily, 2 per band, recently played (3 days) rarely; name “Good morning” (the family) or “Anna · Good morning” |
-| Recap | `review: {period}` | mix without randomness: `mixer.review_order()` takes the most played songs of the period from `rueckblick.plays_between()` (most first, `size` songs) – without dislike bands and genres, without songs rated 1 star and, with kid-safe mode, without explicit songs. `month` = last full month, `year` = year up to the end of last month (in January the whole previous year), each counted from the mix day (`rules.review_period()`). Name “<prefix>Your October 2026”, for the family “Our October 2026” (`rules.review_name()`) – it moves along, Navidrome keeps the playlist | “Your October 2026” (the family: “Our …”) from 20 played songs, “Your year 2026”; for every person |
+| Recap | `review: {period}` | mix without randomness: `mixer.review_order()` takes the most played songs of the period from `rueckblick.plays_between()` (most first, `size` songs) – without dislike bands (also as one of several artists) and genres, without songs rated 1 star and, with kid-safe mode, without explicit songs. `month` = last full month, `year` = year up to the end of last month (in January the whole previous year), each counted from the mix day (`rules.review_period()`). Name “<prefix>Your October 2026”, for the family “Our October 2026” (`rules.review_name()`) – it moves along, Navidrome keeps the playlist | “Your October 2026” (the family: “Our …”) from 20 played songs, “Your year 2026”; for every person |
 
 A **recap playlist** changes by itself on the first of the month; there is always just one. Anyone who wants to keep a
 period saves it in the statistics with “Keep as playlist” (`POST /api/rueckblick/keep`) or on the
@@ -1043,7 +1130,16 @@ playlist page with “Keep this mix” as a fixed playlist.
 `{"isNot": {"title": …}}` for every title whose song in the pool is recognized as explicit (`liedtext.derb()`, without
 `settings.kinderschutz.allow`) or is marked as “explicit” in the file (`clean_rules()`). By title, because
 Navidrome evaluates smart playlists itself and does not know the lyrics detection – another song with exactly
-the same title in the same pool drops out too. Mixes get the same rules. The pool is built without
+the same title in the same pool drops out too. For a song with a subtitle, the song list says “Title (Subtitle)” or “Title
+[Subtitle]”, but Navidrome's rules compare the title alone: `rules.in_files()` excludes both (the title alone from
+`library.real_paths()`; while Navidrome cannot be asked, the title without its last brackets). Such songs are excluded even
+when the rules seem to leave them out already – “(Live” in a subtitle counts in Navidrome only while the rules name that
+subtitle ([Structure of an `.nsp`](#structure-of-an-nsp)). More than 400 title rules are split into nested groups
+of 400 at the end (`rules._grouped()`, also for learned titles), because Navidrome's database takes at most 1000 conditions
+in a row – otherwise the playlist would stay empty. Mixes get the same rules. The formats that take whole albums or keep
+their selection for the period (“Album of the week”, “Mixtape of the week”, “Next episode”) check every song once more
+(`mixer._kid_safe()`): explicit songs of the album stay out, and what was written before the mode was turned on loses them
+with the next run – if nothing is left of it, a new edition is chosen. The pool is built without
 account-dependent rules (`rules._account_free()`: stars, favorites, plays) – Navidrome evaluates those with
 the person's account, but Tuttiphon only has one account's song list; that way a child's explicit favorite song
 drops out too. An OR block with such rules is dropped completely; this only makes the selection larger, never smaller.
@@ -1080,7 +1176,7 @@ complete playlist entry that can be applied with one click.
 
 **What is not suggested.** Key `key_of()` = `person|world|vibe|hits[|mix][|radio:…]` plus a mark for each special
 format (`|fav`, `|review:<period>`, `|together`, `|sound`, `|daytime:<when>`, `|unheard`, `|album`, `|episodes`,
-`|examples:<song ids>`) and the
+`|mixtape`, `|examples:<song ids>`) and the
 mix's `|flavor:<flavor>` – so the Daily Mix (`ausgewogen`) and the Discoveries (`entdecken`) over the same worlds are
 two ideas. Formats there is one of per person ignore their worlds, which follow the listening: good morning
 (`daytime`), “What everyone likes” (`together`) and the car ride (a mix with a `sound` filter) count with world `*`; a
@@ -1121,7 +1217,7 @@ also the recap's (“Your October 2026”), built by `rules.review_name()` under
 | World × Everything (`<world> · All Sorts`, smart playlist) | per favorite world; for a world recognized from listening with `because: "Played often"` |
 | World – The Hits | if the hits are ≤ 75 % of the world playlist |
 | World × vibe | vibes except Zeitreise/Spezial (time travel/special); season vibes only if the season begins within ≤ 21 days or is running; ≥ 25 songs; not almost the same as the world mix (share ≤ 60 %, for `separate` worlds ≤ 85 %; does not apply to seasons); for normal worlds coherence ≥ 50 % (`coherence()`: share of songs by bands that lie at least half in this vibe) |
-| All × vibe | for the family or the favorite vibes; without the aggregate vibe, without topics with `excludeElsewhere.albums` (except seasons), “Not heard in a while” only from 100 played songs, “Favorite songs” from 15 marked songs |
+| All × vibe | for the family or the favorite vibes; without the aggregate vibe, without topics with `excludeElsewhere.albums` (except seasons), “Not heard in a while” only from 100 played songs, “Favorite songs” from 15 marked songs (both counted on the account’s song list, not without its password) |
 | Daily Mix per favorite world | 50 songs, 3 per band |
 | “<prefix>Daily Mix”, “<prefix>Discoveries” | from two favorite worlds on, not for the family |
 | Radio | up to three favorite bands (without dislikes), otherwise the three most played bands from the profile (`because: "Played often"`), otherwise the two largest bands of the first favorite world; weekly |
@@ -1133,7 +1229,8 @@ also the recap's (“Your October 2026”), built by `rules.review_name()` under
 **Ideas for the family** (`family_mix()`, only if there is a family and not in `only_person` mode): “Car ride” (see
 [Good morning](#good-morning)) and “What everyone likes” (from two people other than the family with a listening
 profile – they become the members, [Playlists from listening](#playlists-from-listening)). Without a family these
-family-wide ideas are not offered.
+family-wide ideas are not offered. With members only administrators get them: a user cannot add other people
+([Security](07-security.md#writing-merge_user_changes)).
 
 **New music worlds** (not in `only_person` mode): every scene of the catalog that is not linked to a world and
 not dismissed, of which at least 4 bands are in the library and which yields at least 25 songs as a trial world (`minRating` 3).
@@ -1152,7 +1249,7 @@ ideas (worlds × vibes, “The Hits”, radio, sound mixes …) follow by score 
 (10), in the groups `saison` and `welten` at most 12. Discover shows them folded under “n more ideas”. Every idea
 names its `person` (a new music world: `null`); `group` is the person's id, `saison` for seasonal ideas and `welten`
 for new music worlds. Users only get ideas they can take – for their own person and for the family unless
-`settings.familyEdit` is `admins` (`auth.editable_persons()`) – and no new music worlds (filter in
+`settings.familyEdit` is `admins` (`auth.editable_persons()`) –, no new music worlds and nothing with members (filter in
 `web.api_suggestions()`).
 
 ### “To review” (`inbox()`)
@@ -1162,12 +1259,13 @@ for new music worlds. Users only get ideas they can take – for their own perso
 | Passwords missing | an account from `rating_users` without a password | “Enter” (settings) |
 | new songs without a rating | according to the Deezer state | “Rate now” (starts the Deezer step) |
 | handmade playlist | per file from `handmade()` | “Take over …” |
+| no longer in Tuttiphon (`stray\|<n>`) | files with the marker that belong to no playlist (`playlists.strays()`); one entry that names them all. Not while a run writes the playlists or another installation reports in – then the files may be theirs. Added by `web.api_inbox()` | “Remove” (`removeStrays`, after a confirmation) |
 | New: band (`new\|<band>`) | added in the last 45 days, ≥ 3 songs, in no world (not even taken out) | `fits <scene> (new world)` if the band is in an unlinked scene; otherwise, if classification finds a world, `→ <world> (<match rate> %)` to add it directly (the text then names the reason); always “Assign music world …” (`do: "artist"`: opens the band window, where the world is chosen) |
 | `“<band>” is now in <world>` (`auto\|<band>`) | classification assigned the band by itself (`state/auto_assigned.json`, mode `auto` or `suggest` with `autoNew`): timestamp within the last 14 days, the band is still in the world's `artists`. The text names the match rate | “Undo” (`undoAssign`): the interface takes the band out of `artists`, adds it to the world's `excludedArtists` and saves (with “Undo” in the notice); the entry disappears immediately |
 | `“<band>” fits <world> (xx %)` (`class\|<band>`) | bands without a world that do not already appear as “New”, with a classification match rate ≥ 0.6; at most five | `Add to <world>` |
 | music worlds discovered | unlinked, not dismissed scenes with ≥ 4 bands | “View” |
 | “<playlist>”: Navidrome shows n instead of m songs (`check\|<id>\|<n>`, warning) | the last [self-check](05-maintenance.md#self-check) reported a deviation (`state/selfcheck.json`, `problems`). Text for mixes: the paths in the mix file are wrong; for smart playlists: Tuttiphon evaluates the rules differently from Navidrome | “View” (edit playlist) |
-| playlist has only n songs | active playlist with < 15 songs | “Edit” |
+| playlist has only n songs | active playlist with < 15 songs (`rules.too_few()`; rules on plays or favorites: counted on the owner's list, no note while that is not known) | “Edit” |
 | bands no longer there | manual bands of a world that no longer exist in the library | “Remove from the list” |
 | bands without genre tags | `untagged_artists()` that are not assigned to any vibe | “Assign” (vibes) |
 | “<world>” counts for <name>’s taste (`taste-world\|<person>\|<world>`) | `taste_hints()`: a separate world makes up at least 20 % of what the person's account plays and the person keeps it in their taste ([Intelligence](06-intelligence.md#taste-per-person)) | “Set it” (profile); for children's music also “Child profile” |
@@ -1189,15 +1287,21 @@ the child question). The taste hints and the child question are never about the 
 The search in the header suggests a mix right away for inputs such as “ruhige Kinderlieder”, “tanzbare 90er” or “Weihnachten Kinder”
 (`web._search_combos()`, part `combos` of `GET /api/search`):
 
-1. **Words:** the input is lowercased, “ohne gesang” becomes “instrumental”, then it is split at everything except `a–z`, `äöüß`
-   and digits.
+1. **Words** (`web._search_words()`): the input is lowercased, two-word terms become one word (`web.SEARCH_PHRASES`: “ohne
+   gesang” → “instrumental”, “fall asleep” → “asleep” …), then it is split at everything except letters (of every language)
+   and digits. Words that say nothing about which music is meant are left out (`web.FILLER_WORDS`, whole words of all
+   interface languages): the ones for music and songs („Musik“, “songs”, “música” …) and articles and prepositions
+   (“for”, “the”, „für“, “per”, “dla” …) – otherwise “calm piano music” would find the world “Kids' music” and “calm songs”
+   the vibe “Favorite songs”. “chansons” stays: it finds “French chanson & pop”. Words of up to two letters do not count.
 2. **Mood first:** a word is a mood if it starts with a key from `web.MOOD_WORDS` (e.g.
    “ruhige” → `ruhig`, “tanzbare” → `tanzbar`, “fröhlicher” → `froh`, “traurig” → `melancholisch`, “unplugged” →
    `akustisch`) or is at least 5 characters long and a key starts with it. Every word counts only once: “ruhige”
    is a mood, not the vibe “Ruhig & Chill”.
 3. **Music world:** the remaining words are compared with the words (from 3 characters) of the name or ID of every music world
    – if both are at least 5 characters long, matching first 5 letters suffice (“kinder” ~ “Kinderlieder”),
-   otherwise the word must be equal.
+   otherwise the word must be equal. The children's music – of the catalog (`scene: "kinder"`) or with a word for children
+   in its name – also takes the words for children of every interface language (`web.KIDS_WORDS`: “children”, “enfants”,
+   “niños”, “dzieci” …).
 4. **Vibe:** the words still free are compared in the same way with the names of the vibes, except sound vibes (with
    `sound`) and “Right for the season” (`kind: season`).
    **Listening words** (`web.LISTEN_WORDS`, checked right after the moods): „Hintergrundmusik“, „nebenbei“,
@@ -1211,7 +1315,8 @@ The search in the header suggests a mix right away for inputs such as “ruhige 
 5. **Instrument:** of the words no world or vibe has taken, the first one that starts with a search word from
    `ml.INSTRUMENT_WORDS` (all interface languages: „Klavier“, „Gitarre“, „Streicher“, „Geige“, “piano”, “strings” …; the
    longest match wins, so „Akustikgitarre“ is the acoustic guitar, not every guitar) – “ruhige Klaviermusik”. Two-word
-   terms such as „E-Gitarre“ or “acoustic guitar” are merged first (`ml.INSTRUMENT_PHRASES`).
+   terms such as „E-Gitarre“ or “acoustic guitar” are merged first (`ml.INSTRUMENT_PHRASES`) and only count as the
+   instrument – not as the mood or vibe “Acoustic”.
 6. **Theme:** likewise with `ml.THEME_WORDS` – „episch“, „Filmmusik“, „düster“, „Liebeslieder“, “dark” … (two-word
    terms such as “film music” or “love song” merged first, `ml.THEME_PHRASES`) – “düstere Mittelalter” = world
    Mittelalter + theme dark. Only the first theme counts. Because worlds and vibes come first, „Kinder“ stays the music
@@ -1219,8 +1324,9 @@ The search in the header suggests a mix right away for inputs such as “ruhige 
    `weihnachten`) takes its place even under another name (an English installation's “Christmas” for
    „Weihnachtsmusik“) – its keywords find Christmas songs far more precisely than the AI. Only without that vibe does
    “ruhige Weihnachtsmusik” become calm + the theme Christmas.
-7. At least **two** of the five kinds must be recognized; the search finds single worlds, moods, instruments and themes
-   anyway.
+7. At least **two** of the five kinds must be recognized; the search finds single moods, instruments and themes anyway, and
+   a world whose name contains the whole input. With a word for music or children in the input – “rock songs”, “songs from
+   the 80s”, „Kinderlieder“ – one world is enough, if every other word is in its name (“metallica songs” is not “Metal”).
 
 From this, playlist entries `{person, welt, stil, type: "mix", mix: {size: 40, perArtist: 3, every: "week"}}` are created,
 with a mood additionally `sound: {moods: [<first mood>]}`, with an instrument `sound.instruments` (all IDs of the
@@ -1244,9 +1350,18 @@ adds mood, instruments and themes to it.
 “sleep”, “danc…”). Two-word phrases are merged first: „gute laune“ / “good mood” → cheerful, „ohne gesang“ /
 “without vocals” / “no vocals” → `instrumental`.
 
+**A single mood** (part `moods` of `GET /api/search`): the moods whose label or ID contains the input, and the one the
+input names with nothing else but filler words (`web._single_mood()`) – „traurig“, „ruhige Musik“, “to fall asleep”,
+“without vocals”, “relaxing music”. Here search words of three letters only count as the whole word and those of four with an
+ending of at most two letters (or with a word for music: „Tanzmusik“) – “sad” is not in „Sade“ –, and the name of a band of
+the library is no mood („Powerwolf“). An instrument is found the same way (“guitar songs”).
+
+The examples in the help, the guide and the tour are tested in every language
+(`tests/python/test_search_examples.py`): new ones go into its list.
+
 ## Scene catalog (`app/scenes.py`, `app/scenes.json`)
 
-The catalog knows the typical bands for 30 kinds of music. A music world with `scene` and `autoScene: true`
+The catalog knows the typical bands for 46 kinds of music. A music world with `scene` and `autoScene: true`
 includes all catalog bands that occur in the library.
 
 ```json
@@ -1265,6 +1380,7 @@ includes all catalog bands that occur in the library.
 | `id` | key for `welt.scene`; also the ID of a world created from it |
 | `name`, `icon`, `description` | display (catalog, “New music world” suggestion, artist panel); name and description are English, `catalog()`/`scene()` return them translated (`app/locales/de/scenes.json`) – in the request language, otherwise the server language |
 | `bands` | the typical bands |
+| `keys`, `lang`, `era`, `decade`, `broad`, `separate`, `niche` | how bands that are not in the catalog are recognized, and how the world behaves: [Automatic music worlds](06-intelligence.md#automatic-music-worlds-appautoweltenpy) |
 | `genres` | currently not evaluated by the code |
 
 **Name matching.** `norm()` makes names comparable: Unicode NFKC, case (casefold), apostrophe and
@@ -1293,8 +1409,12 @@ via the native API.
 
 Material comes from `rules.preview()`: covers of the most represented albums, top artists, main color (Navidrome's
 `dominantColor` of the most represented album with cover and color). Title = playlist name without the person prefix and without
-“Daily Mix · ”, subtitle = mix kind and the three largest bands (`_fit_parts()` shortens until it fits). Font:
-DejaVu Sans Bold, otherwise Pillow's default font; emojis are removed. Without Pillow, `available_styles()` returns only
+“Daily Mix · ”, subtitle = mix kind and the three largest bands (`_fit_parts()` shortens until it fits). A long title gets
+smaller until it fits (`_fit()`: three lines, on a format cover first two, then three smaller ones); only what is too long even for the smallest size
+breaks inside a word and ends with “…”. Font (`_font_file()`): DejaVu Sans Bold; for a line with characters it does not have, one of
+`OTHER_FONTS` (Chinese, Japanese, Korean, Thai); without any, Pillow's default font. Emojis and characters the font does
+not have are left out (`_readable()`) – if nothing of the name remains, the subtitle takes its place, on a format cover
+“Daily Mix” etc. Without Pillow, `available_styles()` returns only
 `album`; `available_styles(playlist)` (`/api/cover/styles?id=`) offers `format` only for a format.
 
 **Formats.** `format_kind()`: `album` (album of the week), `mixtape` (mixtape of the week, brown → amber), `episodes` (next episode), `unheard` (discovered), `daytime: "morning"`, `review`,
@@ -1316,8 +1436,8 @@ Navidrome serves it as `cover.hash` (`served_digest()`).
 **Automatic renewal.** `refresh_auto()` runs after every sync: for every active playlist with a designed
 style (not `eigenes`) that is in Navidrome, the signature (`signature()`: hash of covers, the four largest
 bands, name and color) is recalculated. If it differs from `cover.sig` or Navidrome has created the playlist anew
-(`cover.nid` ≠ ID), it is rendered and uploaded again – first it checks in the fresh configuration whether
-the same style is still selected. That way a new Daily Mix gets its matching cover every day. Errors with one cover
+(`cover.nid` ≠ ID), it is rendered and uploaded again – for a smart playlist on favorites or plays only while its owner's
+list can be read. That way a new Daily Mix gets its matching cover every day. Errors with one cover
 do not stop the run.
 
 **Formats get their cover by themselves.** A format without `cover` gets the style of `default_style()` in the same
@@ -1344,14 +1464,16 @@ compared. If Navidrome creates such a playlist anew (`cover.nid` ≠ ID), the im
 is removed, and a format gets its own cover again in the same pass.
 
 **Writing back.** `tasks._refresh_covers()` keeps a copy of every `cover` before the pass and writes its results into
-the fresh configuration only where `cover` is still exactly as before – a choice made during the run wins. If a cover
-was removed (`none`) while it was being uploaded, the image is deleted in Navidrome again.
+the fresh configuration only where `cover` is still exactly as before – a choice made during the run wins. So that Navidrome
+has its image too, the run and `/api/cover/*` take turns (`covers.CHANGING`, held for the upload and the entry in the
+configuration), and the run uploads or deletes nothing if `cover` is no longer the one it started with (`_unchanged()`).
 
-**Own images stay.** `/api/cover/upload` stores a copy under `state/eigene-cover/<playlist-id>.img` and
+**Own images stay.** `/api/cover/upload` stores a copy under `state/eigene-cover/<playlist-id>.img` (an id
+with other characters than letters a–z, digits, `-` and `_`: `h-<checksum>.img`) and
 remembers the Navidrome ID in `cover.nid`. If Navidrome has created the playlist anew (season over and back again, pause,
 trash and back), `refresh_auto()` uploads the copy again (`_restore_own()`). Older own covers without a
 copy only take over the new ID. `refresh_auto()` cleans up copies of playlists without their own cover (nothing
-younger than an hour); `/api/cover/remove` deletes the copy along with it.
+younger than an hour and nothing “Undo” can still bring back); `/api/cover/remove` deletes the copy along with it.
 
 **The `cover` field belongs to the server** (see [above](#fields-owned-by-the-server)): the interface cannot
 set it; it reads the version `v` (`rev` + `sig` or `at`) from it in `status()` for the image URL.
@@ -1370,7 +1492,8 @@ IDs must match `^[A-Za-z0-9_:.\-]{3,120}$`, `/live/` only accepts `pl-…`. The 
 600. The version `v` for `/live/` comes from the playlist's state; a new cover results in a new URL.
 
 **Image cache on disk** (`get_image()`): if the file is younger than 14 days (`MAX_AGE`, modification time), it comes
-straight from disk. Otherwise Tuttiphon asks Navidrome again – so a cover changed in Navidrome appears by itself.
+straight from disk. Otherwise – also with a time in the future, the clock was wrong then – Tuttiphon asks Navidrome again,
+so a cover changed in Navidrome appears by itself.
 If Navidrome is unreachable, the old image applies; if Navidrome no longer returns an image, the file is deleted.
 `tasks.tidy()` deletes images once a day that have not been renewed for 60 days ([Data model](02-data-model.md#tidying-up--taskstidy)).
 
@@ -1380,7 +1503,11 @@ That is why the library cache asks the native API which artists and albums have 
 albums with a cover; where no ID comes back, the interface shows its own placeholder (record or initials).
 
 `artist_info()` fetches the biography (without links), Last.fm address and similar artists via Subsonic `getArtistInfo2`
-and keeps them for a week in `state/cache/artist_info.json`; if the request fails, the old data applies.
+and keeps them for a week in `state/cache/artist_info.json` (a date in the future does not count: the clock was wrong
+then); if the request fails, the old data applies. The band window
+waits for it at most 15 s (`navidrome.QUICK`), then opens without a biography, and none is asked for during the next 20 s
+– nor while Navidrome does not answer other questions. A slow biography does not hold up the images: Navidrome may be
+waiting for Last.fm itself.
 
 ## Library cache (`app/library.py`)
 
@@ -1388,11 +1515,13 @@ and keeps them for a week in `state/cache/artist_info.json`; if the request fail
 
 - **Loading:** Subsonic `search3` with an empty query in pages of 500 (`Navidrome.all_songs()`) – always with the admin
   access and the average rating as an approximation (`ratings_exact: false`, `user` and `source` `None`): the shared
-  list is neutral, nobody's stars, favorites or plays. A person's own view is the song list of their account
+  list is neutral, `_load()` removes the stars, favorites and plays of the admin access (its stars stay only if Navidrome names no
+  average at all). A person's own view is the song list of their account
   (`stats.songs_for()`, laid over this list; `mixer.person_lib()` for mixes) when its password is stored.
 - **Additional data** via the native API: `album_meta()` (album → has cover, `dominantColor`) and `artist_meta()`
-  (artist → has image); if they fail, all count as “with image”. Real file paths and embedded lyrics are loaded by
-  `real_paths()` only when needed (`path_loader`).
+  (artist → has image); if they fail, all count as “with image”. `added_texts()`: the texts of the tags `subtitle` and
+  `albumversion`; if that fails, those of the previous list stay. Real file paths, embedded lyrics and the titles of
+  songs with a subtitle are loaded by `real_paths()` only when needed (`path_loader`).
 - **Validity:** until Navidrome scans. After 15 minutes (`MAX_AGE`) a request asks for it in the background
   (`scan_stamp()`: time, number of songs and folders of the last scan); without a new scan the list stays, at most 6 hours (`FULL_AGE`).
   `get(force=True)` and `invalidate()` force a reload (after every scan, after set stars, after
@@ -1425,3 +1554,4 @@ wait for the sign-in limit).
 | `GET /api/user` | native | accounts → IDs for `ownerId`; the same list determines roles (`auth.navidrome_users()`, [Security](07-security.md#roles)) |
 | `POST /api/user` | native | the family's account when it is set up (`NativeApi.create_user()`, `POST /api/family` – [API](03-api.md#settings--credentials)) |
 | `GET /api/album`, `/api/artist`, `/api/song` | native | image info, main color, real file paths |
+| `GET /api/tag?tag_name=…` | native | the texts of `subtitle` and `albumversion` (`library.added_texts()`) |

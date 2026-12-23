@@ -105,8 +105,9 @@ class TestIndexMatchesScan(unittest.TestCase):
         self.assertEqual(ids({"is": {"artist": "Die Ärzte-Neu"}}), {"e1"})
         self.assertEqual(ids({"is": {"artist": "die ärzte-neu"}}), {"e1"})           # its second artist
         self.assertEqual(ids({"is": {"artist": "DIE ÄRZTE-NEU"}}), set())            # "is" is exact
-        self.assertIn("e1", ids({"contains": {"artist": "ÄRZTE-N"}}))                   # contains ignores case
-        self.assertEqual(ids({"contains": {"title": "ÜBER"}}), {"e1", "e2"})
+        self.assertIn("e1", ids({"contains": {"artist": "ärzte-NEU"}}))   # contains ignores case, but only of A–Z
+        self.assertEqual(ids({"contains": {"title": "ÜBER"}}), {"e1"})
+        self.assertEqual(ids({"contains": {"title": "über DEN"}}), {"e2"})
         self.assertNotIn("e1", ids({"isNot": {"artist": "die ärzte-neu"}}))          # NOT EXISTS
         self.assertIn("e2", ids({"notContains": {"genre": "rock"}}))                  # no genre: passes
         self.assertNotIn("e6", ids({"notContains": {"album": "x"}}))                  # no album: NULL

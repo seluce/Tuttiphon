@@ -18,10 +18,13 @@
 </script>
 
 <script>
+  import { getContext } from 'svelte'
+
   let { options, value = $bindable(), onchange = undefined, class: cls = '' } = $props()
+  const row = getContext('row')   // in a settings Row, its label names the group
 </script>
 
-<div class="seg {cls}" role="group" {@attach showChosen(value)}>
+<div class="seg {cls}" role="group" aria-labelledby={row} {@attach showChosen(value)}>
   {#each options as [val, label] (val)}
     <button type="button" class={{ on: val === value }} aria-pressed={val === value}
       onclick={() => { value = val; onchange?.(val) }}>{label}</button>

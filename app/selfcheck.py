@@ -67,7 +67,7 @@ def run(cfg, env, ctx, log=print):
                 continue
             try:
                 expected = len(plib.match(nsp))
-            except (ValueError, KeyError):
+            except playlists.BROKEN:
                 skipped += 1   # a rule Tuttiphon cannot evaluate itself
                 continue
             if nsp.get("limit"):

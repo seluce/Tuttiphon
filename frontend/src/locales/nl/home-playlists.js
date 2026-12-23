@@ -191,8 +191,6 @@ export default {
     '{n} album nog in MP3 – lijst',
   '{n} albums still in MP3 – list':
     '{n} albums nog in MP3 – lijst',
-  '{loved} favorites · {played} songs with plays':
-    '{loved} favorieten · {played} nummers met afspeelbeurten',
   'Plays':
     'Afspeelbeurten',
   'Listening time':
@@ -279,6 +277,8 @@ export default {
     'nog een keer husselen',
   'This is how a mix could look – Navidrome reshuffles on every request.':
     'Zo zou een mix eruit kunnen zien – Navidrome husselt bij elke opvraging opnieuw.',
+  'Only Navidrome can evaluate these rules – there is no preview here.':
+    'Alleen Navidrome kan deze regels evalueren – hier is geen voorbeeld.',
   'Who’s in it?':
     'Wie zit erin?',
   'How it is made':
@@ -384,6 +384,12 @@ export default {
     'Verwijderd',
   'Empty trash?':
     'Prullenbak legen?',
+  'Remove from the music apps?':
+    'Uit de muziek-apps verwijderen?',
+  '{n} playlist is removed from the music apps. Its rules are then gone.':
+    '{n} playlist wordt uit de muziek-apps verwijderd. De regels zijn dan weg.',
+  '{n} playlists are removed from the music apps. Their rules are then gone.':
+    '{n} playlists worden uit de muziek-apps verwijderd. De regels zijn dan weg.',
   '{n} playlist is removed from the tool. Its rules are then gone.':
     '{n} playlist wordt uit de tool verwijderd. De regels zijn dan weg.',
   '{n} playlists are removed from the tool. Their rules are then gone.':
@@ -412,12 +418,14 @@ export default {
     'Mix – {when}',
   'Take over unchanged':
     'Ongewijzigd overnemen',
-  '{n} songs · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
-    '{n} nummers · de regels blijven precies zoals ze zijn. Naam, persoon, aantal en volgorde kun je daarna wijzigen.',
+  '{songs} · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
+    '{songs} · de regels blijven precies zoals ze zijn. Naam, persoon, aantal en volgorde kun je daarna wijzigen.',
+  'Kid-safe mode: songs with explicit lyrics stay out.':
+    'Kindveilige modus: nummers met grove teksten blijven eruit.',
   'Switch to the builder: {what}':
     'Overschakelen naar de bouwer: {what}',
-  '{n} songs · with automatically detected bands, a more precise live filter and all the tool’s settings.':
-    '{n} nummers · met automatisch herkende bands, een nauwkeuriger livefilter en alle instellingen van de tool.',
+  '{songs} · with automatically detected bands, a more precise live filter and all the tool’s settings.':
+    '{songs} · met automatisch herkende bands, een nauwkeuriger livefilter en alle instellingen van de tool.',
   'The playlist stays the same in Navidrome, with the same file and the same ID – the music apps won’t notice. The original is backed up before it is overwritten for the first time.':
     'De playlist blijft in Navidrome dezelfde, met hetzelfde bestand en dezelfde ID – de muziek-apps merken er niets van. Het origineel wordt geback-upt voordat het voor het eerst wordt overschreven.',
   'Take over “{name}”':

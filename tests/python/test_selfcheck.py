@@ -131,6 +131,13 @@ class TestSmart(SelfcheckTest):
         self.assertFalse(any(".m3u" in line for line in self.logs))
         self.assertIn("2 weichen ab", self.logs[-1])
 
+    def test_a_number_written_as_text_does_not_stop_the_others(self):
+        self.smart("text", 50, 50, error=TypeError("'>' not supported between instances of 'int' and 'str'"))
+        self.smart("weniger", 50, 40)
+        out = self.run_check()
+        self.assertEqual((out["checked"], out["skipped"], self.problem_ids(out)), (1, 1, ["weniger"]))
+        self.assertEqual([x["id"] for x in self.saved()["problems"]], ["weniger"])
+
     def test_small_difference_only_when_it_repeats(self):
         self.smart("a", 50, 55)         # exactly 10 %: not yet a big difference
         self.smart("b", 50, 50)

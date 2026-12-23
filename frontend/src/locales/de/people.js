@@ -229,11 +229,11 @@ export default {
 
   // pages/wizard/StepFinish.svelte
   'automatic': 'automatisch',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled': '{n} Songs von {artists} Bands · {limit} pro Abruf, immer neu gemischt',
-  '{n} songs by {artists} bands': '{n} Songs von {artists} Bands',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week': 'Diese Woche {n} Songs aus {pool} passenden · {bands} Bands · jede Woche neu',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month': 'Diesen Monat {n} Songs aus {pool} passenden · {bands} Bands · jeden Monat neu',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day': 'Heute {n} Songs aus {pool} passenden · {bands} Bands · jeden Tag neu',
+  '{songs} by {bands} · {limit} per request, always reshuffled': '{songs} von {bands} · {limit} pro Abruf, immer neu gemischt',
+  '{songs} by {bands}': '{songs} von {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week': 'Diese Woche {n} Songs aus {pool} passenden · {bands} · jede Woche neu',
+  'This month {n} of {pool} matching songs · {bands} · new every month': 'Diesen Monat {n} Songs aus {pool} passenden · {bands} · jeden Monat neu',
+  'Today {n} of {pool} matching songs · {bands} · new every day': 'Heute {n} Songs aus {pool} passenden · {bands} · jeden Tag neu',
   'From which songs?': 'Aus welchen Songs?',
   'Selection': 'Auswahl',
   'Order': 'Reihenfolge',

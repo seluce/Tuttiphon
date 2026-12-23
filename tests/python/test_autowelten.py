@@ -6,7 +6,7 @@ import json
 import unittest
 from unittest import mock
 
-from app import autowelten, config, lastfm, rules, taste
+from app import auth, autowelten, config, lastfm, ml, rules, taste, web
 from app.rules import Library, BuildContext
 from tests.python.factory import base_config, song
 
@@ -60,6 +60,23 @@ class AutoWorldsTest(unittest.TestCase):
         self.assertIn("Kelly", a["members"]["achtziger"])        # Last.fm says 80s, even if the years are recent
         self.assertNotIn("Euro A", a["members"].get("achtziger", []))
 
+    def test_assigned_once_for_all_accounts(self):
+        def account():
+            lib = Library(self.lib.songs, user="anna")
+            lib.share_with(self.lib)
+            return lib
+        with mock.patch.object(autowelten, "profiles", wraps=autowelten.profiles) as computed:
+            shared = autowelten.assign(self.lib)
+            self.assertIs(autowelten.assign(account()), shared)     # the same songs: only stars and plays differ
+            self.assertIs(autowelten.assign(account()), shared)     # … and after anna played something
+            self.assertEqual(computed.call_count, 1)
+            computed.reset_mock()                                   # it remembers the song list otherwise
+            key = ml.songs_key(self.lib)
+            self.lib = library()                                    # a new song list, the old one is gone
+            self.assertIsNot(autowelten.assign(self.lib), shared)
+            self.assertEqual(computed.call_count, 1)
+        self.assertNotIn(key, autowelten._memo)
+
     def test_candidates_and_sync(self):
         cfg = base_config()
         config.save_config(cfg)
@@ -96,6 +113,41 @@ class AutoWorldsTest(unittest.TestCase):
         with mock.patch.object(autowelten, "_heard_shares", return_value={"Jonas": {"Rap Eins": 0.3, "Rap Zwei": 0.1}}):
             found = {c["scene"]["id"]: c for c in autowelten.candidates(cfg, self.lib)}
         self.assertEqual(found["deutschrap"]["heard"], ["Jonas"])
+
+    def test_the_server_says_which_bands_the_scene_brings_in(self):
+        """× on a band added by hand has to keep it out of the scene too, if the scene knows it as well."""
+        cfg = base_config()
+        cfg["welten"] = [{**cfg["welten"][0], "id": "euro", "scene": "eurodance", "autoScene": True, "artists": ["Euro A", "Kelly"],
+                          "excludedArtists": ["Euro B", "Synth 1"]}]
+        cfg["playlists"] = []
+        auth.set_current({"user": "niklas", "role": "admin", "own": None, "persons": [], "local": False})
+        self.addCleanup(auth.set_current, {"user": None, "role": "none", "own": None, "persons": [], "local": False})
+        for auto in (True, False):
+            cfg["welten"][0]["autoScene"] = auto
+            config.save_config(cfg)
+            with mock.patch.object(web.CACHE, "get", return_value=self.lib), \
+                    mock.patch.object(web.images, "artist_info", return_value={}):
+                d = web.api_welt({"id": "euro"})
+                band = {a: web.api_artist({"name": a})["welten"][0] for a in ("Euro A", "Euro B", "Euro C", "Kelly", "Synth 1")}
+            bands = {m["name"]: (m["auto"], m["inScene"]) for m in d["memberList"]}
+            self.assertEqual(bands, {"Euro A": (False, True), "Kelly": (False, False), "Euro C": (True, True), "Euro D": (True, True)}
+                             if auto else {"Euro A": (False, False), "Kelly": (False, False)})
+            self.assertEqual({x["name"]: x["inScene"] for x in d["excluded"]}, {"Euro B": auto, "Synth 1": False})
+            self.assertEqual({a: (w["state"], w["inScene"]) for a, w in band.items()}, {
+                "Euro A": ("manuell", auto), "Euro B": ("herausgenommen", auto), "Euro C": ("automatisch" if auto else None, auto),
+                "Kelly": ("manuell", False), "Synth 1": ("herausgenommen", False)})
+
+    def test_a_band_stored_twice_is_there_once(self):
+        """A double tap could store a band twice: the page of the music world would not open with the same band twice."""
+        cfg = base_config()
+        cfg["welten"] = [{**cfg["welten"][0], "id": "euro", "scene": "eurodance", "autoScene": True, "artists": ["Kelly", "Kelly"],
+                          "excludedArtists": ["Euro B", "Euro B"]}]
+        cfg["playlists"] = []
+        config.save_config(cfg)
+        with mock.patch.object(web.CACHE, "get", return_value=self.lib):
+            d = web.api_welt({"id": "euro"})
+        self.assertEqual(sorted(m["name"] for m in d["memberList"]), ["Euro A", "Euro C", "Euro D", "Kelly"])
+        self.assertEqual([x["name"] for x in d["excluded"]], ["Euro B"])
 
 
 class LanguagesTest(unittest.TestCase):

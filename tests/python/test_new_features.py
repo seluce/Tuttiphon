@@ -2,9 +2,11 @@
 length, recap playlist, library check, notifications. No network, no real data."""
 from tests.python import env  # noqa: F401  (before app.*)
 
+import contextlib
 import copy
 import datetime as dt
 import json
+import unicodedata
 import unittest
 from collections import Counter
 from unittest import mock
@@ -51,10 +53,67 @@ class LyricsTest(unittest.TestCase):
             self.assertTrue(liedtext.rude(text), text)
         self.assertEqual(liedtext.rude_words("Putain de merde, putain"), [["putain", 2], ["merde", 1]])
 
+    # enough text for its language, before a line
+    LINES = {"de": "Ich bin nicht der, der du denkst, und wir sind noch hier. ", "en": "I love you and the night is just for me and you. ",
+             "fr": "Je suis toujours avec toi, c'est la vie, pour nous deux dans la nuit. ",
+             "es": "Te quiero, eres mi vida, siempre contigo cuando estoy, yo soy tuyo. ",
+             "it": "Io voglio stare con te, perché sei il mio amore, non ho niente. ",
+             "pt": "Eu não sei, você é meu coração, estou aqui pra ver tudo. ",
+             "nl": "Ik weet het niet, jij bent mijn liefde, altijd voor jou, maar nu. ",
+             "pl": "Nie wiem, czy ty jesteś moja, tylko ciebie, kiedy jest noc. ", "": ""}
+
+    def rude_lines(self, wanted, lines):
+        for lang, group in lines.items():
+            for line in group.split(" | "):
+                for text in (line, unicodedata.normalize("NFD", line), line.upper()):   # accents apart, capitals
+                    with self.subTest(text):
+                        self.assertEqual(liedtext.rude(self.LINES[lang] + text), wanted)
+                        if wanted:   # the settings name what was found
+                            self.assertTrue(liedtext.rude_words(self.LINES[lang] + text))
+
+    def test_rude_words_with_endings_and_prefixes(self):
+        self.rude_lines(True, {
+            "de": "sie fickt | abgefuckt | verfickte Welt | Mutterficker | durchgefickt | die Huren | Schlampen | "
+                  "leck mich am Arsch | Arsch und nochmal Arsch | lutsch meinen Schwanz | zerfickt | Kinderficker | "
+                  "Hirnfick | Arschloch, Arschlöcher",
+            "en": "suck my dick | suckin' his big dick | eat my pussy | pussycat, pussycat, that pussy | blowjob | cocksucker | "
+                  "muthafucka | mothafuckin | muhfucka | clusterfuck | motherfucker",
+            "fr": "t'es qu'une pute | la pute du quartier | nique ta mère | suce ma bite | enfoiré, bâtard | mes couilles, tes couilles",
+            "es": "que te jodan | no me jodas | jódete | eres un puto | hijueputa | chupa mi verga | te quiero follar | coño | cabrón | maricón",
+            "it": "vai a fare in culo | sei una troia | pompino | zoccola | sono incazzato | vai a farti fottere | affanculo",
+            "pt": "viado | viados | viadinho | vai tomar no cu | tomar no cú | fode-me | senta na piroca | xereca | vai se foder | que se foda",
+            "nl": "kankerhoer | teringhoer | sletten | wat een lul, wat een lul | neuken | hij neukt",
+            "pl": "wkurwiony | przejebane | napierdalać | spierdalaj | pierdolę | wpierdol | najebany | zjebany | "
+                  "przyjebać | odjeb się | kutas, ty kutasie"})
+
+    def test_rude_words_with_asterisks(self):
+        self.rude_lines(True, {"": "what the f**k | f*ck you | f***ing hell | f*** | motherf***er | my n***a | b*tch | b***h | c**t | "
+                                   "d**k | p***y | sh*t, sh*t | s**t, a**hole | f#ck | b@tch | du H*rensohn | fi**en | Sch**ße, Schei**e | "
+                                   "p*tain | m*rde, m*rde | c*brón | c***o | st***zo, m*rda | o k***a | ch*j | k*t"})
+        self.rude_lines(False, {"": "one s**t only | d**n, h*ll, G*d | F# C# F#m D#m7 A#sus4 | **Chorus** la la **Bridge** | la*la*la fa*la*la | "
+                                    "a little bit* | 2*x | *** | hello@bitburger.example"})
+        self.assertEqual(liedtext.rude_words("F**k, f**k, sh*t"), [["f**k", 2], ["sh*t", 1]])
+
     def test_no_false_alarm_from_other_languages(self):
         for text in ("Die Kutsche fährt zum Fischkutter", "Die Pute im Stall", "Hoera, hoera, hoera", "Alles zal vergaan",
                      "Jebediah sings", "Il pleut sur la ville", "Una canzone d'amore", "Na żywo i na zawsze"):
             self.assertFalse(liedtext.rude(text), text)
+
+    def test_ordinary_words_that_look_like_rude_ones(self):
+        self.rude_lines(False, {
+            "de": "Der Hund wedelt mit dem Schwanz, die Katze hat auch einen Schwanz | Der Elefant ist dick, dick und rund | "
+                  "Die Pute, die Pute im Stall | Ich komm aus Neukölln | So eine Schlamperei | Kannst du mich hoeren | Arschbombe | "
+                  "Opa trinkt am Morgen Muckefuck",
+            "en": "my fickle heart | he's a nutter | putative | another one bites the dust, bite the dust | "
+                  "Tom, Dick and Harry, Moby Dick | Pussy cat, pussy cat, where have you been | "
+                  "Ding dong bell, pussy's in the well | The Owl and the Pussy-cat went to sea, O lovely Pussy, O Pussy my love | "
+                  "I love little pussy, her coat is so warm | trafficking, magnifick | niggardly | 5 * 3, n * a, wow ** ok",
+            "fr": "Dominique, nique, nique s'en allait tout simplement | un pique-nique | un pique nique | sa salopette bleue | ce tissu est niquelé",
+            "it": "il muschio verde, i muschi | sotto il viadotto | la spada nel fodero | un cazzotto | il cavallo di Troia, la guerra di Troia",
+            "es": "si tienes miedo, pierdalo | piérdalo todo",
+            "pt": "os putos jogam à bola, o puto corre na rua", "nl": "we gaan een huisje huren aan zee, een fiets huren",
+            "": "Foderunt manus meas et pedes meos | Et es fott, un dann wor se fott | "
+                "Jag fick ett brev och nu är det slut, som när du log mot mig | Jeg er slet ikke træt og det er slut på festen til i morgen"})
 
     def test_language_of_every_interface_language(self):
         texts = {"de": "Ich bin nicht der, der du denkst, und wir sind noch hier",
@@ -260,6 +319,18 @@ class LibraryCheckTest(unittest.TestCase):
         self.assertEqual(report["qualitaet"]["count"], 1)
         self.assertEqual(report["genre"]["count"], len(songs))
 
+    def test_titles_in_every_script(self):
+        decomposed = "E\u0301te\u0301"   # "Été" as macOS writes it
+        for title, same, other in (("Группа крови", "ГРУППА КРОВИ!", "Группа"), ("夜に駆ける", "夜に駆ける", "夜"), ("Été", decomposed, "T"),
+                                   ("Żółć", "żółć", "Où"), ("किताब", "किताब", "कौतुब"), ("???", "???", "!!!"),
+                                   ("Straße", "straße", "Stra e")):
+            songs = [song("a", title, album="X"), song("b", same, album="X"), song("c", other, album="X"),
+                     song("d", f"{title} (Remastered 2011)", album="Best of"), song("e", f"{title} (Playback)", album="X")]
+            report = {c["id"]: c for c in pflege.report(base_config(), Library(songs))["checks"]}
+            with self.subTest(title=title):
+                self.assertEqual([i["detail"][-2:] for i in report["doppelt"]["items"]], ["2×"])
+                self.assertEqual([i["title"] for i in report["mehrfach"]["items"]], [title])
+
 
 @env.german   # checks the German output of existing installations
 class NotifyTest(unittest.TestCase):
@@ -274,19 +345,10 @@ class NotifyTest(unittest.TestCase):
     def test_send_posts_json(self):
         sent = []
 
-        class Resp:
-            status = 200
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
         def fake(req, timeout=0):
             sent.append((req.full_url, json.loads(req.data)))
-            return Resp()
-        with mock.patch("urllib.request.urlopen", fake):
+            return contextlib.nullcontext()
+        with mock.patch.object(notify.STRAIGHT, "open", fake):
             self.assertTrue(notify.send("thema", "Titel – mit Umlaut ä", "Text", ("cd",), "#/verlauf", self.cfg))
         url, body = sent[0]
         self.assertEqual(url, "https://ntfy.example")

@@ -5,6 +5,7 @@ from tests.python import env  # noqa: F401  (before app.*)
 import copy
 import os
 import unittest
+from unittest import mock
 
 from app import auth, config, liedtext, rules
 from app.rules import Library
@@ -36,6 +37,21 @@ class PreviewTest(unittest.TestCase):
         config.save_config(self.cfg)
         with self.assertRaises(PermissionError):                   # … unless only administrators may
             web._guard_preview(family, self.cfg)
+
+    def test_preview_of_a_taken_over_playlist(self):
+        """Its own rules, not the whole library – but only those of a playlist the account sees."""
+        from app import web
+        lib = Library([song("a", artist="Band A"), song("b", artist="Band B"), song("c", artist="Nordwind")])
+        mine, foreign = ({"rules": [{"is": {"artist": name}}], "rulesOp": "all", "sortRaw": "title"} for name in ("Band A", "Band B"))
+        self.cfg["playlists"] = [{"id": "own", "person": "jonas", "welt": "*", "stil": "*", **mine},
+                                 {"id": "private", "person": "oma", "welt": "*", "stil": "*", **foreign}]
+        config.save_config(self.cfg)
+        with mock.patch.object(web.CACHE, "get", lambda *a, **k: lib):
+            def count(**fields):
+                return web.api_preview({"person": "jonas", "welt": "*", "stil": "*", "sampleSize": 1, **fields})["count"]
+            self.assertEqual(count(id="own", **mine), 1)
+            self.assertEqual(count(id="copy", **mine), 1)
+            self.assertEqual(count(id="private", **foreign), count())
 
     def test_preview_config_keeps_account_from_server(self):
         from app import web

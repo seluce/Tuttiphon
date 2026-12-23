@@ -17,10 +17,9 @@
   import Tour from './components/Tour.svelte'
   import MiniPlayer from './components/MiniPlayer.svelte'
   import { renew } from './lib/push.js'
-  import { S, isAdmin, myPerson, loadStatus, loadLibrary, loadPlaylists, startPolling, save, loadConfig } from './lib/state.svelte.js'
+  import { S, isAdmin, myPerson, loadStatus, loadLibrary, loadPlaylists, startPolling, save, begin } from './lib/state.svelte.js'
   import { route, replace } from './lib/router.svelte.js'
   import { O, closeSheet } from './lib/overlay.svelte.js'
-  import { api } from './lib/api.js'
   import { applyTheme } from './lib/theme.js'
   import { startTour } from './lib/tour.svelte.js'
   import { initInstall } from './lib/install.svelte.js'
@@ -142,8 +141,7 @@
     clearTimeout(retryTimer)
     failure = null
     try {
-      S.me = await api('/api/me')
-      await loadConfig()
+      if (!await begin()) return   // the page is loading again
     } catch (e) {
       failure = e
       if (e.offline) retryTimer = setTimeout(init, 10000)   // starts by itself as soon as Tuttiphon is back

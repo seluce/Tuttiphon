@@ -3,28 +3,30 @@
   the story (#/jahr). Only when something was counted for the person this year.
 -->
 <script module>
-  const seen = new Map()   // "<person>|<year>" -> the year's recap (or null) – once per visit
+  const seen = new Map()   // "<person>|<year>" -> the year's recap – once per visit
 </script>
 
 <script>
   import Icon from '../../components/Icon.svelte'
   import Avatar from '../../components/Avatar.svelte'
   import { api } from '../../lib/api.js'
+  import { S } from '../../lib/state.svelte.js'
   import { fmt } from '../../lib/format.js'
   import { recapYear, recapSeason, yearTitle } from '../jahr/year.js'
   import { t, tword } from '../../lib/i18n.svelte.js'
 
   let { person } = $props()
-  const year = recapYear()
+  const year = $derived(recapYear(S.now))
   const key = $derived(`${person?.id}|${year}`)
+  const season = $derived(recapSeason(S.now))
   let d = $state(null)
   $effect(() => {
     const k = key
-    if (!recapSeason() || !person?.id) return
+    if (!season || !person?.id) { d = null; return }
     if (seen.has(k)) { d = seen.get(k); return }
     api(`/api/rueckblick?kind=jahr&person=${encodeURIComponent(person.id)}&year=${year}`)
       .then((r) => { seen.set(k, r); if (k === key) d = r })
-      .catch(() => seen.set(k, null))
+      .catch(() => {})   // not remembered (Navidrome or Tuttiphon was away): the next visit asks again
   })
   const top = $derived(d?.topArtists?.[0])
   const hours = $derived(Math.round(d?.totals?.hours || 0))

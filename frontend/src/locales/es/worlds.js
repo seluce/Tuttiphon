@@ -362,8 +362,8 @@ export default {
     'Pasar al constructor',
   'Switch to the builder …':
     'Pasar al constructor …',
-  'New: {describe} – {n} songs. The playlist stays the same in Navidrome.':
-    'Nuevo: {describe} – {n} canciones. La playlist sigue siendo la misma en Navidrome.',
+  'New: {describe} – {songs}. The playlist stays the same in Navidrome.':
+    'Nuevo: {describe} – {songs}. La playlist sigue siendo la misma en Navidrome.',
   'Switch over':
     'Cambiar',
   'This vibe no longer exists – please choose another one.':
@@ -378,12 +378,14 @@ export default {
     'Selección',
   'Choose below what goes into the playlist.':
     'Elige abajo qué entra en la playlist.',
-  '{when}: {n} of {pool} matching songs · {bands} bands · {renew}':
-    '{when}: {n} de {pool} canciones afines · {bands} bandas · {renew}',
-  '{n} matching songs by {artists} bands':
-    '{n} canciones afines de {artists} bandas',
-  '{n} matching songs by {artists} bands · Navidrome shuffles {limit} of them on every load':
-    '{n} canciones afines de {artists} bandas · Navidrome mezcla {limit} de ellas en cada carga',
+  '{when}: {n} of {pool} matching songs · {bands} · {renew}':
+    '{when}: {n} de {pool} canciones afines · {bands} · {renew}',
+  '{n} matching song by {bands}':
+    '{n} canción afín de {bands}',
+  '{n} matching songs by {bands}':
+    '{n} canciones afines de {bands}',
+  '{n} matching songs by {bands} · Navidrome shuffles {limit} of them on every load':
+    '{n} canciones afines de {bands} · Navidrome mezcla {limit} de ellas en cada carga',
   'Rather few – maybe a lower selection or more music worlds?':
     'Pocas – ¿quizá una selección más baja o más mundos musicales?',
   'automatic':
@@ -410,10 +412,13 @@ export default {
     'medio año',
   'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.':
     'Esta playlist aún tiene sus propias reglas, adoptadas sin cambios. Puedes cambiar nombre, persona, cantidad y orden – o pasarla al constructor, y así todo se puede ajustar.',
+  'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – an administrator can switch it to the builder, then everything can be set.':
+    'Esta playlist aún tiene sus propias reglas, adoptadas sin cambios. Puedes cambiar nombre, persona, cantidad y orden – un administrador puede pasarla al constructor, y así todo se puede ajustar.',
   'What everyone likes – whose taste counts?':
     'Lo que gusta a todos – ¿qué gustos cuentan?',
   'Songs everyone likes come up more often. Everyone’s dislikes count.':
     'Las canciones que gustan a todos salen más a menudo. Cuenta lo que no le gusta a cada uno.',
+  'Everyone switches only themselves on or off – an administrator can do it for everyone.': 'Cada persona solo se activa o desactiva a sí misma – un administrador puede hacerlo por todas.',
   'Music world – who plays? You can pick several.':
     'Mundo musical – ¿quién toca? Puedes elegir varios.',
   'All':
@@ -432,6 +437,7 @@ export default {
     'últimos {n} días',
   'Order':
     'Orden',
+  'As taken over': 'Como en el original',
   'Max. songs':
     'Máx. canciones',
   'All year in the music apps, not just in season':
@@ -439,7 +445,7 @@ export default {
   'Add something new every week':
     'Añadir algo nuevo cada semana',
   'Every week songs from a few albums of its bands join in that this account has never played, whatever their stars. Once played, a song leaves again.':
-    'Cada semana se suman canciones de algunos álbumes de sus grupos que esta cuenta nunca ha escuchado, tengan las estrellas que tengan. Una vez escuchada, una canción se va de nuevo.',
+    'Cada semana se suman canciones de algunos álbumes de sus bandas que esta cuenta nunca ha escuchado, tengan las estrellas que tengan. Una vez escuchada, una canción se va de nuevo.',
   'Add or remove individual bands':
     'Añadir o quitar bandas sueltas',
   'Also include':
@@ -541,11 +547,11 @@ export default {
   'Album of the week: one whole album this account has never played, picked by its taste – favorite bands first – in album order. New every Monday; during the week it stays the same.':
     'Álbum de la semana: un álbum entero que esta cuenta nunca ha escuchado, elegido según su gusto – primero las bandas favoritas – en el orden del álbum. Nuevo cada lunes; durante la semana no cambia.',
   'Mixtape of the week: 12 songs of different bands around a song this account likes – they belong together like an album, mostly from the same years, with a strong start and a calm ending. New every Monday; during the week it stays the same.':
-    'Mixtape de la semana: 12 canciones de grupos distintos en torno a una canción que le gusta a esta cuenta – van juntas como un álbum, casi siempre de los mismos años, con un comienzo fuerte y un final tranquilo. Nueva cada lunes; durante la semana no cambia.',
+    'Mixtape de la semana: 12 canciones de bandas distintas en torno a una canción que le gusta a esta cuenta – van juntas como un álbum, casi siempre de los mismos años, con un comienzo fuerte y un final tranquilo. Nueva cada lunes; durante la semana no cambia.',
   'This week: {n} songs, one whole album out of {pool} never played':
     'Esta semana: {n} canciones, un álbum entero de {pool} nunca escuchados',
   'This week: {n} songs by {bands} bands, around one of {pool} liked songs':
-    'Esta semana: {n} canciones de {bands} grupos, en torno a una de {pool} canciones que gustan',
+    'Esta semana: {n} canciones de {bands} bandas, en torno a una de {pool} canciones que gustan',
   'Today: the next episode of {n} series':
     'Hoy: el siguiente episodio de {n} serie',
   'Today: the next episode of each of {n} series':

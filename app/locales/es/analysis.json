@@ -40,6 +40,8 @@
  "unknown format": "formato desconocido",
  "values not readable after writing": "los valores no se pueden leer tras escribirlos",
  "length has changed": "la duración ha cambiado",
+ "other tags would change": "cambiarían otras etiquetas",
+ "the file was replaced meanwhile": "el archivo se ha sustituido entretanto",
  "the file has a second name (hard link) – left unchanged": "el archivo tiene un segundo nombre (enlace duro) – se deja sin cambios",
  "Loudness: {n} song has a second name (hard link, e.g. a download that is still being shared) – it gets its values once the link is gone.": "Volumen: {n} canción tiene un segundo nombre (enlace duro, p. ej. una descarga que aún se está compartiendo) – recibirá sus valores cuando desaparezca el enlace.",
  "Loudness: {n} songs have a second name (hard link, e.g. a download that is still being shared) – they get their values once the link is gone.": "Volumen: {n} canciones tienen un segundo nombre (enlace duro, p. ej. una descarga que aún se está compartiendo) – recibirán sus valores cuando desaparezca el enlace.",
@@ -129,5 +131,6 @@
  "the analysis process keeps crashing (not enough memory?) – the next run carries on": "el proceso de análisis se cae una y otra vez (¿poca memoria?) – la próxima ejecución continúa",
  "the program was ended from outside (not enough memory?)": "el programa se cerró desde fuera (¿poca memoria?)",
  "the results could not be saved ({error}) – the next run carries on": "no se pudieron guardar los resultados ({error}) – la próxima ejecución continúa",
- "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} canciones seguidas no se pudieron leer ({error}) – la próxima ejecución continúa"
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} canciones seguidas no se pudieron leer ({error}) – la próxima ejecución continúa",
+ "⚠ The sound map cannot be saved: {error}": "⚠ No se puede guardar el mapa sonoro: {error}"
 }

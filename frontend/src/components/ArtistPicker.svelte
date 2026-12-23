@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte'
   import Avatar from './Avatar.svelte'
   import { S } from '../lib/state.svelte.js'
-  import { plural } from '../lib/format.js'
+  import { plural, searchable } from '../lib/format.js'
   import { t } from '../lib/i18n.svelte.js'
 
   let { placeholder, onpick, exclude = () => [] } = $props()
@@ -12,11 +12,11 @@
   let open = $state(false)
 
   const items = $derived.by(() => {
-    const s = q.trim().toLowerCase()
+    const s = searchable(q.trim())
     if (!s) return []
     const ex = new Set(exclude())
-    return (S.library?.artists || []).filter(([a]) => a.toLowerCase().includes(s) && !ex.has(a))
-      .sort((x, y) => (y[0].toLowerCase().startsWith(s) - x[0].toLowerCase().startsWith(s)) || y[1] - x[1]).slice(0, 8)
+    return (S.library?.artists || []).filter(([a]) => searchable(a).includes(s) && !ex.has(a))
+      .sort((x, y) => (searchable(y[0]).startsWith(s) - searchable(x[0]).startsWith(s)) || y[1] - x[1]).slice(0, 8)
   })
 
   function pick(a) {
@@ -28,7 +28,7 @@
     if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); e.preventDefault() }
     else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); e.preventDefault() }
     else if (e.key === 'Enter' && items[sel]) { e.preventDefault(); pick(items[sel][0]) }
-    else if (e.key === 'Escape') open = false
+    else if (e.key === 'Escape' && open && items.length) { e.preventDefault(); open = false }   // only the list – not the sheet around it
   }
 </script>
 

@@ -84,7 +84,7 @@
     <li>{@html t('<b>Album of the week</b> – every Monday a whole album you don’t know yet.')}</li>
     <li>{@html t('<b>Next episode</b> – for every audio play series you listen to, the episode that comes next.')}</li>
     <li>{@html t('<b>Good night</b> and <b>Good morning</b> – calming down in the evening, waking up gently in the morning.')}</li>
-    <li>{@html t('<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys.')}</li>
+    <li>{@html t('<b>Car ride</b> and <b>What everyone likes</b> – for the family: music everyone enjoys. An administrator creates them.')}</li>
   </Bullets>
   <p>{t('At the very bottom, “You might also like” shows bands that are not in the library yet – if you like one, let the administrator know.')}</p>
   <p>{@html t('The <a class="link" href="#/karte">sound map</a> shows all songs by sound – what sounds alike lies close together. Tap a dot to listen, light up what you listen to, or draw a line around an area and keep it as your mix.')}</p>
@@ -130,7 +130,7 @@
       <li>{@html t('<b>Ideal for downloading:</b> save it offline in your music app once – in apps like Symfonium, new songs arrive by themselves at the next sync.')}</li>
       <li>{@render rich(t('Don’t like the selection? <Ui icon="dice">Reshuffle</Ui> on the playlist page.'))}</li>
       <li>{@html t('<b>Learns as you go:</b> what you skip in a mix comes up less often. Songs you rate with 1 star yourself no longer go into your mixes.')}</li>
-      <li>{@html t('<b>The family’s mixes too:</b> if you play one on your own account, Tuttiphon recognizes it by its order – then the family learns from it, not your own taste.')}</li>
+      {#if S.status?.plugin}<li>{@html t('<b>The family’s mixes too:</b> if you play one on your own account, Tuttiphon recognizes it by its order – then the family learns from it, not your own taste.')}</li>{/if}
     </CompareCard>
   </div>
   <p>{t('Rule of thumb: the mix for on the go and for children’s and family music, the smart playlist for browsing at home.')}</p>

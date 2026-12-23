@@ -8,6 +8,7 @@
 //   const ok = await confirmDialog(t('Delete?'), t('This cannot be undone.'), t('Delete'), true)
 //   const v = await modal({ title: t('Apply'), body: choiceSnippet, buttons: [{ label: t('Cancel'), value: 'cancel' }, { label: 'OK', value: 'ok', primary: true }] })
 //
+import { tick } from 'svelte'
 import { undo as undoLast } from './state.svelte.js'
 import { dropTransient, isLeaving, afterLeaving } from './router.svelte.js'
 import { t } from './i18n.svelte.js'
@@ -22,6 +23,21 @@ class Overlay {
 }
 export const O = new Overlay()
 
+/* ------------------------------------------------------------------ Focus: back to what opened something */
+let returning = null   // gets the focus back right now: what opened a sheet or dialog that is just closing
+/** What opens something: the element with the focus – unless that is about to go with a closing sheet or dialog, then
+ *  what opened that one. */
+export const openedBy = () => returning ?? document.activeElement
+/** Give the focus back – the page can take it only once it is no longer inert (App.svelte) – unless something newer is
+ *  open. sheet: the one below a dialog. */
+export function giveBack(el, sheet = null) {
+  returning = el
+  tick().then(() => {
+    if (returning === el) returning = null
+    if (!O.modal && O.sheet === sheet && el?.isConnected) el.focus?.({ preventScroll: true })
+  })
+}
+
 /**
  * Sheet on the right (on the phone from the bottom).
  * @param {{ title?: string, head?: Function, body?: Function, foot?: Function, component?: any, props?: object,
@@ -30,7 +46,7 @@ export const O = new Overlay()
  */
 export function openSheet(opts) {
   hideSheet()
-  O.sheet = { ...opts, opener: document.activeElement, id: Math.random() }
+  O.sheet = { ...opts, opener: openedBy(), id: Math.random() }
   // own history entry (same address): the back button – e.g. on Android – closes the sheet instead of leaving the page.
   // A sheet that replaces another one keeps its entry.
   afterLeaving(() => {
@@ -47,16 +63,18 @@ function hideSheet() {
   if (!s) return null
   O.sheet = null
   s.onClose?.()
-  if (s.opener?.isConnected) s.opener.focus?.({ preventScroll: true })
+  giveBack(s.opener)
   return s
 }
 export const sheetOpen = () => !!O.sheet
 
-// Back button while a sheet is open: close it (its history entry is already gone)
+// Back button: an open sheet closes (its history entry is already gone), a dialog too – and also when the page behind it
+// changed (not when it was opened together with going to that page)
 addEventListener('popstate', () => {
-  if (!O.sheet || history.state?.ntSheet || isLeaving()) return
-  if (O.modal) closeModal('cancel')
-  hideSheet()
+  if (isLeaving()) return
+  const back = O.sheet && !history.state?.ntSheet
+  if (O.modal && (back || O.modal.page !== location.href)) closeModal('cancel')
+  if (back) hideSheet()
 })
 
 /**
@@ -66,15 +84,17 @@ addEventListener('popstate', () => {
  *           buttons?: {label: string, value: string, primary?: boolean, danger?: boolean}[], wide?: boolean }} opts
  */
 export function modal(opts) {
+  const opener = O.modal?.opener ?? openedBy()
   if (O.modal) O.modal.resolve('cancel')
   return new Promise((resolve) => {
-    O.modal = { buttons: [{ label: 'OK', value: 'ok', primary: true }], ...opts, resolve }
+    O.modal = { buttons: [{ label: 'OK', value: 'ok', primary: true }], ...opts, resolve, page: location.href, opener, sheet: O.sheet }
   })
 }
 export function closeModal(value = 'cancel') {
   const m = O.modal
   if (!m) return
   O.modal = null
+  giveBack(m.opener, m.sheet)
   m.resolve(value)
 }
 export const modalOpen = () => !!O.modal
@@ -87,19 +107,28 @@ let toastTimer
 /**
  * Short notice at the bottom. Errors stay until they are closed.
  * @param {string} msg
- * @param {{ error?: boolean, action?: {label: string, run: Function}, undo?: boolean }} [opts]
+ * @param {{ error?: boolean, action?: {label: string, run: Function}, undo?: boolean, missing?: boolean }} [opts]
  *   undo: "Undo" button (restores the state before the last snapshot())
+ *   missing: says that changes are not in Navidrome yet – goes by itself once they are (dropMissing())
  */
-export function toast(msg, { error = false, action = null, undo = false } = {}) {
+export function toast(msg, { error = false, action = null, undo = false, missing = false } = {}) {
   clearTimeout(toastTimer)
   const buttons = []
   if (undo) buttons.push({ label: t('Undo'), run: undoLast })
   if (action) buttons.push(action)
-  O.toast = { msg, error, buttons, id: Math.random() }
+  O.toast = { msg, error, buttons, undo, missing, id: Math.random() }
   // errors stay until they are closed (or replaced by the next notice) – they must not slip by unread
   if (!error) toastTimer = setTimeout(hideToast, buttons.length ? 6500 : 2600)
 }
 export function hideToast() {
   clearTimeout(toastTimer)
   O.toast = null
+}
+/** A notice with “Undo” goes: something else was changed since (state.svelte.js → changed()). */
+export function dropUndo() {
+  if (O.toast?.undo) hideToast()
+}
+/** The notice that changes are missing in Navidrome goes: they have arrived (state.svelte.js → clearMissing()). */
+export function dropMissing() {
+  if (O.toast?.missing) hideToast()
 }

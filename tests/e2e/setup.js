@@ -1,6 +1,6 @@
 // Starts a test server with a copy of data/ (sign-in on, auto-apply off) and remembers the sessions.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -9,7 +9,14 @@ export const STATE = join(tmpdir(), 'tuttiphon-e2e.json')
 
 export default async function setup() {
   const work = mkdtempSync(join(tmpdir(), 'tuttiphon-e2e-'))
-  const out = execFileSync('tools/testserver.sh', [String(PORT), work, '--auth', '--family'], { encoding: 'utf8' })
+  let out
+  try {
+    out = execFileSync('tools/testserver.sh', [String(PORT), work, '--auth', '--family', '--samples'], { encoding: 'utf8' })
+  } catch (e) {
+    rmSync(join(work, 'data'), { recursive: true, force: true })   // the copy holds credentials; the server log stays
+    throw e
+  }
+  process.env.TUTTIPHON_E2E_WORK = work   // only now the server on the port is ours: teardown.js may stop it
   const cookie = (role) => out.match(new RegExp(`${role}-cookie:\\s+tuttiphon=(\\S+)`))[1]
   const cfg = JSON.parse(readFileSync(join(work, 'data', 'config.json'), 'utf8'))
   // Warm up like a server that is already running: load the library and lists once (otherwise the first pages

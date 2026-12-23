@@ -3,7 +3,6 @@
   Used by Settings → Navidrome and the setup assistant. Values from docker-compose.yaml are gray (locked).
 -->
 <script>
-  import { untrack } from 'svelte'
   import { S, loadStatus, loadLibrary } from '../../lib/state.svelte.js'
   import { toast, confirmDialog } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
@@ -12,39 +11,52 @@
   const env = $derived(S.status?.env || {})
   const locked = $derived(new Set(env.locked || []))
 
-  // inputs: refill when the credentials in the status really change (it is fetched every 30 s)
+  // inputs: refill when these three in the status really change (it is fetched every 30 s and says more, e.g. about the
+  // accounts of all people) – what is being typed stays
   let url = $state('')
   let pub = $state('')
   let admin = $state('')
   let pass = $state('')
-  const envKey = $derived(JSON.stringify(S.status?.env ?? null))
+  let filled = null
   $effect(() => {
-    envKey
-    untrack(() => {
-      url = env.url || ''
-      pub = env.publicUrl || ''
-      admin = env.admin || ''
-      pass = ''
-    })
+    if (!S.status?.env) return   // not loaded yet, or the last request failed
+    const saved = JSON.stringify([env.url, env.publicUrl, env.admin])
+    if (saved === filled) return
+    filled = saved
+    url = env.url || ''
+    pub = env.publicUrl || ''
+    admin = env.admin || ''
+    pass = ''
   })
 
   let out = $state({ text: '', cls: '' })
   const values = () => ({ url: url.trim().replace(/\/+$/, ''), user: admin.trim(), password: pass || undefined })
 
+  /** An emptied address or admin user stays the stored one – then the field shows it again. false: there is none yet. */
+  function complete() {
+    if (!values().url) url = env.url || ''
+    if (!values().user) admin = env.admin || ''
+    if (values().url && values().user) return true
+    out = { text: `✕ ${t('Please enter the server address and the admin user.')}`, cls: 'err-t' }
+    return false
+  }
+
   async function test() {
+    if (!complete()) return false
     out = { text: t('testing …'), cls: 'muted' }
-    const r = await api('/api/env/test', { body: values() }).catch((e) => ({ ok: false, error: e.message }))
+    const r = await api('/api/env/test', { body: { ...values(), admin: true } }).catch((e) => ({ ok: false, error: e.message }))
     out = { text: r.ok ? t('✓ Connected – Navidrome {version}', { version: String(r.version || '').split(' ')[0] }) : `✕ ${r.error}`, cls: r.ok ? 'ok-t' : 'err-t' }
     return r.ok
   }
 
   async function saveConn() {
+    if (!complete()) return
+    const v = values()   // what is tested – not what someone types meanwhile
     if (!await test() && !await confirmDialog(t('Save anyway?'), t('The connection does not work with these details right now.'), t('Save'))) return
-    const v = values()
     const body = {}
-    if (!locked.has('NAV_URL') && v.url) body.NAV_URL = v.url
+    if (!locked.has('NAV_URL')) body.NAV_URL = v.url
     if (!locked.has('NAV_PUBLIC_URL')) body.NAV_PUBLIC_URL = pub.trim() ? pub.trim().replace(/\/+$/, '') : null
-    if (!locked.has('NAV_ADMIN_USER') && v.user) body.NAV_ADMIN_USER = v.user
+    if (!locked.has('NAV_ADMIN_USER')) body.NAV_ADMIN_USER = v.user
     if (!locked.has('NAV_ADMIN_PASS') && v.password) body.NAV_ADMIN_PASS = v.password
     try { await api('/api/env', { method: 'PUT', body }) } catch (e) { toast(e.message, { error: true }); return }
     toast(t('Connection saved ✓'))

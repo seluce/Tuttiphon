@@ -10,6 +10,7 @@
   import { untrack, tick } from 'svelte'
   import { tour, endTour, nextStep, prevStep, skipStep } from '../lib/tour.svelte.js'
   import { go, route } from '../lib/router.svelte.js'
+  import { smooth } from '../lib/motion.js'
   import { t } from '../lib/i18n.svelte.js'
 
   let vw = $state(innerWidth)
@@ -107,7 +108,7 @@
     if (r.top >= head && r.bottom <= foot) return
     const room = foot - head
     const y = r.height > room * 0.7 ? r.top - head : r.top - head - (room - r.height) / 2
-    window.scrollTo({ top: Math.max(0, scrollY + y), behavior: 'smooth' })
+    window.scrollTo({ top: Math.max(0, scrollY + y), behavior: smooth() })
   }
 
   let frame = 0
@@ -163,7 +164,7 @@
       layer.style.pointerEvents = ''
     }
     const el = hit && target?.contains(hit) ? hit.closest('a, button, label, summary, [role=button], input, select, textarea') : null
-    endTour()
+    endTour(!el)
     if (!el) return
     if (el.matches('input:not([type=checkbox]):not([type=radio]), textarea, select')) el.focus()
     else el.click()

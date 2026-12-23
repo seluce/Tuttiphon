@@ -3,6 +3,8 @@
 No steps are run: TaskRunner._start is replaced in the lock tests."""
 from tests.python import env  # noqa: F401  (before app.*)
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -59,6 +61,42 @@ class TestTidy(unittest.TestCase):
         HISTORY_FILE.write_text("{}\n" * 10)
         tasks.tidy(self.now)
         self.assertEqual(len(HISTORY_FILE.read_text().splitlines()), 10)
+
+    def test_a_history_entry_that_was_cut_off(self):
+        """Disk full or a power failure, here in the middle of a letter: it costs this entry, not the history."""
+        start = "2026-12-20T05:30:00"
+        good = json.dumps({"start": start, "name": "Täglich", "results": {}}, ensure_ascii=False) + "\n"
+        runner = TaskRunner()
+        runner._langzeit = lambda opts: None
+        runner._step_cover = lambda ctx, **_: True
+        for cut, name in ((good.encode()[:good.encode().index("ä".encode()) + 1], "Käfer"), (good.encode()[:20], "Käfer"),
+                          (b"null\n[1]\n{}\n", "Käfer"), (b"", "Käfer " + os.fsdecode(b"M\xe4rz"))):
+            with self.subTest(cut, name=ascii(name)):
+                HISTORY_FILE.write_bytes(good.encode() * 2100 + cut)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    runner.start(["cover"], background=False, name=name)
+                self.assertEqual([e["name"][:5] for e in tasks.history(3)], ["Käfer", "Tägli", "Tägli"])
+                tasks.tidy(self.now)
+                self.assertEqual(len(HISTORY_FILE.read_bytes().splitlines()), 2000)
+                self.assertEqual(tasks.history(1)[0]["results"], {"cover": "ok"})
+
+    def test_a_history_that_cannot_be_written_for_a_while(self):
+        """The runs in between are not lost: they are kept in memory and go into the file with the next one."""
+        self.addCleanup(tasks._unsaved.clear)
+        real, self.refused = type(HISTORY_FILE).open, True
+
+        def refuse(path, mode="r", *a, **k):
+            if self.refused and path == HISTORY_FILE and mode == "a":
+                raise OSError(28, "No space left on device")
+            return real(path, mode, *a, **k)
+        with mock.patch.object(type(HISTORY_FILE), "open", refuse), contextlib.redirect_stdout(io.StringIO()) as said:
+            for k in range(3):
+                self.refused = k < 2
+                tasks._remember({"start": f"2026-12-20T05:3{k}:00", "name": f"Run {k}"})
+                self.assertEqual([e["name"] for e in tasks.history()], [f"Run {n}" for n in range(k, -1, -1)])
+        self.assertEqual(said.getvalue().count("No space left"), 2)
+        self.assertEqual([json.loads(line)["name"] for line in HISTORY_FILE.read_text().splitlines()], ["Run 0", "Run 1", "Run 2"])
+        self.assertEqual(tasks._unsaved, [])
 
     def test_missing_folders_are_fine(self):
         HISTORY_FILE.unlink(missing_ok=True)
@@ -177,6 +215,19 @@ fcntl.lockf(fd, fcntl.LOCK_EX)
 print("gesperrt", flush=True)
 sys.stdin.read()
 """
+
+
+class TestLiveLog(unittest.TestCase):
+    def test_a_restart_can_be_told_from_new_lines(self):
+        """The lines count from 1 again after a restart – the interface sees by "logId" that it needs all of them."""
+        with mock.patch.object(tasks.time, "time", side_effect=[1000.25, 1000.75]):   # started one after the other
+            first, second = TaskRunner(), TaskRunner()
+        for runner, n in ((first, 3), (second, 1)):
+            for i in range(n):
+                runner.log(f"  line {i}")
+        self.assertEqual([x["n"] for x in first.status(1)["lines"]], [2, 3])
+        self.assertEqual(second.status(3)["lines"], [])
+        self.assertEqual([r.status(n)["logId"] for r in (first, second) for n in (0, 3)], [1000.25] * 2 + [1000.75] * 2)
 
 
 @env.german   # checks the German output of existing installations

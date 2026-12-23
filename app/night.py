@@ -13,6 +13,7 @@ from .config import STATE_DIR, read_text, write_atomic
 
 STATE_FILE = STATE_DIR / "night.json"
 PAUSES = (600, 1200, 2400, 3600)   # seconds before a failed step is tried again – after that it waits for the next night
+ROOM = 600   # seconds that must be left before the night analysis has to end – otherwise nothing starts any more
 _lock = threading.RLock()
 _state = {"data": None, "mine": None, "asked": ()}   # data: the file; mine: the night a run of this process has worked
 #                                                      on; asked: the steps left() named last
@@ -73,6 +74,11 @@ def finished(step):
                    "failed": {s: n for s, n in (data.get("failed") or {}).items() if s != step}})
 
 
+def _fits(at, until):
+    """Does the schedule still start something that is due at `at`? It looks once a minute."""
+    return max(at, time.time()) + 60 + ROOM <= (until or 0)
+
+
 def failed(step, until):
     """The step failed. -> time of the next try – None: there is none any more before `until`, then it is over for this
     night."""
@@ -82,11 +88,18 @@ def failed(step, until):
             return None
         times = (data.get("failed") or {}).get(step, [0])[0] + 1
         again = time.time() + PAUSES[times - 1] if times <= len(PAUSES) else None
-        if again is None or again > (until or 0):
+        if again is None or not _fits(again, until):
             finished(step)
             return None
         _save({**data, "failed": {**(data.get("failed") or {}), step: [times, int(time.time())]}})
         return again
+
+
+def again(until):
+    """The run is over. -> does one of its failed steps still get its next try tonight? The analysis after it may have
+    taken all the time that was left."""
+    with _lock:
+        return any(_fits(at + PAUSES[times - 1], until) for times, at in (_data().get("failed") or {}).values())
 
 
 def close():

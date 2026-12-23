@@ -20,11 +20,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
 from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
-                     WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, pass_key, paths, paths_info,
-                     normalize_persons, rating_users, read_bytes, read_text, revision, save_env, save_from_ui, update_config, user_password,
-                     weak_password, write_atomic)
+                     WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, locked_files, pass_key, paths,
+                     paths_info, normalize_persons, rating_users, read_bytes, read_text, revision, sandbox, save_env, save_from_ui,
+                     update_config, user_password, weak_password, with_offset, write_atomic)
 from .library import CACHE
-from .navidrome import Navidrome, NavidromeError
+from .navidrome import NativeApi, Navidrome, NavidromeError, account_session, answering, ask_again
 from .rules import ALL, BuildContext
 from .tasks import PIPELINE, STEP_TITLES, TaskRunner, admin_client, history, pipeline
 
@@ -117,6 +117,8 @@ class AutoApply:
         self.gen = 0   # every new schedule/cancellation counts up -> an _fire already running sees that it is outdated
         self.forced = False   # also without "apply automatically" (kid-safe mode: new rude songs were found)
         self.tries = 0        # failed ones in a row
+        self.owed = False     # a run failed: written already, but perhaps not read by Navidrome – pending_count() does
+        #                       not see that
         self.lock = threading.Lock()
 
     def schedule(self, delay=8, force=False):
@@ -138,7 +140,10 @@ class AutoApply:
         """A run that writes the playlists is over (not canceled). -> is another try planned?"""
         if not any(results.get(s) == "fehler" for s in ("playlists", "scan")):   # i18n-ignore
             self.tries = 0
+            if "scan" in results:
+                self.owed = False
             return False
+        self.owed = True
         if self.tries >= len(self.PAUSES):
             self.tries = 0
             return False
@@ -152,7 +157,7 @@ class AutoApply:
                 self.timer.cancel()
             self.gen += 1
             self.timer = self.due = None
-            self.forced = False
+            self.forced = self.owed = False
             self.tries = 0
 
     def _fire(self, gen):
@@ -165,7 +170,7 @@ class AutoApply:
             if RUNNER.running():
                 # analysis, lyrics, Opus or Deezer pause briefly; a run that writes playlists itself is waited for
                 try:
-                    due = pending_count()
+                    due = self.owed or pending_count()
                 except Exception:   # Navidrome briefly gone -> try again later
                     due = 0
                 if due and RUNNER.pause_for(["playlists", "scan"], name=_s("Applied automatically")):
@@ -174,7 +179,7 @@ class AutoApply:
                 self.schedule(30)   # after the running task (state() reports “waiting” meanwhile)
                 return
             try:
-                if not pending_count():
+                if not self.owed and not pending_count():
                     self.forced = False
                     return
             except Exception:   # Navidrome briefly gone -> try again later
@@ -251,6 +256,19 @@ def _warm_learning():
         feedback.factors(p["user"])
 
 
+def _allowed_songs():
+    """The songs allowed in kid-safe mode stay allowed when their ID changes."""
+    liedtext.follow_allowed(CACHE.get())
+
+
+def _rude_songs():
+    """Kid-safe mode knows rude lyrics from the lyrics index. Without one (after restoring a backup – it is not part of
+    it), or with one that was interrupted, build it right away instead of with the next run; _kidsafe_after_index() then
+    writes the playlists again. A collection without lyrics: looked at again after hours (liedtext.update_soon())."""
+    if any(p.get("clean") for p in load_config()["personen"]) and not liedtext.complete():
+        liedtext.update_soon(CACHE.get())
+
+
 WARM_EVERY = 30    # seconds: the watcher (warm_loop()) looks this often whether the base of the pages changed …
 WARM_RETRY = 300   # … and after the song list could not be loaded (Navidrome away) waits this long for the next try
 _warmed = {"stamp": None, "failed": 0.0}
@@ -259,8 +277,9 @@ _warming = threading.Lock()
 
 def _warm_now():
     """Prepare expensive calculations so the pages are there right away: the song list (loaded again if a run threw it
-    away), what the mixes learned, new music worlds, and the pages the app asks for first – the library overview, the
-    playlists, "To review", the suggestions. One warm-up at a time; one asked for meanwhile is left to the watcher."""
+    away), a missing lyrics index, what the mixes learned, new music worlds, and the pages the app asks for first – the
+    library overview, the playlists, "To review", the suggestions. One warm-up at a time; one asked for meanwhile is
+    left to the watcher."""
     if not _warming.acquire(blocking=False):
         return
     try:
@@ -269,9 +288,9 @@ def _warm_now():
         except Exception:   # noqa: BLE001 – Navidrome away or not set up yet: the watcher tries again later
             _warmed["failed"] = time.time()
             return
-        for fn in (stats.look, _warm_learning, _sync_welten, soundmap.prepare):
+        for fn in (_allowed_songs, _rude_songs, stats.look, _warm_learning, _sync_welten, soundmap.prepare):
             _safe(fn)
-        _warmed["stamp"] = _base_stamp()   # after the steps that may change it – a change from here on is noticed
+        _warmed["stamp"] = _watched()   # after the steps that may change it – a change from here on is noticed
         for fn in (api_library, api_playlists, api_inbox, api_suggestions):
             _safe(fn)
     finally:
@@ -283,18 +302,25 @@ def warm_up():
     threading.Thread(target=_warm_now, daemon=True).start()
 
 
+def _watched():
+    """What the watcher looks at: a change calls for _warm_now() – also a damaged lyrics index that was set aside
+    (_rude_songs() has it built again)."""
+    return _base_stamp(), liedtext.damaged()
+
+
 def _warm_check():
-    if RUNNER.running() or time.time() - _warmed["failed"] < WARM_RETRY:
+    if RUNNER.running() or 0 <= time.time() - _warmed["failed"] < WARM_RETRY:
         return   # during a run everything changes again before it ends – after it, once
-    if not CACHE.loaded_at or _base_stamp() != _warmed["stamp"]:
+    if not CACHE.loaded_at or _watched() != _warmed["stamp"]:
         _warm_now()
 
 
 def warm_loop():
     """The watcher: as soon as the configuration, the song list or the day changed – after a run (also the
-    auto-apply), a refresh of the song list, at midnight, a change by the server itself – and no run is going on, the
-    pages are prepared again. A song list a run threw away (CACHE.invalidate()) is loaded again right away – otherwise
-    the first page or the plugin's first question after the night run would wait for it."""
+    auto-apply), a refresh of the song list, at midnight, a change by the server itself – or the lyrics index was found
+    damaged, and no run is going on, the pages are prepared again. A song list a run threw away (CACHE.invalidate()) is
+    loaded again right away – otherwise the first page or the plugin's first question after the night run would wait for
+    it."""
     while True:
         time.sleep(WARM_EVERY)
         _safe(_warm_check)
@@ -325,6 +351,8 @@ def api_status():
     if m["role"] == "admin":
         if not m["own"]:   # the local administrator: whose plays the statistics show first
             out["listener"] = _listener(load_config())
+        if out["navidrome"]["ok"]:
+            out["navidrome"]["admin"] = _admin_known(load_env())   # None: no telling right now
         return out
     # users only see what concerns them – no server details, admin names or paths
     own_users = {m["user"].lower()} if m["own"] else set()   # the account of the own person: the signed-in one
@@ -490,15 +518,16 @@ def api_playlists():
     def build():
         cfg = load_config()
         env = load_env()
+        native = error = None
         try:
-            native = playlists.native_api(env)
-        except NavidromeError:
-            native = None
-        out = playlists.status(cfg, BuildContext(lib), native)
+            native = playlists.quick_api(env)
+        except NavidromeError as e:   # no answer – or no sign-in set up: then only what is known here
+            error = str(e) if e.away else None
+        out = playlists.status(cfg, BuildContext(lib), native, error)
         out["handmade"] = [{"file": h["file"], "name": h["name"]} for h in playlists.handmade(cfg)]
         out["webUrl"] = nav_web_url(env)
         return out
-    out = _memoized("playlists", build, int(time.time() // 20))   # Navidrome state at most 20 s old
+    out = _memoized("playlists", build, int(time.time() // 20), playlists.managed_stamp())   # Navidrome state at most 20 s old
     m = auth.current()
     if m["role"] == "admin":
         return out
@@ -563,7 +592,8 @@ def _preview_config(sent):
 
 def _guard_preview(body, cfg):
     """Preview for users: only for the people they may create playlists for (their own, the family's), without fields
-    only the server sets, sizes limited – otherwise other people's listening could be queried."""
+    only the server sets (rules only those of a playlist they see), sizes limited – otherwise other people's listening
+    could be queried."""
     m = auth.current()
     body["sampleSize"] = max(1, min(100, int(body.get("sampleSize", 15) or 15)))
     if isinstance(body.get("mix"), dict) and isinstance(body["mix"].get("size"), (int, float)):
@@ -571,8 +601,7 @@ def _guard_preview(body, cfg):
     if m["role"] == "admin":
         return
     _own_person(body.get("person"), write=True)
-    for k in auth.SERVER_PLAYLIST_FIELDS:
-        body.pop(k, None)
+    auth.keep_known_rules(body, cfg, m)
     # “What everyone likes”: only the members as saved – other people's taste and 1-star songs never on request
     saved = next((x for x in cfg["playlists"] if x["id"] == body.get("id")), None) if body.get("id") else None
     if saved and saved.get("together"):
@@ -616,9 +645,9 @@ def api_welt(query):
     ctx = BuildContext(lib)
     counts = artist_counts(lib)
     aid = lib.artist_ids()
-    auto = set(rules.auto_artists(w, ctx))
-    members = [{"name": a, "id": aid.get(a), "songs": counts.get(a, 0), "auto": a in auto}
-               for a in rules.welt_artists(w, ctx)]
+    manual, in_scene = set(w.get("artists", [])), set(rules.scene_artists(w, ctx))
+    members = [{"name": a, "id": aid.get(a), "songs": counts.get(a, 0), "auto": a in in_scene and a not in manual,
+                "inScene": a in in_scene} for a in rules.welt_artists(w, ctx)]
     members.sort(key=lambda m: -m["songs"])
     similar = rules.similar_artists(cfg, lib.songs, ctx, limit=16).get(w["id"], [])
     for x in similar:
@@ -644,8 +673,14 @@ def api_welt(query):
             for_me = {"bands": [{"name": a, "id": aid.get(a)} for a, _score in prof["artists"] if a in in_world][:8],
                       "share": dict(prof["welten"]).get(w["id"], 0)}
     return {**welt_info(cfg, lib, ctx, w), "memberList": members, "similar": similar, "playlists": used, "forMe": for_me,
-            "excluded": [{"name": a, "id": aid.get(a)} for a in w.get("excludedArtists", [])],
+            "excluded": [{"name": a, "id": aid.get(a), "inScene": a in in_scene} for a in dict.fromkeys(w.get("excludedArtists", []))],
             "scene": {"id": sc["id"], "name": sc["name"], "icon": sc["icon"], "description": sc.get("description")} if sc else None}
+
+
+def _own_plays(own):
+    """Plays per song ID in an account's own list (stats.songs_for()) – the shared list has none. own None: no list of its
+    own."""
+    return {s["id"]: s["playCount"] for s in (own.songs if own else ()) if s.get("playCount")}
 
 
 def api_artist(query):
@@ -666,21 +701,21 @@ def api_artist(query):
     ctx = BuildContext(lib)
     welten = []
     for w in cfg["welten"]:
-        state = None
+        state, in_scene = None, name in rules.scene_artists(w, ctx)
         if name in w.get("artists", []):
             state = "manuell"
         elif name in w.get("excludedArtists", []):
             state = "herausgenommen"
-        elif name in rules.auto_artists(w, ctx):
+        elif in_scene:
             state = "automatisch"
-        welten.append({"id": w["id"], "state": state})
+        welten.append({"id": w["id"], "state": state, "inScene": in_scene})
     in_pl = []
     ids_set = set(idx)
     for p in cfg["playlists"]:
         if p.get("status", "aktiv") != "aktiv" or not auth.visible_playlist(p, cfg):
             continue
         try:   # a broken playlist (someone else's, too) must not break the band window
-            n = len(ids_set & lib.match(rules.build_nsp(cfg, p, ctx)))
+            n = len(ids_set & (rules.owner_matches(cfg, lib, p, rules.build_nsp(cfg, p, ctx)) or frozenset()))
             if n:
                 in_pl.append({"id": p["id"], "name": rules.playlist_name(cfg, p), "songs": n})
         except playlists.BROKEN:
@@ -691,8 +726,12 @@ def api_artist(query):
     # similar bands: the band knowledge (bandinfo), otherwise Navidrome's own list
     sim_names = [s for s, _score in intel["similar"]] or [s for s in info.get("similar", []) if s in known]
     similar = [{"name": s, "id": pics.get(s)} for s in sim_names][:12]
-    plays = sum(lib.songs[i].get("playCount") or 0 for i in idx)
-    top = sorted(idx, key=lambda i: (-(lib.songs[i].get("playCount") or 0), -(lib.songs[i].get("userRating") or 0),
+    try:   # the plays of the signed-in account; without a stored password the average stars decide
+        own = stats.songs_for(auth.current()["user"], lib, old_ok=True)
+    except (NavidromeError, ValueError):
+        own = None
+    played = _own_plays(own)
+    top = sorted(idx, key=lambda i: (-played.get(lib.songs[i]["id"], 0), -(lib.songs[i].get("averageRating") or 0),
                                      lib.songs[i].get("title") or ""))
     blocked = _child_filter(cfg)
     top = [i for i in top[:40] if not blocked(lib.songs[i])]   # kid-safe mode: without rude songs
@@ -701,11 +740,12 @@ def api_artist(query):
             "welten": welten, "stile": [s["id"] for s in cfg["stile"] if name in s.get("artists", [])],
             "dislikedBy": [p["id"] for p in cfg["personen"] if name in p.get("dislikes", {}).get("artists", []) and p["id"] in auth.current()["persons"]],
             "likedBy": [p["id"] for p in cfg["personen"] if name in p.get("likes", {}).get("artists", []) and p["id"] in auth.current()["persons"]],
-            "playlists": in_pl, "bio": info.get("bio", ""), "similar": similar, "plays": plays,
+            "playlists": in_pl, "bio": info.get("bio", ""), "similar": similar,
+            "plays": sum(played.get(lib.songs[i]["id"], 0) for i in idx),
             "tags": intel["tags"], "missing": intel["missing"], "sound": intel["sound"], "known": intel["known"],
             "soundsLike": [{"name": a, "id": pics.get(a), "score": round(sc, 2)} for a, sc in intel["soundsLike"]],
             "scenes": [scenes.scene(s)["name"] for s in scenes.scenes_for_artist(name)],
-            "rating": round(sum((lib.field_values("rating")[i] or 0) for i in idx) / len(idx), 1)}
+            "rating": round(sum(lib.songs[i].get("averageRating") or 0 for i in idx) / len(idx), 1)}
 
 
 # ---------------------------------------------------------------------------- rebuild a music world
@@ -786,7 +826,7 @@ def api_song(query):
             if rules.is_mix(p):   # mix: the selection just written
                 hit = s["id"] in ((saved.get(p["id"]) or {}).get("ids") or ())
             else:
-                hit = i in lib.match(rules.build_nsp(cfg, p, ctx))
+                hit = i in (rules.owner_matches(cfg, lib, p, rules.build_nsp(cfg, p, ctx)) or ())
             if hit:
                 in_pl.append({"id": p["id"], "name": rules.playlist_name(cfg, p), "mix": rules.is_mix(p)})
         except playlists.BROKEN:
@@ -873,18 +913,12 @@ def api_song_journey_keep(body):
     _own_person(person["id"], write=True)
     sa, sb = lib.songs[a], lib.songs[b]
     name = person.get("prefix", "") + _s("Sound journey: {start} → {end}", start=sa.get("title") or "", end=sb.get("title") or "")
-    try:   # do not create the same playlist twice
-        existing = playlists.native_api(load_env())._request("GET", "/api/playlist?_start=0&_end=10000")
-    except (NavidromeError, ValueError):
-        existing = []
-    if any(x.get("name") == name for x in existing or []):
-        raise ValueError(_("“{name}” already exists in Navidrome.", name=name))
     ids = [lib.songs[i]["id"] for i in out]
     playlists.save_fixed(load_env(), person, name, ids,
                          _s("From “{start}” by {artist} to “{end}” by {other}, step by step in sound (Tuttiphon)",
                             start=sa.get("title") or "", artist=lib._main_artist(sa), end=sb.get("title") or "",
                             other=lib._main_artist(sb)),
-                         rules.is_family(person))
+                         rules.is_family(person), once=True)
     return {"name": name, "count": len(ids)}
 
 
@@ -942,15 +976,13 @@ def api_soundmap(query=None):
 
 def api_soundmap_heard(query=None):
     """The songs the signed-in account's person has played (their play counts in Navidrome) – the map lights them
-    up. ids None: no person of their own or their plays cannot be read."""
+    up. ids None: no person of their own. Raises when their plays cannot be read (Navidrome away, no stored password) –
+    that is not “nothing played”."""
     cfg = load_config()
     person = next((p for p in cfg["personen"] if p["id"] == auth.current()["own"]), None)
     if not person or not person.get("user"):
         return {"ids": None}
-    try:
-        plib = stats.songs_for(person["user"], CACHE.get(), old_ok=True)
-    except (NavidromeError, ValueError):
-        return {"ids": None}
+    plib = stats.songs_for(person["user"], CACHE.get(), old_ok=True)
     return {"ids": [s["id"] for s in plib.songs if (s.get("playCount") or 0) > 0]}
 
 
@@ -999,11 +1031,13 @@ def api_suggestions(query=None):
     items = _memoized("suggestions", build)
     if m["role"] == "admin":
         return items
-    # users: only suggestions they can take – for their own person and the family's if they may (no new music worlds)
+    # users: only suggestions they can take – for their own person and the family's if they may (no new music worlds, and
+    # nothing with other people's taste: only an administrator makes them members, auth.merge_user_changes())
     cfg = load_config()
     mine = auth.editable_persons(cfg, m)
     hidden = set(((cfg.get("accounts") or {}).get((m["user"] or "").lower()) or {}).get("dismissed", []))
-    return [x for x in items if x.get("kind") != "scene" and x.get("person") in mine and x["key"] not in hidden]
+    return [x for x in items if x.get("kind") != "scene" and x.get("person") in mine and x["key"] not in hidden
+            and not (x.get("playlist") or {}).get("together")]
 
 
 def api_taste(query):
@@ -1029,33 +1063,38 @@ def api_taste(query):
 
 def api_search(query):
     """Search beyond what the interface knows itself: songs by title, music styles of the AI (with bands) and moods
-    (with the matching sound vibe). The interface searches bands, playlists and music worlds itself."""
+    (with the matching sound vibe). The interface searches bands, playlists and music worlds itself. Names are compared as
+    scenes.searchable(); the search words of moods, instruments … hold their accents and get the input as it is (q)."""
     q = (query.get("q") or "").strip().lower()
-    if len(q) < 2:
+    key = scenes.searchable(q)
+    if len(q) < 2 or not key:
         return {"songs": [], "styles": [], "moods": [], "instruments": [], "themes": [], "combos": [], "lyrics": []}
     lib = CACHE.get()
     cfg = load_config()
     # kid-safe mode: like in the song window – rude lyrics and songs tagged as explicit stay out (_child_blocked)
     blocked = _child_filter(cfg)
-    songs = [s for s in lib.songs if q in (s.get("title") or "").lower() and not blocked(s)]
-    songs.sort(key=lambda s: (not (s.get("title") or "").lower().startswith(q), -(s.get("playCount") or 0)))
+    songs = [(not title.startswith(key), s) for s, title in zip(lib.songs, lib.search_titles()) if key in title and not blocked(s)]
+    played = _own_plays(stats.in_memory(auth.current()["user"]))
+    songs.sort(key=lambda x: (x[0], -played.get(x[1]["id"], 0), -(x[1].get("averageRating") or 0)))
     aid = lib.artist_ids()
     out_songs = [{"id": s["id"], "title": s.get("title"), "artist": lib._main_artist(s), "album": s.get("album"),
-                  "albumId": s.get("albumId"), "artistId": aid.get(lib._main_artist(s))} for s in songs[:8]]
+                  "albumId": s.get("albumId"), "artistId": aid.get(lib._main_artist(s))} for _later, s in songs[:8]]
     # music styles of the AI: bands in which the style is strong
     by_style = {}
     for artist, styles in ml.artist_styles(lib).items():
         for k, x in styles.items():
-            if x >= 0.4 and q in k:
+            if x >= 0.4 and key in scenes.searchable(k):
                 by_style.setdefault(ml.style_label(k), []).append((x, artist))
     out_styles = [{"style": k, "bands": [{"name": a, "id": aid.get(a)} for _weight, a in sorted(v, reverse=True)[:8]]}
                   for k, v in sorted(by_style.items(), key=lambda kv: -len(kv[1]))[:4]]
-    # moods: label or id matches -> number of songs and the matching sound vibe
+    # moods: label, id or a search word matches -> number of songs and the matching sound vibe
     feats = classify.song_features(lib)
+    words = _search_words(q)
+    named = None if key in {scenes.searchable(a) for a in lib.artist_ids(all=True)} else _single_mood(words)   # („Powerwolf“)
     out_moods = []
     for mid, english in audio.MOODS.items():   # matches the label in the page's language, in English and the id
         label = _(english)   # i18n-ignore – fixed mood labels from audio.MOODS
-        if q in label.lower() or q in english.lower() or q in mid:
+        if key in scenes.searchable(label) or q in english.lower() or q in mid or mid == named:
             n = sum(1 for f in feats.values() if mid in audio.moods(f))
             stil = next((x for x in cfg["stile"] if (x.get("sound") or {}).get("moods") == [mid]), None)
             out_moods.append({"id": mid, "label": label, "count": n, "stil": stil and stil["id"],
@@ -1082,7 +1121,9 @@ def api_search(query):
                                "albumId": s.get("albumId"), "artistId": aid.get(a), "line": hit["line"]})
     elif not liedtext.status()["running"]:
         liedtext.update_soon(lib)
-    return {"songs": out_songs, "styles": out_styles, "moods": out_moods, "instruments": ml.search_instruments(q, lib),
+    # “guitar songs”, « musique de piano »: the instrument without the word for music
+    played = words[0] if len(words) == 1 and _MUSIC_WORDS & set(_words(q)) else q
+    return {"songs": out_songs, "styles": out_styles, "moods": out_moods, "instruments": ml.search_instruments(played, lib),
             "themes": _search_themes(q, cfg, lib), "combos": _search_combos(q, cfg, lib), "lyrics": out_lyrics}
 
 
@@ -1091,31 +1132,36 @@ def api_search(query):
 # i18n-ignore-start
 MOOD_WORDS = {"ruhig": "ruhig", "sanft": "ruhig", "chill": "ruhig", "entspann": "ruhig", "relax": "ruhig",
               "schlaf": "schlaf", "einschlaf": "schlaf", "fröhlich": "froh", "froh": "froh", "lustig": "froh",
-              "happy": "froh", "gutelaune": "froh", "tanz": "tanzbar", "party": "tanzbar", "energ": "energie",
-              "power": "energie", "wild": "energie", "toben": "energie", "laut": "energie", "traurig": "melancholisch",
+              "happy": "froh", "gutelaune": "froh", "tanz": "tanzbar", "tanzbar": "tanzbar", "party": "tanzbar",
+              "energ": "energie", "power": "energie", "wild": "energie", "toben": "energie", "laut": "energie",
+              "traurig": "melancholisch",
               "nachdenk": "melancholisch", "melanchol": "melancholisch", "akustisch": "akustisch", "unplugged": "akustisch",
               "instrumental": "instrumental",
               # English search words
-              "calm": "ruhig", "quiet": "ruhig", "gentle": "ruhig", "soft": "ruhig", "sleep": "schlaf", "asleep": "schlaf",
-              "bedtime": "schlaf", "lullab": "schlaf", "cheer": "froh", "joy": "froh", "goodmood": "froh", "danc": "tanzbar",
+              "calm": "ruhig", "calming": "ruhig", "quiet": "ruhig", "gentle": "ruhig", "soft": "ruhig",
+              "sleep": "schlaf", "asleep": "schlaf", "bedtime": "schlaf", "lullab": "schlaf",
+              "cheer": "froh", "joy": "froh", "joyful": "froh", "goodmood": "froh",
+              "danc": "tanzbar", "dancing": "tanzbar", "danceab": "tanzbar",
               "sad": "melancholisch", "thought": "melancholisch", "acoustic": "akustisch"}
 _MOOD_MORE = {   # the same in French, Dutch, Spanish, Italian, Portuguese and Polish
     "apais": "ruhig", "doux": "ruhig", "douce": "ruhig", "détente": "ruhig", "detente": "ruhig",
     "tranquil": "ruhig", "suave": "ruhig", "relaj": "ruhig", "rilass": "ruhig", "rustig": "ruhig",
     "kalm": "ruhig", "zacht": "ruhig", "ontspan": "ruhig", "spokojn": "ruhig", "relaks": "ruhig",
-    "łagodn": "ruhig", "lagodn": "ruhig",
+    "łagodn": "ruhig", "lagodn": "ruhig", "delicat": "ruhig",
     "sommeil": "schlaf", "endorm": "schlaf", "dormi": "schlaf", "berceuse": "schlaf", "ninna": "schlaf",
-    "slaap": "schlaf", "inslap": "schlaf", "kołysan": "schlaf", "kolysan": "schlaf", "senn": "schlaf",
+    "slaap": "schlaf", "slapen": "schlaf", "inslap": "schlaf", "addorment": "schlaf", "adormec": "schlaf",
+    "zasypia": "schlaf", "kołysan": "schlaf", "kolysan": "schlaf", "senn": "schlaf",
     "joyeu": "froh", "heureu": "froh", "alegr": "froh", "allegr": "froh", "feliz": "froh", "felic": "froh",
     "vrolijk": "froh", "blij": "froh", "wesoł": "froh", "wesol": "froh", "radosn": "froh",
     "danse": "tanzbar", "dansant": "tanzbar", "dansab": "tanzbar", "dansb": "tanzbar", "dansen": "tanzbar",
     "baila": "tanzbar", "ballabil": "tanzbar", "ballare": "tanzbar", "dança": "tanzbar", "danca": "tanzbar",
     "taneczn": "tanzbar", "fête": "tanzbar", "fiesta": "tanzbar", "festa": "tanzbar", "feest": "tanzbar",
-    "imprez": "tanzbar",
+    "imprez": "tanzbar", "tańc": "tanzbar", "dansmuziek": "tanzbar",
     "énerg": "energie", "enérg": "energie", "dynami": "energie", "dinami": "energie",
-    "triste": "melancholisch", "mélancol": "melancholisch", "melancol": "melancholisch",
-    "melancól": "melancholisch", "malinconi": "melancholisch", "verdriet": "melancholisch",
-    "droevig": "melancholisch", "smutn": "melancholisch",
+    "triste": "melancholisch", "tristi": "melancholisch", "pensif": "melancholisch", "pensativ": "melancholisch",
+    "reflexiv": "melancholisch", "riflessiv": "melancholisch", "refleksyjn": "melancholisch", "bedachtza": "melancholisch",
+    "mélancol": "melancholisch", "melancol": "melancholisch", "melancól": "melancholisch",
+    "malinconi": "melancholisch", "verdriet": "melancholisch", "droevig": "melancholisch", "smutn": "melancholisch",
     "acoustiq": "akustisch", "acústic": "akustisch", "acustic": "akustisch", "akoesti": "akustisch",
     "akustyczn": "akustisch", "instrumentaal": "instrumental", "instrumentaln": "instrumental"}
 MOOD_WORDS.update(_MOOD_MORE)
@@ -1133,6 +1179,29 @@ LISTEN_PHRASES = {"zum zuhören": "zuhören", "zum zuhoeren": "zuhören", "im hi
                   "background music": "background", "easy listening": "easylistening", "close listening": "closelistening",
                   "listening closely": "closelistening", "listen closely": "closelistening",
                   "attentive listening": "attentivelistening"}
+# the same for the moods – with those of the instruments, themes and listening vibes: all terms of the search
+SEARCH_PHRASES = {"gute laune": "gutelaune", "gute-laune": "gutelaune", "good mood": "goodmood",
+                  "ohne gesang": "instrumental", "without vocals": "instrumental", "no vocals": "instrumental",
+                  "fall asleep": "asleep", "falling asleep": "asleep",
+                  "bonne humeur": "goodmood", "buen humor": "goodmood", "buon umore": "goodmood", "bom humor": "goodmood",
+                  "goed humeur": "goodmood", "dobry humor": "goodmood", "sans voix": "instrumental",
+                  "sans paroles": "instrumental", "sin voz": "instrumental", "senza voce": "instrumental",
+                  "sem voz": "instrumental", "zonder zang": "instrumental", "bez wokalu": "instrumental",
+                  "in slaap te vallen": "inslapen", "in slaap vallen": "inslapen", "do snu": "zasypianie",
+                  **ml.INSTRUMENT_PHRASES, **ml.THEME_PHRASES, **LISTEN_PHRASES}
+_INSTRUMENT_TERMS = frozenset(ml.INSTRUMENT_PHRASES.values())   # “acoustic guitar”: neither the mood nor a vibe “Acoustic”
+# Words that say nothing about which music is meant (whole words, of all interface languages) – otherwise “music” would find
+# the world “Kids' music”, “songs” the vibe “Favorite songs” and “the” the world “The 80s”: those for music and songs …
+_MUSIC_WORDS = frozenset(
+    "musik lied lieder music song songs musique chanson chansons titres música músicas canciones canções musica canzoni "
+    "brani muziek liedjes nummers muzyka muzyki piosenki piosenek".split())
+# … (« chansons » stay for the combined search: “French chanson & pop”) and articles and prepositions
+FILLER_WORDS = _MUSIC_WORDS - {"chanson", "chansons"} | frozenset(
+    "for from the and with für und mit aus zum zur der die das den dem pour les des avec para los las dos con per gli "
+    "voor van uit het een met dla".split())
+# Words for children (the start of a word is enough) that find the children's music in every language: the world of the
+# catalog (scene "kinder") and those with such a word in the name – not “child”, “kid” or “kind”: “Kid Rock”, “Kind of Blue”
+KIDS_WORDS = ("children", "kids", "kinder", "enfant", "niñ", "ninos", "infanti", "bambin", "crianç", "crianc", "dziec")
 # i18n-ignore-end
 
 
@@ -1150,7 +1219,7 @@ def _listen_vibes(q, cfg):
         text = text.replace(phrase, word)
     ids = {_listen_word(w) for w in re.split(r"[\W_]+", text) if w}   # letters of every language: „noël“, „miłość“
     return [x for x in cfg["stile"] if x.get("sound") and x["id"] in LISTEN_WORDS.values()
-            and (x["id"] in ids or (len(q) >= 4 and q in x["name"].lower()))]
+            and (x["id"] in ids or (len(q) >= 4 and scenes.searchable(q) in scenes.searchable(x["name"])))]
 
 
 def _begun(word, key, least):
@@ -1161,6 +1230,26 @@ def _begun(word, key, least):
 
 def _words(text):
     return [x for x in re.split(r"[\W_]+", text) if x]   # letters of every language: „noël“, „película“, „miłość“
+
+
+def _search_words(q):
+    """The words of a search input: known two-word terms as one word (SEARCH_PHRASES), without FILLER_WORDS and what is
+    too short to mean anything here (“to”, « de », the s of “kids' songs”)."""
+    text = q
+    for phrase, word in SEARCH_PHRASES.items():
+        text = text.replace(phrase, word)
+    return [w for w in _words(text) if w not in FILLER_WORDS and (len(w) > 2 or w.isdigit())]
+
+
+def _single_mood(words):
+    """The mood if the words of an input (_search_words()) name nothing else („traurig“, „ruhige Musik“, “to fall asleep”,
+    “without vocals”), or None. Stricter than the combined search about the start of a word: of a key below 5 letters only
+    with a short ending or a word for music – „Tanzmusik“, but „Sade“ is not “sad”."""
+    def mood(w):
+        return next((v for k, v in MOOD_WORDS.items() if w == k or w.startswith(k) and (
+            len(k) >= 5 or len(k) == 4 and len(w) <= 6 or w[len(k):] in _MUSIC_WORDS)), None)
+    found = {None if w in _INSTRUMENT_TERMS else mood(w) for w in words if w not in _MUSIC_WORDS}
+    return found.pop() if len(found) == 1 else None
 
 
 def _name_hits(name, pool):
@@ -1183,7 +1272,7 @@ def _search_themes(q, cfg, lib):
     """Themes of the AI for the search ({id, label, ids, count}, ml.search_themes()). A music world whose name contains
     the input wins – the interface lists it, the theme is left out („Kinder“, „Film“); a vibe that stands for the theme
     (_theme_vibe()) comes along as stil/stilName with the number of its songs: the interface then offers the vibe."""
-    if any(q in w["name"].lower() for w in cfg["welten"]):
+    if any(scenes.searchable(q) in scenes.searchable(w["name"]) for w in cfg["welten"]):
         return []
     text = q
     for phrase, word in ml.THEME_PHRASES.items():
@@ -1206,26 +1295,20 @@ def _search_themes(q, cfg, lib):
 def _search_combos(q, cfg, lib):
     """Combined search: „ruhige Kinderlieder“, „fröhlicher Mittelalter-Mix“, „tanzbare 90er“, „ruhige Klaviermusik“ –
     recognizes music world, mood, vibe, instrument and theme (AI) in the input and suggests a matching mix (with song
-    count). Only when at least two of them are recognized; the search finds single worlds and moods anyway. A listening
-    word („Hintergrundmusik“, „zum Zuhören“) stands for its delivered sound vibe – unless a vibe is named as well. A
-    world or vibe of the same name takes a word before the AI („Kinder“, „Weihnachten“), and so does the vibe linked
-    to a theme (ml.THEME_VIBES)."""
-    phrases = {"gute laune": "gutelaune", "good mood": "goodmood", "ohne gesang": "instrumental",   # i18n-ignore
-               "without vocals": "instrumental", "no vocals": "instrumental",
-               "bonne humeur": "goodmood", "buen humor": "goodmood", "buon umore": "goodmood", "bom humor": "goodmood",
-               "goed humeur": "goodmood", "dobry humor": "goodmood", "sans voix": "instrumental",
-               "sans paroles": "instrumental", "sin voz": "instrumental", "senza voce": "instrumental",
-               "sem voz": "instrumental", "zonder zang": "instrumental", "bez wokalu": "instrumental",
-               **ml.INSTRUMENT_PHRASES,
-               **ml.THEME_PHRASES, **LISTEN_PHRASES}
-    text = q
-    for phrase, word in phrases.items():   # two-word moods become one word before splitting
-        text = text.replace(phrase, word)
-    words = _words(text)
+    count). Only when at least two of them are recognized: the search finds single moods anyway, and the interface a world
+    whose name contains the whole input – with a word for music or children in it (“rock songs”, „Kinderlieder“) a single
+    world is suggested here as well. A listening word („Hintergrundmusik“, „zum Zuhören“) stands for its delivered sound
+    vibe – unless a vibe is named as well. A world or vibe of the same name takes a word before the AI („Kinder“,
+    „Weihnachten“), and so does the vibe linked to a theme (ml.THEME_VIBES). Words for children in any language find the
+    children's music (KIDS_WORDS)."""
+    words = _search_words(q)
 
     # every word counts only once: first mood, then music world, then vibe („ruhige“ is a mood, not „Ruhig & Chill“)
-    moods, listen, rest = [], [], []
+    moods, listen, terms, rest = [], [], [], []
     for w in words:
+        if w in _INSTRUMENT_TERMS:
+            terms.append(w)
+            continue
         m = next((v for k, v in MOOD_WORDS.items() if w.startswith(k) or _begun(w, k, 5)), None)
         heard = None if m else _listen_word(w)
         if m:
@@ -1238,9 +1321,14 @@ def _search_combos(q, cfg, lib):
             rest.append(w)
 
     hits = _name_hits
+
+    def for_kids(w):
+        return any(x.startswith(KIDS_WORDS) for x in [w.get("scene") or "", *_words(w["name"].lower())])
     welten, used = [], set()
     for w in cfg["welten"]:
         h = hits(w["name"], rest) or hits(w["id"], rest)
+        if not h and for_kids(w):
+            h = [x for x in rest if x.startswith(KIDS_WORDS)]
         if h:
             welten.append(w)
             used |= set(h)
@@ -1250,7 +1338,7 @@ def _search_combos(q, cfg, lib):
     if not stile:   # listening vibe (AI: approachable, engaging) – only while it exists (deleted = not wanted)
         stile = [x for x in cfg["stile"] if x["id"] in listen and x.get("sound")][:1]
     # instruments (AI): from the words no world or vibe has taken – „Klaviermusik“, „ruhige Gitarre“
-    word = next((w for w in rest if w not in used and ml.instrument_word(w)), None)
+    word = next((w for w in terms + rest if w not in used and ml.instrument_word(w)), None)
     instruments = ml.instrument_word(word) if word else None
     # themes (AI): likewise – „epische Filmmusik“, „düstere Mittelalter“; the first one counts
     themes = next((ids for ids in (ml.theme_word(w) for w in rest if w not in used and w != word) if ids), None)
@@ -1260,7 +1348,14 @@ def _search_combos(q, cfg, lib):
             stile = stile if st in stile else [*stile, st]
             themes = [y for y in themes if y != t] or None
     if sum(1 for x in (welten, moods, stile, instruments, themes) if x) < 2:
-        return []
+        # a single world: only with every other word of the input in its name („Metallica“ is no “Metal”)
+        def meant(w):
+            name = w["name"].lower()
+            return q not in name and all(x in _MUSIC_WORDS or x in _words(name) or x.startswith(KIDS_WORDS) and for_kids(w)
+                                         for x in words)
+        welten = [w for w in welten if meant(w)]
+        if not welten or not any(x in _MUSIC_WORDS or x.startswith(KIDS_WORDS) for x in _words(q)):
+            return []
     person = _default_person(cfg)
     ctx = BuildContext(lib)
     out = []
@@ -1280,7 +1375,7 @@ def _search_combos(q, cfg, lib):
                 n = rules.count(cfg, lib, p, ctx)
             except (ValueError, KeyError):
                 continue
-            if n < 15:
+            if n is None or n < 15:
                 continue
             title = " · ".join([x for x in (w and w["name"], st and st["name"], moods and _(audio.MOODS[moods[0]]),   # i18n-ignore
                                             instruments and _(ml.INSTRUMENTS[instruments[0]]),   # i18n-ignore
@@ -1303,6 +1398,15 @@ def api_inbox():
         return suggest.inbox(cfg, lib, env, deezer.stats(songs=lib.songs), playlists.handmade(cfg), users_ok(env, cfg))
     items = list(_memoized("inbox", build))
     others = other_instances(foreign_only=True)
+    if not others and not _writing():   # the files may be the other Tuttiphon's, or of a run that has not noted them yet
+        cfg = load_config()
+        try:   # read again only when a file came or went
+            stray = _memoized("stray", lambda: suggest.stray_item(cfg), playlists.managed_stamp(),
+                              playlists.playlist_dir(cfg).stat().st_mtime_ns)
+        except OSError:   # the playlist folder is not readable right now
+            stray = None
+        if stray and stray[0] not in cfg.get("ignored", []):
+            items.insert(0, dict(zip(("key", "level", "title", "text", "actions"), stray)))
     if others:
         where = ", ".join(_("“{host}” (Docker on the NAS)", host=o["host"]) if o["docker"] else _("“{host}”", host=o["host"])
                           for o in others)
@@ -1317,6 +1421,24 @@ def api_inbox():
     return items
 
 
+def _writing():
+    """Is a run going on that writes the playlists (now or later)?"""
+    return RUNNER.running() and not RUNNER.can_pause()
+
+
+def api_strays_remove(body):
+    """Remove playlists of Tuttiphon that belong to none here any more (playlists.strays()) – with the next run."""
+    files = body.get("files")
+    if not isinstance(files, list):
+        raise ValueError(_("invalid request"))
+    if _writing():
+        raise RuntimeError(_("A task is already running."))
+    n = playlists.drop_strays(load_config(), files)
+    if n:
+        AUTO.schedule()
+    return {"ok": True, "count": n}
+
+
 def api_matrix(query):
     lib = CACHE.get()
     date = _date(query.get("date"))
@@ -1324,7 +1446,8 @@ def api_matrix(query):
 
 
 def api_takeover_preview(body):
-    return playlists.takeover_preview(load_config(), body["file"], CACHE.get())
+    cfg = load_config()
+    return playlists.takeover_preview(cfg, body["file"], CACHE.get(), body.get("person") or _default_person(cfg))
 
 
 def api_takeover(body):
@@ -1459,6 +1582,7 @@ def api_me_password(body):
     if env.get(pass_key(m["user"])) != pw:
         save_env({pass_key(m["user"]): pw})
         CACHE.invalidate()
+        _safe(stars_for_new_accounts)
     auth.note_password(m["user"], True)
     return {"ok": True}
 
@@ -1467,10 +1591,10 @@ def api_accounts():
     """Navidrome accounts with role, people and last sign-in (for users & permissions)."""
     cfg = load_config()
     out = []
-    for u in auth.navidrome_users(force=True):
+    for u in auth.navidrome_users(force=True, quick=True):
         acc = (cfg.get("accounts") or {}).get(u["name"].lower(), {})
         out.append({"name": u["name"], "fullName": u["fullName"], "navidromeAdmin": u["admin"], "role": auth.role_of(u["name"], cfg),
-                    "override": acc.get("role"), "lastLogin": acc.get("lastLogin"),
+                    "override": acc.get("role"), "lastLogin": with_offset(acc.get("lastLogin")),
                     "person": auth.own_person(u["name"], cfg),
                     "family": (u["name"].lower() == auth.family_account(cfg)),
                     "passwordStored": bool(user_password(load_env(), u["name"])),
@@ -1500,20 +1624,24 @@ def api_accounts_save(body):
     return {"ok": True}
 
 
+def _connected():
+    """Is Navidrome set up – its address and the admin access?"""
+    env = load_env()
+    return bool(env.get("NAV_URL") and env.get("NAV_ADMIN_USER") and env.get("NAV_ADMIN_PASS"))
+
+
 def api_login_info(setup=False):
     """For the sign-in page, without signing in. setup: no administrator password yet – the page asks for the setup
     code and a new password. navidrome: can people sign in with their Navidrome account yet? Only once the address and
     the admin access are there – before that only the local administrator gets in (and the setup assistant connects
     Navidrome)."""
-    env = load_env()
-    return {"setup": bool(setup),
-            "navidrome": bool(env.get("NAV_URL") and env.get("NAV_ADMIN_USER") and env.get("NAV_ADMIN_PASS"))}
+    return {"setup": bool(setup), "navidrome": _connected()}
 
 
 def api_users():
     try:
-        native = playlists.native_api(load_env())
-        return [{"name": u["userName"], "admin": u.get("isAdmin", False), "fullName": u.get("name")} for u in native.users()]
+        users = playlists.quick_users(load_env())
+        return [{"name": u["userName"], "admin": u.get("isAdmin", False), "fullName": u.get("name")} for u in users]
     except NavidromeError as e:
         raise RuntimeError(str(e))
 
@@ -1523,11 +1651,15 @@ def api_env_save(body):
         if key in body and body[key] not in (None, "") and not re.match(r"^https?://[^\s/]+", str(body[key]), re.I):
             raise ValueError(_("Please enter the address with http:// or https://, e.g. http://192.168.1.10:4533"))
     save_env(dict(body))
-    for u in rating_users(load_env()):   # a password entered anew counts as not tried yet
-        if body.get(pass_key(u)):
+    admin = (load_env().get("NAV_ADMIN_USER") or "").lower()
+    for u in auth.noted_accounts():   # a password entered anew counts as not tried yet
+        if body.get(pass_key(u)) or u == admin and body.get("NAV_ADMIN_PASS"):
             auth.note_password(u, None)
+    ask_again()
     CACHE.invalidate()
     schedule_warm()
+    if any(k.startswith("NAV_PASS_") and v for k, v in body.items()):
+        _safe(stars_for_new_accounts)
     return {"ok": True}
 
 
@@ -1546,9 +1678,45 @@ def api_env_test(body):
         return {"ok": False, "error": _("No password stored")}
     try:
         ping = Navidrome(url, user, pw).ping()
-        return {"ok": True, "version": ping.get("serverVersion")}
     except NavidromeError as e:
         return {"ok": False, "error": str(e)}
+    if body.get("url") or body.get("admin"):
+        # the connection itself: Navidrome's own API as well – a proxy may let only Subsonic through
+        try:
+            native = NativeApi(url, user, pw, patient=False)
+        except NavidromeError as e:
+            if e.code != 429:   # too many sign-ins just now: says nothing about the address
+                return {"ok": False, "error": str(e)}
+        else:
+            if body.get("admin") and _is_admin(native) is False:
+                return {"ok": False, "error": _("The account “{user}” is not an administrator in Navidrome.", user=user)}
+    return {"ok": True, "version": ping.get("serverVersion")}
+
+
+def _is_admin(native):
+    """May this account do what only administrators may in Navidrome? None: no telling right now."""
+    try:
+        native.users(timeout=8)
+        return True
+    except NavidromeError as e:
+        return False if e.code == 403 else None
+
+
+_admin_access = {"of": None, "at": 0.0, "is": None}
+
+
+def _admin_known(env):
+    """_is_admin() for the stored admin access – the status is asked every 30 s, Navidrome only every hour (“no” or no
+    answer: every minute, someone may be changing it right now)."""
+    of = (env.get("NAV_URL"), env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
+    known, now = _admin_access, time.time()
+    if known["of"] != of or not 0 <= now - known["at"] < (3600 if known["is"] else 60):
+        try:
+            yes = _is_admin(account_session(*of, timeout=8))
+        except NavidromeError:
+            yes = None
+        known.update({"of": of, "at": now, "is": yes})
+    return known["is"]
 
 
 def api_paths_check(body):
@@ -1626,6 +1794,8 @@ def api_opus_info(refresh=False):
     out = {"ffmpeg": bool(t["ffmpeg"] and t["ffprobe"]), "aac": opus.mp4_available(), "musicDir": str(opus.music_dir()),
            "archiveDir": str(opus.archive_dir(op))}
     try:
+        if not opus.music_dir().is_dir():   # os.walk() finds nothing there – that is not “Nothing to convert”
+            raise FileNotFoundError(_("Music folder missing: {path} (Settings → Storage locations)", path=opus.music_dir()))
         files = opus.find_sources(op, use_cache=not refresh)
         out.update(pending=len(files), sample=[str(f.relative_to(opus.music_dir())) for f in files[:8]])
     except OSError as e:
@@ -1657,15 +1827,20 @@ def api_rueckblick(query):
             return _recap(cfg, CACHE.get(), [], person, kind, query.get("year"))   # its moments only from the plugin
         raise
     last = rueckblick.last_snapshot(person["user"])
-    if not last or _older_than(last["at"], 1800):
-        rueckblick.snapshot(person["user"], lib.songs)   # keep it fresh (at most every 30 min)
+    # keep it fresh (at most every 30 min) – not with the old list while Navidrome is away: the plays it does not know
+    # would then count for a later day
+    if not last or (_older_than(last["at"], 1800) and answering()):
+        try:
+            rueckblick.snapshot(person["user"], lib.songs)
+        except OSError:   # disk full, a file briefly not readable: what is counted so far – the plays come next time
+            pass
     return _recap(cfg, lib, lib.songs, person, kind, query.get("year"))
 
 
 def _older_than(iso, seconds):
-    """Is this moment (stored, local time) longer ago? Not readable: yes."""
+    """Is this moment (stored, local time) longer ago? Not readable, or in the future (the clock was wrong): yes."""
     try:
-        return (dt.datetime.now() - dt.datetime.fromisoformat(iso)).total_seconds() > seconds
+        return not 0 <= (dt.datetime.now() - dt.datetime.fromisoformat(iso)).total_seconds() <= seconds
     except (TypeError, ValueError):
         return True
 
@@ -1693,26 +1868,29 @@ def api_rueckblick_keep(body):
     per_song = rueckblick.plays_between(person["user"], start, end)[0]
     lib = CACHE.get()
     index = lib.index_of()
-    ids = [sid for sid, _plays in sorted(per_song.items(), key=lambda x: (-x[1], x[0])) if sid in index][:50]
+    ids = [sid for sid, _plays in sorted(per_song.items(), key=lambda x: (-x[1], x[0])) if sid in index]
     if not ids:
         raise ValueError(_("Nothing has been played in this period yet."))
+    if person.get("clean"):   # as in the recap playlist – whoever keeps it, it is this person's
+        bad = rules.rude(cfg)
+        ids = [sid for sid in ids if not bad(lib.songs[index[sid]])]
+        if not ids:
+            raise ValueError(_("Kid-safe mode leaves out all songs played in this period."))
+    ids = ids[:50]
     # name and comment go to Navidrome (server language); each language formats the dates in its own text
     name = person.get("prefix", "") + (_s("Recap {year}", year=start.year) if kind == "jahr"
                                        else _s("Recap {start:%m/%d}–{end:%m/%d/%Y}", start=start, end=end))
-    try:   # do not create the same playlist twice
-        existing = playlists.native_api(load_env())._request("GET", "/api/playlist?_start=0&_end=10000")
-    except (NavidromeError, ValueError):
-        existing = []
-    if any(x.get("name") == name for x in existing or []):
-        raise ValueError(_("“{name}” already exists in Navidrome.", name=name))
     playlists.save_fixed(load_env(), person, name, ids,
                          _s("The most played songs from {start:%m/%d/%Y} to {end:%m/%d/%Y} (Tuttiphon)", start=start, end=end),
-                         rules.is_family(person))
+                         rules.is_family(person), once=True)
     return {"name": name, "count": len(ids)}
 
 
 def api_kinderschutz(query):
-    """For the settings: songs recognized as rude (allowed ones too) and who has kid-safe mode on."""
+    """For the settings: songs recognized as rude (allowed ones too) and who has kid-safe mode on. status=1: only how far
+    reading in the lyrics is – the page asks every few seconds while it goes on, and finding the words takes a while."""
+    if query.get("status"):
+        return {"index": liedtext.status()}
     cfg = load_config()
     lib = CACHE.get()
     allow = set((cfg["settings"].get("kinderschutz") or {}).get("allow", []))
@@ -1745,7 +1923,7 @@ def api_notify_test(body):
     At most one per 30 seconds and account."""
     cfg = load_config()
     who = (auth.current().get("user") or "").lower()
-    if time.time() - _notify_tests.get(who, 0) < 30:
+    if 0 <= time.time() - _notify_tests.get(who, 0) < 30:   # in the future: the clock was wrong then
         raise ValueError(_("Please wait a moment – a test message has just gone out."))
     _notify_tests[who] = time.time()   # every attempt counts – guessing other people's topics stays slow
     if body.get("topic") and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(body["topic"])):
@@ -1819,10 +1997,12 @@ def api_push_test(body):
     """Test message to one's own devices – at most one per 30 seconds and account. In the language of the page:
     the person who asked for it reads it right away."""
     account = _push_account()[0]
-    if time.time() - _notify_tests.get("push|" + account, 0) < 30:
+    if 0 <= time.time() - _notify_tests.get("push|" + account, 0) < 30:
         raise ValueError(_("Please wait a moment – a test message has just gone out."))
     if not notify.settings().get("enabled"):
         raise ValueError(_("Notifications are turned off."))
+    if sandbox():
+        return {"ok": False, "error": _("Test server: notifications are not sent here.")}
     _notify_tests["push|" + account] = time.time()
     ok = webpush.send_to("Tuttiphon", _("This is what notifications from Tuttiphon look like."), "#/", accounts=[account], tag="test")
     return {"ok": ok} if ok else {"ok": False, "error": _("No device accepted the message.")}
@@ -1845,17 +2025,26 @@ def api_config(query=None):
 
 def api_save_config(body):
     """{"changes"}: what this page changed (auth.apply_changes()). Without it: a complete configuration, which replaces
-    the current one."""
+    the current one. The pages send their changes to /api/config/changes: version 2.6.0 does not know that address, while it
+    would take them for a complete configuration on /api/config – without playlists, so a user's would all be deleted."""
     m = auth.current()
     changes = body.get("changes")
     body.pop("rev", None)
 
+    before = []
+
+    def accounts(cfg):
+        return {(p.get("user") or "").lower() for p in cfg["personen"]}
+
     def new(current):
+        before.append(accounts(current))
         incoming = auth.apply_changes(current, changes, m) if changes is not None else body
         # users: only take over their own things
         return incoming if m["role"] == "admin" else auth.merge_user_changes(current, incoming, m)
     save_from_ui(new, keep_accounts=m["role"] != "admin")
     AUTO.schedule()
+    if accounts(load_config()) - before[0]:
+        _safe(stars_for_new_accounts)
     schedule_warm()
     return {"ok": True}
 
@@ -1901,21 +2090,22 @@ def api_cover_apply(body):
     lib = CACHE.get()
     cfg = load_config()
     data = covers.render(cfg, lib, p, style)
-    native, np = _navidrome_playlist(p)
-    covers.upload(native, np["id"], data)
     sig = covers.signature(cfg, lib, p, style)
-    try:   # the image Navidrome reports now – a later one set there by hand then stays
-        img = covers.image_name(native, np["id"])
-    except NavidromeError:
-        img = None
-    served = covers.served_digest(native, np["id"], data)
+    native, np = _navidrome_playlist(p)
 
     def apply(fresh):
         for x in fresh["playlists"]:
             if x["id"] == p["id"]:
                 x["cover"] = {"style": style, "sig": sig, "nid": np["id"], "at": dt.date.today().isoformat(), "rev": int(time.time()),
                               "hash": served, **({"img": img} if img else {})}
-    update_config(apply)
+    with covers.CHANGING:
+        covers.upload(native, np["id"], data)
+        try:   # the image Navidrome reports now – a later one set there by hand then stays
+            img = covers.image_name(native, np["id"])
+        except NavidromeError:
+            img = None
+        served = covers.served_digest(native, np["id"], data)
+        update_config(apply)
     return {"ok": True}
 
 
@@ -1924,27 +2114,24 @@ def api_cover_upload(pid, data, ctype):
         raise ValueError(_("Please choose an image in JPG, PNG or WebP format"))
     p = _own_playlist_id(pid)
     native, np = _navidrome_playlist(p)
-    covers.upload(native, np["id"], data, ctype)
-    try:   # keep it – if Navidrome creates the playlist anew (seasonal pause), the next run uploads it again
-        covers.keep_own(p["id"], data)
-    except OSError:
-        pass
 
     def apply(fresh):
         for x in fresh["playlists"]:
             if x["id"] == p["id"]:
                 x["cover"] = {"style": "eigenes", "at": dt.date.today().isoformat(), "rev": int(time.time()), "nid": np["id"]}
-    update_config(apply)
+    with covers.CHANGING:
+        covers.upload(native, np["id"], data, ctype)
+        try:   # keep it – if Navidrome creates the playlist anew (seasonal pause), the next run uploads it again
+            covers.keep_own(p["id"], data)
+        except OSError:
+            pass
+        update_config(apply)
     return {"ok": True}
 
 
 def api_cover_remove(body):
     p = _own_playlist_id(body["id"])
     native, np = _navidrome_playlist(p)
-    try:
-        native.delete_playlist_image(np["id"])
-    except NavidromeError:
-        pass   # had no image of its own at all
 
     def apply(fresh):
         for x in fresh["playlists"]:
@@ -1953,8 +2140,13 @@ def api_cover_remove(body):
                     x["cover"] = {"style": "none"}   # a format: do not give it its cover again
                 else:
                     x.pop("cover", None)
-    update_config(apply)
-    covers.forget_own(p["id"])
+    with covers.CHANGING:
+        try:
+            native.delete_playlist_image(np["id"])
+        except NavidromeError:
+            pass   # had no image of its own at all
+        update_config(apply)
+        covers.forget_own(p["id"])
     return {"ok": True}
 
 
@@ -2003,25 +2195,32 @@ def _family(body):
     elif not FAMILY_ACCOUNT.fullmatch(account):
         raise ValueError(_("Please choose an account name of 2 to 40 letters, digits, dots, hyphens or underscores."))
     else:
-        if any((p.get("user") or "").lower() == account.lower() for p in cfg["personen"]):
+        # the stored password goes to NAV_PASS_<ACCOUNT>: "anna.lena" and "anna-lena" would share it
+        key = pass_key(account)
+        if any((p.get("user") or "").lower() == account.lower() or pass_key(p.get("user") or "") == key
+               for p in cfg["personen"]):
             raise ValueError(_("“{account}” already belongs to a person – please choose another name.",
                                account=account))
+        if key in environment():   # it would win over the new password
+            raise ValueError(_("{key} is set in docker-compose.yaml or as an environment variable – please choose another "
+                               "account name.", key=key))
         native = playlists.native_api(load_env())
         try:
             taken = [u.get("userName") or "" for u in native.users()]
         except NavidromeError as e:
             raise ValueError(_("Navidrome could not create the account: {error}", error=i18n.said(e))) from None
-        # the stored password goes to NAV_PASS_<ACCOUNT>: "anna.lena" and "anna-lena" would share it
-        if any(u.lower() == account.lower() or pass_key(u) == pass_key(account) for u in taken) \
-                or pass_key(account) in load_env():
+        # a password stored for an account that is gone (an earlier family) does not count: it is replaced
+        if any(u.lower() == account.lower() or pass_key(u) == key for u in taken):
             raise ValueError(_("Navidrome already has an account “{account}” – please choose another name.",
                                account=account))
         password = secrets.token_urlsafe(18)
+        save_env({key: password})   # first: if only Navidrome's answer gets lost, nobody would know it
         try:
             native.create_user(account, name, password)
         except NavidromeError as e:
-            raise ValueError(_("Navidrome could not create the account: {error}", error=i18n.said(e))) from None
-        save_env({pass_key(account): password})
+            if not _created_anyway(native, account, password):
+                raise ValueError(_("Navidrome could not create the account: {error}", error=i18n.said(e))) from None
+        auth.note_password(account, True)
     auth.navidrome_users(force=True)
     ids = {p["id"] for p in cfg["personen"]}
     pid = next(x for x in ["familie"] + [f"familie-{n}" for n in range(2, 100)] if x not in ids)   # i18n-ignore – id
@@ -2037,12 +2236,71 @@ def _family(body):
             deezer["users"].append(account)   # Deezer stars for the family's account too (its rules use them)
     update_config(add)
     events.say(_s("Family set up: Navidrome account {account}", account=account))
-    if "deezer" in pipeline():   # its stars now (deezer._catch_up) – while a task runs, the next Deezer run catches up
-        try:
-            RUNNER.start(["deezer"], deezer_mode="new")
-        except RuntimeError:
-            pass
+    _safe(lambda: stars_for_new_accounts(created=account if password else None))
     return {"person": pid, "account": account, **({"password": password} if password else {})}
+
+
+def _created_anyway(native, account, password):
+    """Creating the account failed – is it there all the same (Navidrome's answer got lost)? If not, its password is forgotten
+    again; if there is no telling, it stays: “Existing account” then works without typing it."""
+    try:
+        if any((u.get("userName") or "").lower() == account.lower() for u in native.users()):
+            Navidrome(load_env()["NAV_URL"], account, password).ping()
+            return True
+    except NavidromeError as e:
+        if not auth.wrong_password(e):
+            return False
+    save_env({pass_key(account): None})
+    return False
+
+
+# stars_for_new_accounts() – due: look for them once nothing is running · created: accounts Navidrome has only just got ·
+# first: the whole library is being rated for the first time · apply: the playlists have to follow the run
+_new_accounts = {"due": False, "created": set(), "first": False, "apply": False}
+FEW_SONGS = 300   # so many songs without a rank do not hold up the playlists for long (a few songs a second)
+
+
+def stars_for_new_accounts(created=None):
+    """An account may just have become one that gets stars (a new person, their password, the family): give it those of the
+    songs rated before (deezer._catch_up()) and write the playlists afterwards, which mostly go by them – otherwise the first
+    ones stay empty until the next day. While something is running: at most a minute after it (_schedule()). created: this
+    account is new in Navidrome – it has no stars, even if there was one of that name before."""
+    _new_accounts["due"] = True
+    if created:
+        _new_accounts["created"].add(created)
+    _stars_now()
+
+
+def _stars_now():
+    todo = _new_accounts
+    if RUNNER.busy():   # it may even set these stars – but perhaps after it has written the playlists
+        todo["apply"] |= todo["due"]
+        return
+    if not todo["due"] and not todo["apply"]:
+        return
+    if todo["first"]:   # mixes written in the meantime only had the few songs with stars to choose from
+        mixer.choose_again()
+        with _memo_lock:
+            _memo.clear()   # the state of the playlists goes by it, too
+        todo["first"] = False
+    cfg, created = load_config(), todo["created"]
+    if todo["due"] and not sandbox() and "deezer" in pipeline(cfg) and deezer.newcomers(load_env(), cfg, created):
+        # without any ranks the whole library comes first, that can take an hour: a run of its own, which pauses when others
+        # apply something – the playlists follow
+        first = not deezer.stats()["known"]
+        steps = ["playlists", "scan"] if not first and cfg["settings"].get("autoApply", True) else []
+        todo.update(due=False, created=set())
+        try:
+            RUNNER.start(["deezer", *steps], name=_s("Stars for a new account"), deezer_mode="new",
+                         deezer_max=0 if first else FEW_SONGS)
+            todo.update(first=first, apply=not steps)
+        except RuntimeError:   # something else is running right now -> try again in a minute
+            todo.update(due=True, created=created | todo["created"])
+        return
+    apply = todo["apply"]
+    todo.update(due=False, created=set(), apply=False)
+    if apply:
+        AUTO.schedule()
 
 
 def _family_existing(cfg, account, password):
@@ -2103,11 +2361,23 @@ def api_apply_now():
 
 def api_task_start(body):
     auth.require_admin()
-    AUTO.cancel()
     opts = {k: body[k] for k in ("deezer_mode", "dry_run", "full_scan", "overwrite_manual", "lyrics_all", "lyrics_full", "analyse_full") if k in body}
     if opts.get("deezer_mode") not in (None, "new", "missing", "full", "recalc", "refresh"):
         raise ValueError(_("Unknown Deezer mode"))
-    return RUNNER.start(body.get("steps") or pipeline(), **opts)
+    steps = body.get("steps") or pipeline()
+    st = RUNNER.start(steps, **opts)
+    if {"playlists", "scan"} <= set(steps) and not opts.get("dry_run"):   # this run applies the changes itself
+        AUTO.cancel()
+    return st
+
+
+def api_task_cancel(_body=None):
+    """“Cancel”: nothing of it starts again by itself – neither the rest of a run paused for an apply nor a planned apply."""
+    canceled = RUNNER.cancel_by_hand()
+    AUTO.cancel()
+    if any("retry" in opts for opts in canceled):   # the daily refresh: its own entry in the history may only say “paused”
+        _safe(lambda: _daily_save({**_daily_state(), "result": "ok"}))
+    return {"ok": True}
 
 
 # --------------------------------------------------------------------------- sign-in (for Docker/LAN)
@@ -2151,11 +2421,14 @@ def client_of(addr, headers, trusted):
         return False
     if not trusted or not listed(addr):
         return addr, False
-    hops = [h.strip() for h in (headers.get("X-Forwarded-For") or "").split(",") if h.strip()]
+    # all header lines: some proxies (HAProxy) add one of their own after the line the client sent
+    hops = [h.strip() for h in ",".join(headers.get_all("X-Forwarded-For") or []).split(",") if h.strip()]
     while hops and listed(hops[-1]):   # the last address no trusted proxy added is the person's
         hops.pop()
     return (hops[-1] if hops else addr), (headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
 MAX_BODY = 2_000_000
+CHUNK = 64 * 1024   # answers go out in pieces of this size
+PAUSE = 15 * 60   # seconds a paused song may stand still when the browser cannot fetch the rest later (_stream)
 
 
 # for every answer: no embedding in foreign pages (clickjacking), no guessing of content types, no addresses of
@@ -2244,11 +2517,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         if getattr(self, "command", "GET") != "HEAD":   # HEAD: the same headers, without the content
-            self.wfile.write(data)
+            # in pieces: `timeout` limits one write – a slow line gets everything, only a client that stands still is dropped
+            for i in range(0, len(data), CHUNK):
+                self.wfile.write(data[i:i + CHUNK])
 
     def _json(self, obj, code=200, headers=None):
         renewed = {"Set-Cookie": self._renewed} if self._renewed else {}   # only here: these answers are never cached
-        self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", code,
+        # replace: a file name that is not valid UTF-8 (lone surrogates) must not cost the whole answer
+        self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8", "replace"), "application/json; charset=utf-8", code,
                    {"Cache-Control": "no-store", **renewed, **(headers or {})})
 
     def _length(self, limit=MAX_BODY):
@@ -2391,15 +2667,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _login(self):
         body = self._body()
+        if not isinstance(body.get("username"), (str, type(None))):
+            raise ValueError(_("invalid request"))
         ip, https = self._client()
-        name = str(body.get("username") or "").strip().lower()[:200]
+        name = (body.get("username") or "").strip().lower()[:200]
         if name in ("", "notfall", auth.NOTFALL):   # all spellings of the local administrator count together
             name = auth.NOTFALL
         keys = ((f"u:{name}|{ip}", 10), (f"ip:{ip}", 30), (f"u:{name}", 50))
+        before = load_env()
         ok, user = self._limited(keys, _who(name), lambda: auth.login(
             body.get("username", ""), body.get("password", ""), body.get("remember", True) is not False))
         if not ok:
             return None
+        if user_password(load_env(), user) != user_password(before, user):   # stored just now
+            _safe(stars_for_new_accounts)
         events.say(_s("Signed in: {who}", who=_who(user)))
         return self._json({"ok": True, "user": user}, headers={"Set-Cookie": self._session_cookie(user, https)})
 
@@ -2501,7 +2782,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header(h, resp.headers[h])
             self.send_header("Cache-Control", "private, max-age=3600")
             self.end_headers()
-            while self.command != "HEAD" and (chunk := resp.read(64 * 1024)):
+            if fmt == "mp3":   # without a length the browser takes a closed connection for the end of the song: allow a pause
+                self.connection.settimeout(PAUSE)
+            while self.command != "HEAD" and (chunk := resp.read(CHUNK)):
                 self.wfile.write(chunk)
         finally:
             resp.close()
@@ -2560,6 +2843,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/counts": api_counts,
         "/api/takeover/preview": api_takeover_preview,
         "/api/takeover": api_takeover,
+        "/api/strays/remove": api_strays_remove,
         "/api/snapshot": api_snapshot,
         "/api/mapping": api_mapping,
         "/api/cover/apply": api_cover_apply,
@@ -2568,7 +2852,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/paths/check": api_paths_check,
         "/api/lastfm/test": api_lastfm_test,
         "/api/task": api_task_start,
-        "/api/task/cancel": lambda b: (RUNNER.cancel_by_hand(), AUTO.cancel(), {"ok": True})[2],
+        "/api/task/cancel": api_task_cancel,
         "/api/me/password": api_me_password,
         "/api/apply/now": lambda b: api_apply_now(),
         "/api/backups/now": lambda b: backup.create(log=lambda *_: None),
@@ -2588,11 +2872,12 @@ class Handler(BaseHTTPRequestHandler):
     }
     PUT_ROUTES = {
         "/api/config": api_save_config,
+        "/api/config/changes": api_save_config,
         "/api/env": api_env_save,
         "/api/accounts": api_accounts_save,
     }
     ADMIN_ONLY = {"/api/history", "/api/log", "/api/users", "/api/deezer/ranks", "/api/lyrics/stats", "/api/opus/info", "/api/intel",
-                  "/api/accounts", "/api/takeover/preview", "/api/takeover", "/api/mapping", "/api/env/test", "/api/paths/check",
+                  "/api/accounts", "/api/takeover/preview", "/api/takeover", "/api/strays/remove", "/api/mapping", "/api/env/test", "/api/paths/check",
                   "/api/lastfm/test", "/api/task/cancel", "/api/env", "/api/backups", "/api/backups/now", "/api/backups/file",
                   "/api/kinderschutz", "/api/pflege", "/api/liedtexte/update", "/api/welt/neu", "/api/admin-password",   # i18n-ignore – routes
                   "/api/plugin", "/api/plugin/key", "/api/plugin/key/remove", "/plugin/tuttiphon.ndp", "/api/family"}   # i18n-ignore – routes; /api/task: status for everyone, api_task_start checks starting
@@ -2697,10 +2982,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(e) or _("No permission")}, 403)
         except (ValueError, KeyError, RuntimeError, NavidromeError, StopIteration) as e:
             msg = str(e) or type(e).__name__
-            if auth.current()["role"] != "admin" and (isinstance(e, NavidromeError) or msg.startswith("Navidrome")):
-                # users: no addresses, error numbers or admin settings they cannot open
-                msg = _("Navidrome cannot be reached right now – please try again later.")
-            return self._json({"error": msg}, 400)
+            if auth.current()["role"] != "admin":   # users: no addresses, error numbers or admin settings they cannot open
+                if isinstance(e, stats.Refused):
+                    msg = _("The password stored for “{user}” no longer works – personal statistics need the current one.",
+                            user=e.user)
+                elif isinstance(e, (NavidromeError, stats.NotRead)) or i18n.english(e).startswith("Navidrome"):
+                    msg = _("Navidrome cannot be reached right now – please try again later.")
+            code = getattr(e, "code", None)   # a marker for the page (stats.songs_for) – numbers are Navidrome's own codes
+            return self._json({"error": msg, **({"code": code} if isinstance(code, str) else {})}, 400)
         except BodyTooLarge:
             self.close_connection = True
             return self._json({"error": _("Request too large")}, 413)
@@ -2754,7 +3043,21 @@ def _safe(fn):
             events.say(_s("⚠ In the background: {error} – trying again later.", error=text))
 
 
-_plays_day = {"date": None, "at": 0.0}
+LATE = dt.timedelta(hours=1)   # a daily job that midnight got in the way of (dailyAt 23:59) still belongs to the day before
+
+
+def _due(now, daily_at):
+    """When the daily jobs were due last: today at the time of the daily refresh, before it – at most LATE after it –
+    yesterday's. None: not due yet."""
+    hour, minute = _hm(daily_at, (5, 30))
+    due = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if due <= now:
+        return due
+    due -= dt.timedelta(days=1)
+    return due if now - due < LATE else None
+
+
+_plays_day = {"date": None, "at": 0.0}   # date: the day it was due (_due())
 _tidy_day = {"date": None}
 _backup_fail = {"date": None, "at": 0.0}
 
@@ -2765,8 +3068,10 @@ def _backup_daily():
     if not backup.settings(cfg).get("enabled", True):
         return
     now = dt.datetime.now()
-    if (now.hour, now.minute) >= _hm(cfg["settings"].get("dailyAt"), (5, 30)) and not backup.done_today(cfg):
-        if time.time() - _backup_fail["at"] < 3600:   # after a failure try again only once an hour
+    due = _due(now, cfg["settings"].get("dailyAt"))
+    # a backup of this day counts – but not one that was late for the day before (dailyAt 23:59)
+    if due and not backup.done_today(cfg, max(due.replace(hour=0, minute=0), due - dt.timedelta(days=1) + LATE)):
+        if 0 <= time.time() - _backup_fail["at"] < 3600:   # after a failure try again only once an hour
             return
         try:
             res = backup.create(cfg, log=lambda *_: None)
@@ -2778,6 +3083,9 @@ def _backup_daily():
             return
         events.say(_s("Backup created: {name} ({size} KB) in {folder}", name=res["name"], size=res["size"] // 1024,
                       folder=backup.folder(cfg)))
+        if res["skipped"]:
+            events.say(_s("⚠ Not in the backup, because Tuttiphon cannot read it: {files}",
+                          files=", ".join(res["skipped"][:5]) + (" …" if res["skipped"][5:] else "")))
 
 
 def _tidy_daily():
@@ -2793,13 +3101,13 @@ def _plays_snapshot_daily():
     """Once a day (at the time of the refresh, otherwise from 05:30 on) remember the play counts for the recap. If
     Navidrome does not answer – also for one account only –, again an hour later."""
     now, cfg = dt.datetime.now(), load_config()
-    if ((now.hour, now.minute) < _hm(cfg["settings"].get("dailyAt"), (5, 30)) or _plays_day["date"] == now.date()
-            or 0 <= now.timestamp() - _plays_day["at"] < 3600):
+    due = _due(now, cfg["settings"].get("dailyAt"))
+    if not due or _plays_day["date"] == due.date() or 0 <= now.timestamp() - _plays_day["at"] < 3600:
         return
     _plays_day["at"] = now.timestamp()
     done, env = rueckblick.snapshot_all(), load_env()
     if all(p["user"] in done for p in cfg["personen"] if user_password(env, p["user"])):
-        _plays_day["date"] = now.date()
+        _plays_day["date"] = due.date()
 
 
 def _hm(value, default):
@@ -2838,7 +3146,7 @@ def _night_analysis():
         if daily <= now:
             daily += dt.timedelta(days=1)
         until = min(until, daily - dt.timedelta(minutes=10))
-    if until - now < dt.timedelta(minutes=10):
+    if until - now < dt.timedelta(seconds=night.ROOM):
         return
     cfg = load_config()
     lib = CACHE.get()
@@ -2886,18 +3194,32 @@ def _daily_save(state):
 DAILY_TRIES = 10   # attempts per day: four 15 minutes apart, then every hour
 
 
-def _daily_outcome(state):
-    """How the last attempt of the daily refresh ended – read from the history, so that it counts across a restart and
-    also when another run came right after it. Interrupted (the container was restarted) or not there at all (the
-    power failed): like an error – canceled by hand: that is how it was wanted."""
+def _daily_pause(attempt):
+    """Seconds from the start of this attempt to the next one."""
+    return 900 if attempt < 4 else 3600
+
+
+def _daily_results(state):
+    """How the steps of the last attempt of the daily refresh ended – read from the history, so that it counts across a
+    restart and also when another run came right after it. {}: not there at all (the power failed), None: canceled by
+    hand"""
     since = dt.datetime.fromtimestamp(state.get("at", 0) - 5).isoformat(timespec="seconds")
-    for entry in history(50):   # the newest first
+    results = {}
+    for entry in reversed(history(50)):   # the oldest first: paused for an apply, its rest has an entry of its own
         if entry["start"] >= since and _is_daily(entry.get("name")):
-            results = set((entry.get("results") or {}).values())
             if entry.get("byHand"):
-                return "ok"
-            return "fehler" if not results or results & {"fehler", "abgebrochen"} else "ok"   # i18n-ignore
-    return "fehler"   # i18n-ignore
+                return None
+            results.update(entry.get("results") or {})
+    return results
+
+
+def _daily_outcome(state):
+    """How that attempt ended. Interrupted (the container was restarted) or not there at all: like an error – canceled by
+    hand: that is how it was wanted."""
+    results = _daily_results(state)
+    if results is None:
+        return "ok"
+    return "fehler" if not results or {"fehler", "abgebrochen"} & set(results.values()) else "ok"   # i18n-ignore
 
 
 def _daily_refresh():
@@ -2906,24 +3228,33 @@ def _daily_refresh():
     st = load_config()["settings"]
     mode = st.get("dailyMode", "playlists")
     now = dt.datetime.now()
-    if mode == "aus" or (now.hour, now.minute) < _hm(st.get("dailyAt"), (5, 30)) or RUNNER.busy():
+    due = _due(now, st.get("dailyAt"))
+    if mode == "aus" or not due or RUNNER.busy():
         return
     state, attempt = _daily_state(), 1
-    if state.get("date") == now.date().isoformat():
+    if state.get("date") == due.date().isoformat():
         attempt = state.get("attempt", 1)
         if state.get("result") is None:
             state["result"] = _daily_outcome(state)
             _daily_save(state)
         if (state["result"] != "fehler" or attempt >= DAILY_TRIES   # i18n-ignore
-                or now.timestamp() - state.get("at", 0) < (900 if attempt < 4 else 3600)):
+                or now.timestamp() - state.get("at", 0) < _daily_pause(attempt)):
             return
         attempt += 1
     steps = pipeline() if mode == "alles" else ["playlists", "scan"]   # i18n-ignore
+    if attempt > 1 and mode == state.get("mode") == "alles":   # i18n-ignore
+        # from the first step on that failed or was interrupted: what went well before it can take an hour (nothing in the
+        # history: all of it)
+        results = _daily_results(state) or {}
+        steps = steps[next((i for i, s in enumerate(steps) if results.get(s) in ("fehler", "abgebrochen")), 0):]   # i18n-ignore
+    end = max(due.replace(hour=0, minute=0) + dt.timedelta(days=1), due + LATE)   # midnight ends the series of attempts
+    then = now + dt.timedelta(seconds=_daily_pause(attempt) + 120)   # the next one
     try:
-        RUNNER.start(steps, name=_daily_name(mode, attempt), retry=attempt < DAILY_TRIES)
+        RUNNER.start(steps, name=_daily_name(mode, attempt), retry=attempt < DAILY_TRIES and then < end,
+                     retry_until=end.timestamp())
     except RuntimeError:
         return   # something else is running right now -> try again in a minute
-    _daily_save({"date": now.date().isoformat(), "mode": mode, "attempt": attempt, "at": now.timestamp()})
+    _daily_save({"date": due.date().isoformat(), "mode": mode, "attempt": attempt, "at": now.timestamp()})
 
 
 def daily_loop():
@@ -2940,11 +3271,24 @@ def _schedule():
     _safe(stats.purge)   # release song lists of other accounts nobody has needed for hours
     if not IN_DOCKER and any(o["docker"] for o in other_instances()):
         return   # the container is in charge
-    _safe(_plays_snapshot_daily)
+    connected = _connected()   # a new installation: what needs Navidrome waits for it instead of failing
+    if connected:
+        _safe(_plays_snapshot_daily)
     _safe(_backup_daily)   # only the instance in charge (not on a computer while a container is running)
+    if not connected:
+        return
+    if _in_setup(load_config()):
+        return
+    _safe(_stars_now)
     _safe(lambda: RUNNER.busy() or watch.check(RUNNER))   # folder watch (only when turned on)
     _safe(_night_analysis)
     _safe(_daily_refresh)
+
+
+def _in_setup(cfg):
+    """The setup assistant is still open: nothing touches the music folder or Navidrome before “Finish” or “Skip setup”. Whoever
+    just closes it never finishes it – the first person or playlist counts as well."""
+    return (cfg["settings"].get("setup") or {}).get("done") is False and not cfg["personen"] and not cfg["playlists"]
 
 
 def _daily_name(mode, attempt):
@@ -2987,6 +3331,11 @@ def startup_report():
         else:
             state = _s("MISSING")
         out.append("  " + label + f": {path} – " + state)   # + keeps the English form for the server log
+    locked = locked_files()
+    if locked:
+        out.append(_s("  ⚠ Not accessible in the data folder: {files} – everything in it must belong to the user Tuttiphon "
+                      "runs as (in the container the one from “user:”)",
+                      files=", ".join(str(p.relative_to(DATA_DIR)) for p in locked[:5]) + (" …" if locked[5:] else "")))
     env = load_env()
     url = env.get("NAV_URL") or _s("address missing (Settings → Navidrome)")
     out.append("  Navidrome: " + url if env.get("NAV_ADMIN_USER")
@@ -3023,10 +3372,16 @@ def serve(host="127.0.0.1", port=8765, strict=True):
         raise SystemExit(f"✕ {e}") from None
     server = (_ServerV6 if ":" in host else _Server)((host, port), Handler)   # "::1" / "::" = IPv6
     warm_up()
+    return server
+
+
+def start_schedule():
+    """What runs by itself from now on (tuttiphon.py) – after startup_report(): the version stays the first line of the
+    server log, also if Navidrome does not answer."""
     if env_var("NO_SCHEDULER") == "1":   # only for testing: no schedules, no watching
-        return server
+        return
     heartbeat()
-    threading.Thread(target=lambda: _safe(rueckblick.snapshot_all), daemon=True).start()   # recap: count from now on
+    if _connected():   # recap: count from now on – a new installation connects Navidrome only later
+        threading.Thread(target=lambda: _safe(rueckblick.snapshot_all), daemon=True).start()
     threading.Thread(target=daily_loop, daemon=True).start()
     threading.Thread(target=warm_loop, daemon=True).start()
-    return server

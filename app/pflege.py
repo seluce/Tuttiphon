@@ -10,6 +10,7 @@
 The check ids ("doppelt", "luecken" …) are data: the interface and the tests use them.
 """
 import re
+import unicodedata
 from collections import defaultdict
 
 from . import fingerprint
@@ -24,11 +25,13 @@ _EDITION = re.compile(r"[\(\[][^\)\]]*\b(remaster\w*|single|album|radio edit|mon
 
 
 def _norm(title, edition=False):
-    """Title in lower case without punctuation; edition=True also without edition additions like "(Remastered 2011)"."""
-    t = (title or "").lower()
-    if edition:
-        t = _EDITION.sub("", t)
-    return re.sub(r"[^0-9a-zäöüß]+", " ", t).strip()   # i18n-ignore
+    """Title in lower case without punctuation, in every script; edition=True also without edition additions like
+    "(Remastered 2011)". A title of nothing else ("???", "(Live Version)") stays as it is."""
+    full = unicodedata.normalize("NFC", title or "").lower()
+    t = _EDITION.sub("", full) if edition else full
+    # \W also means the vowel signs of Hindi or Thai: they belong to the word
+    words = re.sub(r"[\W_]", lambda m: m[0] if unicodedata.category(m[0])[0] == "M" else " ", t)
+    return " ".join(words.split()) or t.strip() or full.strip()
 
 
 def report(cfg, lib):

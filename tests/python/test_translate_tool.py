@@ -80,6 +80,22 @@ class TranslateToolTest(unittest.TestCase):
         self.assertEqual(entry["few"], "piosenki?")
         self.assertTrue(entry["many"])
 
+    def test_one_and_other_where_english_says_the_same(self):
+        """“{n} converted” – Spanish agrees with the count: both forms are exported and come back as they were."""
+        en = "{n} converted"
+        target = self.root / "frontend/src/locales/es/shell.js"
+        before = self.tool.ui_dict(target)
+        self.assertEqual(set(before[en]), {"one", "other"})
+        self.run_tool(self.tool.export, "es", self.tsv)
+        lines = [r for r in self.rows("es", "ui-shell") if r[1] == en]
+        self.assertEqual({r[0]: r[3] for r in lines}, before[en])
+        code, out = self.run_tool(self.tool.import_, "es", self.tsv)   # everything back unchanged
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.tool.ui_dict(target), before)
+        self.write_rows("es", "ui-shell", [["one", en, lines[0][2], "{n} listo"]])   # only one of them corrected
+        self.assertEqual(self.run_tool(self.tool.import_, "es", self.tsv)[0], 0)
+        self.assertEqual(self.tool.ui_dict(target)[en], {**before[en], "one": "{n} listo"})
+
     def test_counts_with_a_comma_in_their_text(self):
         """The plural of a count is found by its call – a comma inside the text is text, not the next argument."""
         keys = self.tool.plural_keys(self.root)

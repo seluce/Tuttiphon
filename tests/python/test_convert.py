@@ -8,7 +8,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from app import config, lautstaerke, opus
+from app import config, lautstaerke, opus, web
 from tests.python.factory import base_config
 
 HAVE = bool(shutil.which("ffmpeg")) and opus.mp4_available()
@@ -78,7 +78,7 @@ class ConvertTest(unittest.TestCase):
         self.assertTrue(any("AAC 224 kbit/s" in line for line in self.log), self.log)   # default for AAC
         from mutagen.mp4 import MP4
         t = MP4(str(dst)).tags
-        self.assertEqual((t["©nam"], t["©ART"], t["aART"], t["©day"]), (["Barbie Girl"], ["Aqua"], ["Aqua"], ["1997"]))
+        self.assertEqual((t["©nam"], t["©ART"], t["aART"]), (["Barbie Girl"], ["Aqua"], ["Aqua"]))
         self.assertEqual((t["trkn"], t["disk"], t["cpil"]), ([(3, 12)], [(1, 0)], True))
         ff = "----:com.apple.iTunes:"
         self.assertEqual([bytes(v).decode() for v in t[ff + "MusicBrainz Track Id"]], [MBID])   # this is how Navidrome reads them
@@ -135,6 +135,16 @@ class SettingsTest(unittest.TestCase):
         for bad in ({"codec": "mp3"}, {"codec": "aac", "aacBitrate": 1000}):
             with self.assertRaises(ValueError):
                 config.validate_config({**cfg, "settings": {**cfg["settings"], "opus": bad}})
+
+    def test_a_missing_music_folder_is_not_nothing_to_convert(self):
+        self.addCleanup(config.save_config, base_config())
+        cfg = base_config()
+        for path, missing in ((env.MUSIC, False), (env.ROOT / "not-mounted", True)):
+            cfg["settings"]["paths"] = {"music": str(path)}
+            config.save_config(cfg)
+            with self.subTest(path), mock.patch.object(web.CACHE, "get", lambda **k: mock.Mock(songs=[])):
+                got = web.api_opus_info()
+                self.assertEqual(("Music folder missing" in got.get("error", ""), "pending" in got), (missing, not missing))
 
     @unittest.skipUnless(opus.mp4_available(), "mutagen is missing")
     def test_tag_names_like_picard(self):

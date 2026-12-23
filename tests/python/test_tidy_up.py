@@ -3,6 +3,8 @@ No network, no real data."""
 from tests.python import env  # noqa: F401  (before app.*)
 
 import datetime as dt
+import json
+import time
 import unittest
 from collections import Counter
 from unittest import mock
@@ -44,11 +46,11 @@ class TidyUpTest(unittest.TestCase):
         ]
 
     def test_unused_only_with_enough_history(self):
-        with mock.patch.object(rueckblick, "last_snapshot", return_value={"since": "2025-01-01T00:00:00"}), \
+        with mock.patch.object(rueckblick, "last_snapshot", return_value={"since": "2025-01-01T00:00:00", "at": "2026-10-13T05:30:00"}), \
                 mock.patch.object(rueckblick, "plays_between", return_value=(Counter({"a1": 3}), {})):
             unused = suggest.unused_playlists(self.cfg, self.lib, today=dt.date(2026, 10, 13))
         self.assertEqual([p["id"] for p in unused], ["mittel"])
-        with mock.patch.object(rueckblick, "last_snapshot", return_value={"since": "2026-10-01T00:00:00"}), \
+        with mock.patch.object(rueckblick, "last_snapshot", return_value={"since": "2026-10-01T00:00:00", "at": "2026-10-13T05:30:00"}), \
                 mock.patch.object(rueckblick, "plays_between", return_value=(Counter(), {})):
             self.assertEqual(suggest.unused_playlists(self.cfg, self.lib, today=dt.date(2026, 10, 13)), [])
 
@@ -84,11 +86,34 @@ class CoverTest(unittest.TestCase):
                 {"id": "al-x", "name": "Hat", "albumArtist": "Band", "createdAt": old, "imageHash": "abc"}]
         got = albumcover.candidates(self.lib, self.root, meta)
         self.assertEqual([a["id"] for a in got], ["al-o"])
-        self.assertEqual(albumcover.candidates(self.lib, self.root, meta, {"al-o": {"t": 9e12}}), [])   # only just tried
+        for t, due in ((time.time() - 60, []), (time.time() + 3e8, ["al-o"])):   # only just tried – or the clock was wrong then
+            self.assertEqual([a["id"] for a in albumcover.candidates(self.lib, self.root, meta, {"al-o": {"t": t}})], due)
 
     def test_image_check(self):
         self.assertIsNone(albumcover._image(b"\xff\xd8\xff" + b"0" * 100))   # too small
         self.assertIsNone(albumcover._image(b"<html>" + b"0" * 20000))       # not an image
+
+    def test_deezer_hit_has_to_match_in_every_script(self):
+        def cover(name, artist, *hits):
+            """Which hit (its number) gets its cover taken?"""
+            found = {"data": [{"title": t, "artist": {"name": a}, "cover_xl": f"https://img/{n}"}
+                              for n, (t, a) in enumerate(hits, 1)]}
+            with mock.patch.object(albumcover, "_image", return_value=".jpg"), \
+                    mock.patch.object(albumcover, "_get", side_effect=lambda url: json.dumps(found).encode()
+                                      if "search" in url else url.rsplit("/", 1)[1]):
+                got = albumcover.from_deezer({"name": name, "artist": artist})
+            return got and int(got[0])
+        self.assertEqual(cover("+", "Band A", ("÷ (Deluxe)", "Band A"), ("+ (Deluxe)", "Band A")), 2)
+        self.assertEqual(cover("Группа крови", "Кино", ("Звезда", "Кино"), ("Группа крови", "Разные"),
+                               ("ГРУППА КРОВИ", "КИНО")), 3)
+        self.assertIsNone(cover("無罪モラトリアム", "椎名林檎", ("初恋", "宇多田ヒカル")))
+        self.assertIsNone(cover("( )", "Band A", ("[Live]", "Band A")))
+        self.assertIsNone(cover("Album", "", ("Album", "")))
+        self.assertEqual(cover("Thriller", "Band A", ("Bad", "Band A"), ("Thriller (Remastered)", "Band A")), 2)
+        blue, green, plain = (("Band A (Blue Album)", "Band A"), ("Band A (Green Album)", "Band A"), ("Band A", "Band A"))
+        self.assertEqual(cover("Band A (Green Album)", "Band A", blue, plain, green), 3)   # this edition first
+        self.assertEqual(cover("Band A", "Band A", blue, green, plain), 3)
+        self.assertEqual(cover("Band A [Green Album]", "Band A", plain), 1)                # then any other
 
 
 if __name__ == "__main__":

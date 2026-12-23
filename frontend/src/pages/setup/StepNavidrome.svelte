@@ -13,6 +13,7 @@
   let { d } = $props()
 
   const nav = $derived(S.status?.navidrome)
+  const noAdmin = $derived(nav?.admin === false)
   const env = $derived(S.status?.env || {})
   // everything the form could change comes from docker-compose.yaml – then there is nothing to type here
   const fixed = $derived(['NAV_URL', 'NAV_ADMIN_USER', 'NAV_ADMIN_PASS'].every((k) => (env.locked || []).includes(k)))
@@ -36,6 +37,12 @@
         {#if env.url}<div class="tiny muted ell">{env.url}</div>{/if}
       </div>
     </div>
+    {#if nav.admin === false}
+      <div class="note border border-warn/40 flex items-start gap-2.5">
+        <Icon name="alert" size={18} class="warn-t shrink-0 mt-0.5" />
+        <span class="flex-1 min-w-0">{t('“{user}” is not an administrator in Navidrome – Tuttiphon needs an admin account for scans, playlists and their owners.', { user: env.admin })}</span>
+      </div>
+    {/if}
   {:else}
     <div class="note border border-warn/40 flex items-start gap-2.5 flex-wrap">
       <Icon name="alert" size={18} class="warn-t shrink-0 mt-0.5" />
@@ -47,7 +54,7 @@
     {#if fixed}
       <div class="note">{t('The connection is set in docker-compose.yaml – it can only be changed there.')}</div>
     {:else if nav?.ok}
-      <details class="fold">
+      <details class="fold" {@attach (el) => { if (noAdmin) el.open = true }}>
         <summary><Icon name="edit" size={16} />{t('Change connection')}</summary>
         <div class="in"><Connection /></div>
       </details>

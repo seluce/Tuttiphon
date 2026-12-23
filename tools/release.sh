@@ -17,7 +17,8 @@
 # node_modules) – like "COPY frontend" in the Dockerfile, so a new build file there (e.g. svelte.config.js) is not
 # forgotten.
 #
-# Checked first: Python compiles, Python tests pass, the interface builds without errors. The interface is built
+# Checked first: Python compiles, the translations are complete, the interface and Python tests pass, the interface
+# builds without errors or warnings, the plugin builds (only a warning without Go and TinyGo). The interface is built
 # again on the NAS (Node stage in the Dockerfile) – this run only makes sure an error does not show up there first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -155,7 +156,7 @@ FIRST SETUP
     the first time.
  6. Open http://<NAS address>:8765 and set the password of the local administrator – with the setup code from
     the container log (also in config/setup-code.txt). The setup assistant then connects Navidrome; afterwards check
-    Settings → Storage locations. In detail: README.md on GitHub (https://github.com/seluce/tuttiphon).
+    Settings → Storage locations. In detail: docs/installation.md on GitHub (https://github.com/seluce/tuttiphon).
 
 UPDATE (later versions)
  1. Copy everything from this folder EXCEPT first-install/ into the project folder and replace the existing files.

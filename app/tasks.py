@@ -7,13 +7,12 @@ import signal
 import threading
 import time
 from pathlib import Path
-import traceback
 
-from . import deezer, events, instances, night, playlists, progress, rules, watch
-from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_text, sandbox, update_config, write_atomic
-from .i18n import N_, _, _s, _sn, english, join, said
+from . import deezer, events, instances, listen, night, playlists, progress, rules, watch
+from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_bytes, sandbox, update_config, write_atomic
+from .i18n import N_, _, _n, _s, _sn, english, join, said
 from .library import CACHE
-from .navidrome import Navidrome
+from .navidrome import Navidrome, in_a_run
 from .rules import BuildContext
 
 ANSI = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
@@ -36,9 +35,12 @@ RESULT_TEXTS = {"ok": N_("{step}: ok"), "warnung": N_("{step}: warning"), "fehle
                 "abgebrochen": N_("{step}: canceled")}
 PIPELINE = ["flac", "lyrics", "cover", "analyse", "playlists", "scan", "deezer"]   # all steps in a fixed order
 EXTRAS_EVERY = 6 * 3600   # lyrics index and new music worlds after pure playlist runs at most this often
+KEPT = 100                # so many runs the history file could not take stay in memory
 WATCH_BUDGET = 2          # minutes for loudness and fingerprints in a folder-watch run (once the library is done, only
                           # the new songs are pending there; fingerprints take new songs first anyway)
 _extras_at = 0.0
+_history_lock = threading.Lock()
+_unsaved = []             # runs the history file could not take (disk full, no permission) – until it can, or the next restart
 
 
 def new_song_ids(cfg, lib, files):
@@ -86,9 +88,10 @@ def tidy(now=None):
             except OSError:
                 pass
     try:
-        lines = read_text(HISTORY_FILE).splitlines(keepends=True)
-        if len(lines) > 2000:
-            write_atomic(HISTORY_FILE, "".join(lines[-2000:]))
+        with _history_lock:
+            lines = read_bytes(HISTORY_FILE).splitlines(keepends=True)
+            if len(lines) > 2000:
+                write_atomic(HISTORY_FILE, b"".join(lines[-2000:]))
     except OSError:
         pass
     return removed
@@ -109,14 +112,35 @@ def admin_client(env):
     return Navidrome(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
 
 
+def _remember(entry):
+    """Append a run to the history. What does not get into the file stays in memory and goes along with the next run."""
+    with _history_lock:
+        _unsaved.append(json.dumps(entry))   # as ASCII: names in it need not be valid UTF-8
+        try:
+            STATE_DIR.mkdir(exist_ok=True)
+            while _unsaved:
+                with HISTORY_FILE.open("a", encoding="utf-8") as f:
+                    if not listen._ends_with_newline(HISTORY_FILE):   # cut off (disk full): do not glue this one to it
+                        f.write("\n")
+                    f.write(_unsaved[0] + "\n")
+                del _unsaved[0]
+        except OSError as e:
+            events.say(_s("⚠ The history cannot be written: {error}", error=e))
+        del _unsaved[:-KEPT]
+
+
 def history(limit=30):
     out = []
-    if HISTORY_FILE.exists():
-        for line in read_text(HISTORY_FILE).splitlines():
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                pass
+    with _history_lock:
+        lines = read_bytes(HISTORY_FILE).splitlines() if HISTORY_FILE.exists() else []
+        lines += [line.encode("ascii") for line in _unsaved]
+    for line in lines:
+        try:   # line by line: one that was cut off (disk full, power failure) must not cost the others
+            entry = json.loads(line.decode("utf-8"))
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and isinstance(entry.get("start"), str):
+            out.append(entry)
     out.reverse()   # started in the same second: the later one first, too
     out.sort(key=lambda e: e["start"], reverse=True)
     return out[:limit]
@@ -182,8 +206,9 @@ class TaskRunner:
         self.echo = echo
         self.lines = []
         self.seq = 0
+        self.log_id = time.time()   # tells the interface that the lines count from 1 again (Tuttiphon was restarted)
         self.lock = threading.Lock()
-        self.start_lock = threading.RLock()   # reentrant: a run in the foreground (CLI) ends inside start()
+        self.start_lock = threading.RLock()   # reentrant: a run in the foreground (background=False) ends inside start()
         self.stop = threading.Event()
         self.thread = None
         self.applied = None   # called after a run that writes the playlists (steps, results) -> will it be tried again? (web.AUTO)
@@ -193,6 +218,7 @@ class TaskRunner:
         self.step = None
         self.durations = []   # seconds per step of the run (None: not run yet)
         self.results = {}
+        self.again = False   # the run that just ended failed, and another try follows by itself
         self.finished_at = None
         self.started_at = None   # identifies a run for the interface (a bar put away stays away for this run only)
         self.logfile = None
@@ -200,14 +226,14 @@ class TaskRunner:
         self._pos = 0      # index of the running step (steps can appear twice, e.g. "scan")
         self._chain = []   # start one after another after the end: [(steps, opts, name), …] (pause for an apply)
         self._ending = False   # the run is over and has taken its chain – a pause now would never be continued
-        self._continuing = False   # the rest of a paused run is about to start
+        self._rest = None          # what is still to start of such a chain (_continue()) – None: no chain is at work
         self._by_hand = False      # someone canceled the run (cancel_by_hand)
 
     # ------------------------------------------------------------------ Log
     def log(self, text=""):
         stamp = time.strftime("%H:%M:%S")
-        lines = ANSI.sub("", str(text)).splitlines() or [""]
-        en = ANSI.sub("", english(text)).splitlines() or [""]   # the server log is always English
+        lines = ANSI.sub("", events.printable(text)).splitlines() or [""]
+        en = ANSI.sub("", events.printable(english(text))).splitlines() or [""]   # the server log is always English
         if len(en) != len(lines):
             en = lines
         for line, line_en in zip(lines, en):
@@ -236,20 +262,23 @@ class TaskRunner:
                 "pos": self._pos if running and self.step else None, "durations": self.durations,
                 "elapsed": round(time.time() - self.started_at) if running and self.started_at else None,
                 "progress": progress.get() if running else None,
-                "results": self.results, "finishedAt": self.finished_at, "startedAt": self.started_at, "lines": lines}
+                "results": self.results, "again": self.again, "finishedAt": self.finished_at, "startedAt": self.started_at,
+                "logId": self.log_id, "lines": lines}
 
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
     def busy(self):
         """A run is going on, or the rest of a paused one is about to start."""
-        return self.running() or self._continuing
+        return self.running() or self._rest is not None
 
     # ------------------------------------------------------------------ Run
     def start(self, steps, background=True, name=None, **opts):
         unknown = [s for s in steps if s not in STEP_TITLES]
-        if unknown or not steps:
+        if unknown:
             raise ValueError(_("Unknown steps: {steps}", steps=unknown))
+        if not steps:   # only pipeline() can be empty
+            raise ValueError(_("No step is chosen for “Update everything” – choose at least one under Settings → Automation."))
         with self.start_lock:   # check and start in one go – otherwise double clicks start two runs
             if self.running():
                 raise RuntimeError(_("A task is already running."))
@@ -285,6 +314,7 @@ class TaskRunner:
                 name = join(" + ", (_s(STEP_TITLES[s]) for s in steps))   # i18n-ignore
         self.name = name
         self.results = {}
+        self.again = False
         self.finished_at = None
         self.started_at = time.time()
         self._opts = dict(opts)
@@ -320,37 +350,53 @@ class TaskRunner:
         return True
 
     def _continue(self, chain):
-        """After this run ends, start the queued runs one after another (own thread)."""
+        """After this run ends, start the queued runs one after another (own thread). cancel_by_hand() empties the chain."""
         current = threading.current_thread()
 
         def go():
             current.join()
             try:
-                for steps, opts, name in chain:
+                while chain:
+                    name = chain[0][2]
                     for _attempt in range(180):   # up to half an hour, e.g. if another run came in between
-                        try:
-                            self.start(steps, name=name, **opts)
-                            break
-                        except RuntimeError:
-                            time.sleep(10)
+                        with self.start_lock:   # together with cancel_by_hand(): canceled or started, nothing in between
+                            if not chain:
+                                return
+                            steps, opts, name = chain[0]
+                            try:
+                                self.start(steps, name=name, **opts)
+                                chain.pop(0)
+                                break
+                            except RuntimeError:
+                                pass
+                        time.sleep(10)
                     else:
                         self.log(_s("⚠ “{name}” could not be continued – the next run catches up.", name=name))
                         return
                     self.thread.join()
             finally:
-                self._continuing = False
-        self._continuing = True
+                if self._rest is chain:   # not the one of a further pause
+                    self._rest = None
+        self._rest = chain
         threading.Thread(target=go, daemon=True).start()
 
     def cancel_by_hand(self):
-        """Someone canceled the run – then it stays canceled: no further try tonight, today or for the new music."""
-        if self.running():
-            self._by_hand = True
-            if self._opts.get("night_end"):
+        """Someone canceled the run – then it stays canceled: no further try tonight, today or for the new music. During
+        a short pause (pause_for()) that also counts for the rest of the paused run. -> options of what was canceled"""
+        with self.start_lock:
+            canceled = [opts for chain in (self._chain, self._rest or []) for _steps, opts, _name in chain]
+            self._chain = []
+            if self._rest:
+                self._rest.clear()
+            if self.running():
+                self._by_hand = True
+                canceled.append(self._opts)
+            if any(opts.get("night_end") for opts in canceled):
                 night.close()
-            if self._opts.get("new_files"):
+            if any(opts.get("new_files") for opts in canceled):
                 watch.close()
-        self.cancel()
+            self.cancel()
+        return canceled
 
     def cancel(self):
         self.stop.set()
@@ -373,6 +419,7 @@ class TaskRunner:
             while not done.wait(60):
                 instances.heartbeat()
         threading.Thread(target=keep_reporting, daemon=True).start()
+        in_a_run()   # waits for a busy Navidrome longer than a page
         try:
             self._run_locked(steps, opts)
         finally:
@@ -382,24 +429,25 @@ class TaskRunner:
             with self.start_lock:   # together with pause_for: a pause either gets into this chain or is refused
                 self._ending = True
                 chain, self._chain = self._chain, []
-            if chain:
-                self._continue(chain)
+                if chain:
+                    self._continue(chain)
 
     def _run_locked(self, steps, opts):
         started = dt.datetime.now()
         path = LOG_DIR / f"{started:%Y-%m-%d_%H%M%S}_{'-'.join(steps)}.log"
         try:
             LOG_DIR.mkdir(exist_ok=True)
-            self.logfile = path.open("w", encoding="utf-8")
+            self.logfile = path.open("w", encoding="utf-8", errors="replace")   # a file name need not be valid UTF-8
         except OSError as e:   # e.g. disk full: then without a log
             self.logfile = None
             events.say(_s("⚠ The log of the run cannot be written: {error}", error=e))
         again = False   # does a further try follow by itself?
+        tried = set()   # … and which steps does it do again? Only their failure is not worth a message yet
         ctx = {"summary": {}, "steps": list(steps)}
         self.durations = [None] * len(steps)
         progress.clear()
         try:
-            self.log("▶ " + self.name + f" – {started:%d.%m.%Y %H:%M}")   # + keeps the English form of the name
+            self.log(_s("▶ {name} – {start:%Y-%m-%d %H:%M}", name=self.name, start=started))
             if opts.get("night_end"):
                 night.begin(opts["night_end"], steps)
             self._langzeit(opts)
@@ -420,21 +468,32 @@ class TaskRunner:
                     self.results[step] = "fehler"
                     self.log("❌ " + said(e))
                     if not isinstance(e, RuntimeError):
-                        self.log(traceback.format_exc().strip().splitlines()[-1])
+                        self.log(type(e).__name__ + ": " + said(e))
                 if not self.stop.is_set() and not opts.get("dry_run"):   # stopped in the middle may also look like an error
-                    again = self._note(steps, pos, opts, incomplete(step, self.results[step])) or again
+                    if self._note(steps, pos, opts, incomplete(step, self.results[step])):
+                        again = True
+                        tried.add(step)
                 self.durations[pos] = int(time.time() - t0)
                 self.log(f"   ({self.durations[pos]} s)")
-            if opts.get("retry") and "fehler" in self.results.values():   # the daily refresh   i18n-ignore
-                again = True
+            if "retry" in opts and "fehler" in self.results.values():   # the daily refresh   i18n-ignore
+                # it plans its attempts itself (web._daily_refresh()), today – the last one is the one to report
+                soon = dt.datetime.now() + dt.timedelta(minutes=2)   # the schedule looks once a minute
+                again = opts["retry"] and soon.timestamp() < opts["retry_until"]
+                tried.update(steps)
             elif self.applied and "playlists" in steps and not self.stop.is_set() and not opts.get("dry_run"):
-                again = self.applied(steps, self.results) or again
+                if self.applied(steps, self.results):   # auto-apply only does these two again
+                    again = True
+                    tried.update(("playlists", "scan"))
+            elif again and opts.get("night_end"):
+                again = night.again(opts.get("night_until"))
+            again = again and not self._by_hand
             self.step = None
             progress.clear()
             self.log("")
             done = join(", ", (_s(RESULT_TEXTS[r], step=_s(STEP_TITLES[s])) for s, r in self.results.items()))   # i18n-ignore
             self.log(_s("■ Done. {results}", results=done))
         finally:
+            self.again = again
             ended = dt.datetime.now()
             self.finished_at = ended.strftime("%d.%m.%Y %H:%M")
             try:
@@ -448,31 +507,35 @@ class TaskRunner:
                      "log": path.name, "dryRun": bool(opts.get("dry_run")), **({"byHand": True} if self._by_hand else {}),
                      **({"again": True} if again else {}),
                      **({"music": opts["new_since"]} if opts.get("new_since") else {})}
-            try:
-                STATE_DIR.mkdir(exist_ok=True)
-                with HISTORY_FILE.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-                os.chmod(HISTORY_FILE, 0o664)
-                os.chmod(path, 0o664)
-            except OSError as e:
-                events.say(_s("⚠ The history cannot be written: {error}", error=e))
+            _remember(entry)
+            for file in (HISTORY_FILE, path):
+                try:
+                    os.chmod(file, 0o664)
+                except OSError:   # not ours, or it could not be written
+                    pass
             try:   # errors, new music, newly classified bands to the phone (if turned on)
                 from . import notify
+                entry["final"] = [s for s, r in self.results.items()
+                                  if r == "fehler" and not (again and s in tried)]   # i18n-ignore
                 notify.after_run(entry)
             except Exception:   # noqa: BLE001 – a notification must never disturb a run
                 pass
 
     def _note(self, steps, pos, opts, failed):
         """A step is over: the night analysis and the folder watch remember what is still to do. -> does it get another
-        try by itself?"""
-        step, at = steps[pos], None
+        try by itself, and is that enough for now (no message about the failure)?"""
+        step, at, tell = steps[pos], None, False
         if opts.get("night_end"):
             at = night.failed(step, opts.get("night_until")) if failed else night.finished(step)
         elif opts.get("new_files"):
-            at = watch.step_over(len(steps) - pos, failed)
-        if at:
-            self.log("↻ " + _s("Another try follows from {time} on.", time=time.strftime("%H:%M", time.localtime(at))))
-        return bool(at)
+            at, tell = watch.step_over(len(steps) - pos, failed)
+        if at and at - time.time() > 43200:
+            self.log("↻ " + _s("Another try follows in a day."))
+        elif at:
+            when = time.strftime("%H:%M", time.localtime(at))
+            self.log("↻ " + (_s("Another try follows from {time} on, if there is time left tonight.", time=when)
+                             if opts.get("night_end") else _s("Another try follows from {time} on.", time=when)))
+        return bool(at) and not tell
 
     # ------------------------------------------------------------------ Steps
     def _step_flac(self, ctx, dry_run=False, flac_files=None, **_):
@@ -496,7 +559,7 @@ class TaskRunner:
         res = lyrics.run(cfg, CACHE.get(old_ok=False), log=self.log, stop=self.stop, dry_run=dry_run, everything=lyrics_all,
                          budget=0 if (lyrics_full or lyrics_all) else None)
         ctx["summary"]["lyrics"] = res
-        return not res.get("errors")
+        return not res.get("errors") and not res.get("problem")
 
     def _step_cover(self, ctx, dry_run=False, **_):
         from . import albumcover
@@ -511,7 +574,9 @@ class TaskRunner:
         new_files: folder watch – only these new files (similar bands for their bands, sound and AI for their songs,
         loudness and fingerprints with a small time limit): the playlists after it must not wait for the whole backlog,
         that follows in the regular runs.
-        Every part stands on its own: if one fails, the others still run – the step then ends with a warning."""
+        Every part stands on its own: if one fails, the others still run – the step then ends with a warning. With
+        new_files also when nothing is known about one of their bands yet (no source answered, the time was up): nothing
+        else would ask again soon."""
         from . import audio, bandinfo, classify, lastfm, ml
         cfg = load_config()
         an = cfg["settings"].get("analysis") or {}
@@ -559,6 +624,9 @@ class TaskRunner:
                     out["lastfm"] = lastfm.refresh(names, log=self.log, stop=self.stop, budget=budget)
                 except Exception as e:   # noqa: BLE001
                     self.log("⚠ Last.fm: " + said(e))
+            problems += [k for k in ("bands", "lastfm") if (out.get(k) or {}).get("problem")]   # not saved
+            if only is not None and (use or "lastfm" in out) and any(bandinfo.artist(a) is None for a in names):
+                problems.append("bands")   # still nothing known about a new band
         elif only != set():
             self.log(_s("Similar bands: ListenBrainz and Deezer are turned off and there is no Last.fm key – similar "
                         "bands and tags are missing (Settings → Intelligence)."))
@@ -592,17 +660,23 @@ class TaskRunner:
             self._autowelten(ctx, lib)
         return not self.stop.is_set() and not problems
 
+    def _assign(self, lib, threshold, new_only=False):
+        """Classify bands automatically -> what was assigned. Worked out before the configuration is touched: that takes a
+        while, and what someone saves in the meantime – a run on the command line does not hold up the server – stays."""
+        from . import classify
+        found = classify.auto_assign(load_config(), lib, threshold, log=self.log, new_only=new_only)
+        made = []
+        if found:
+            update_config(lambda fresh: made.extend(classify.assign(fresh, found)))
+            classify.remember(made)
+        return made
+
     def _classify(self, an, lib, out):
         """Classify the bands of the collection – or only the new ones, and suggest the rest (settings analysis)."""
         from . import classify
         mode = an.get("classify", "suggest")
         if mode == "auto":
-            made = []
-
-            def apply(fresh):
-                made.extend(classify.auto_assign(fresh, lib, an.get("autoThreshold", 0.75), log=self.log))
-            update_config(apply)
-            classify.remember(made)
+            made = self._assign(lib, an.get("autoThreshold", 0.75))
             out["assigned"] = len(made)
             out["assignedBands"] = [[x["artist"], x["welt"]] for x in made][:20]
             self.log(_sn(len(made), "Classification: {n} band automatically assigned to a music world.",
@@ -610,11 +684,8 @@ class TaskRunner:
         elif mode == "suggest":
             made = []
             if an.get("autoNew", True):   # classify new bands (e.g. from Lidarr) right away if the match is confident
-                def apply_new(fresh):
-                    threshold = max(0.75, an.get("autoThreshold", 0.75))   # a stricter setting counts here too
-                    made.extend(classify.auto_assign(fresh, lib, threshold, log=self.log, new_only=True))
-                update_config(apply_new)
-                classify.remember(made)
+                # a stricter setting counts here too
+                made = self._assign(lib, max(0.75, an.get("autoThreshold", 0.75)), new_only=True)
                 out["assigned"] = len(made)
                 out["assignedBands"] = [[x["artist"], x["welt"]] for x in made][:20]
             n = len([x for x in classify.suggestions(load_config(), lib) if x["score"] >= 0.6])
@@ -629,6 +700,18 @@ class TaskRunner:
         return BuildContext(CACHE.get(old_ok=False))
 
     def _step_playlists(self, ctx, dry_run=False, **_):
+        self._all_written(self._write_playlists(ctx, dry_run))
+        return True
+
+    @staticmethod
+    def _all_written(waiting):
+        """An error if playlists wait for something that can work again soon – the run then gets another try."""
+        if waiting:
+            raise RuntimeError(waiting)
+
+    def _write_playlists(self, ctx, dry_run=False):
+        """-> what some playlists wait for: the folder does not take them, or an account cannot be read right now. None:
+        nothing (also with one that cannot be built – no further try would change that)."""
         cfg = load_config()
         if not dry_run:   # first: evaluate finished mix periods (skipped/played) so the new mixes learn
             from . import feedback
@@ -639,7 +722,15 @@ class TaskRunner:
             except Exception as e:   # learning must never prevent writing
                 self.log(_s("⚠ Learning from mixes: {error}", error=e))
         before = {p["id"]: p.get("file") for p in cfg["playlists"]}
-        result = playlists.write(cfg, self._build_ctx(), log=self.log, dry_run=dry_run)
+        bctx = self._build_ctx()
+        blocked = rules.blocked(cfg, bctx.lib)   # first: what is found while they are being written is new afterwards
+        result = playlists.write(cfg, bctx, log=self.log, dry_run=dry_run)
+        if not dry_run and not result["unread"]:   # for _lyrics_index()
+            from . import liedtext
+            try:
+                liedtext.remember_blocked(blocked)
+            except OSError:
+                pass
         if not dry_run:   # carry new file names / backups over into the *current* configuration
             learned = {p["id"]: {k: p[k] for k in ("file", "takeover") if k in p} for p in cfg["playlists"]}
 
@@ -651,10 +742,32 @@ class TaskRunner:
                                 continue   # decided differently during the run
                             if not v.endswith(".m3u" if rules.is_mix(p) else ".nsp"):
                                 continue   # kind changed in the meantime -> new on the next run
+                            if any(x.get("file") == v and x["id"] != p["id"] for x in fresh["playlists"]):
+                                continue   # a deleted playlist came back with its file -> a new name on the next run
                         p[k] = v
             update_config(apply)
+        unread, unsaved = result.pop("unread"), result.pop("unsaved")
         ctx["summary"]["playlists"] = {k: len(v) for k, v in result.items()}
-        return True
+        waiting = []
+        if unsaved:
+            waiting.append(_n(unsaved, "{n} playlist could not be updated in the playlist folder.",
+                              "{n} playlists could not be updated in the playlist folder."))
+        if unread:
+            waiting.append(_n(unread, "{n} playlist stays as it is because an account cannot be read right now – it is "
+                              "written as soon as that works.", "{n} playlists stay as they are because an account "
+                              "cannot be read right now – they are written as soon as that works."))
+        return join(" ", waiting) or None
+
+    def _scan(self, nav, full=False):
+        """Have Navidrome scan and wait for it. A scan already running may have passed what was just written, and need not
+        be a full one – so wait for it first, then start the own one. -> False: canceled, or it takes too long"""
+        if nav.scan_status().get("scanning"):
+            self.log(_s("Navidrome is already scanning – waiting for it."))
+            if not nav.wait_for_scan(log=self.log, stop=self.stop):
+                return False
+        nav.start_scan(full=full)
+        self.log(_s("Scan started (full).") if full else _s("Scan started (changes only)."))
+        return nav.wait_for_scan(log=self.log, stop=self.stop)
 
     def _step_scan(self, ctx, full_scan=False, dry_run=False, **_):
         full_scan = full_scan or (load_config()["settings"].get("navidrome") or {}).get("scan") == "full"
@@ -665,15 +778,13 @@ class TaskRunner:
         if sandbox():   # test server (tools/testserver.sh): Navidrome stays as it is
             self.log(_s("Test server: Navidrome scan and sync skipped – Navidrome is only read here."))
             return True
+        global _extras_at
+        if {"flac", "lyrics", "cover", "analyse"} & set(ctx.get("steps", ())):
+            _extras_at = 0.0   # due – should this scan fail, with the next one: another try may start with the scan
         env = load_env()
         nav = admin_client(env)
         progress.part("scan")
-        if nav.scan_status().get("scanning"):
-            self.log(_s("Navidrome is already scanning – waiting for it."))
-        else:
-            nav.start_scan(full=full_scan)
-            self.log(_s("Scan started (full).") if full_scan else _s("Scan started (changes only)."))
-        if not nav.wait_for_scan(log=self.log, stop=self.stop):
+        if not self._scan(nav, full_scan):
             return False
         after = nav.scan_status()
         self.log(_s("Scan finished: {files} files, {folders} folders.", files=after.get("count"), folders=after.get("folderCount")))
@@ -683,18 +794,17 @@ class TaskRunner:
         result = playlists.sync_navidrome(load_config(), env, bctx, log=self.log)
         if result["missing"] and not self.stop.is_set():   # missing playlists: files were touched -> a second, short scan
             self.log(_s("Some playlists are missing in Navidrome – having them read in again."))
-            nav.start_scan(full=False)
-            if nav.wait_for_scan(log=self.log, stop=self.stop):
+            if self._scan(nav):
                 result = playlists.sync_navidrome(load_config(), env, bctx, log=self.log)
         ctx["summary"]["scan"] = {"files": after.get("count"), **result}
         self._refresh_covers(env, bctx)
         # Lyrics index and new music worlds: after runs that touched music or lyrics – otherwise (e.g. after saving a
         # playlist) at most every 6 hours
-        global _extras_at
-        if {"flac", "lyrics", "cover", "analyse"} & set(ctx.get("steps", ())) or time.time() - _extras_at > EXTRAS_EVERY:
+        waiting = None
+        if not 0 <= time.time() - _extras_at <= EXTRAS_EVERY:
             _extras_at = time.time()
             if not self.stop.is_set():
-                self._lyrics_index(ctx, env, bctx, nav)
+                waiting = self._lyrics_index(ctx, env, bctx, nav)
             if not self.stop.is_set():
                 self._autowelten(ctx, bctx.lib)
         if not self.stop.is_set():
@@ -711,6 +821,7 @@ class TaskRunner:
                                                "problems": len(sc["problems"])}
             except Exception as e:   # the check must never make the run fail
                 self.log(_s("⚠ Self-check: {error}", error=e))
+        self._all_written(waiting)
         return result["missing"] == 0
 
     def _langzeit(self, opts):
@@ -737,37 +848,45 @@ class TaskRunner:
             ctx["summary"].setdefault("welten", []).extend(m["name"] for m in made)
 
     def _lyrics_index(self, ctx, env, bctx, nav):
-        """Bring lyrics search and kid-safe mode up to date. If this finds new explicit lyrics and someone has kid-safe
-        mode on, write the playlists again right away and have them read in."""
+        """Bring lyrics search and kid-safe mode up to date. If someone has kid-safe mode on and there are explicit songs
+        that were not known when the playlists were written last – by their lyrics or marked in the file, also from a run
+        that was canceled –, write the playlists again right away and have them read in. -> _write_playlists()"""
         from . import liedtext
+        before = None
+        try:
+            liedtext.follow_allowed(bctx.lib)
+            before = liedtext.blocked_before()
+        except (OSError, ValueError) as e:   # briefly not readable: next time
+            self.log(_s("⚠ Lyrics index: {error}", error=e))
+        cfg = load_config()
+        if before is None:   # not known: at least what this step finds
+            before = rules.blocked(cfg, bctx.lib)
         if liedtext.status()["running"]:   # indexing in the background right now – do not wait for it
             self.log(_s("Lyrics are already being indexed."))
+        else:
+            progress.part("lyricsindex")
+            if not liedtext.ready():   # the very first indexing takes a while – in the background, without holding up the run
+                self.log(_s("Lyrics are being indexed in the background (for search and kid-safe mode)."))
+                liedtext.update_soon(bctx.lib, force=True)
+            else:
+                try:
+                    liedtext.update(bctx.lib, cfg, log=self.log, stop=self.stop.is_set)
+                except Exception as e:   # noqa: BLE001 – the search must never make the run fail
+                    self.log(_s("⚠ Lyrics index: {error}", error=e))
+        if self.stop.is_set() or not any(p.get("clean") for p in cfg["personen"]):
             return
-        progress.part("lyricsindex")
-        if not liedtext.ready():   # the very first indexing takes a while – in the background, without holding up the run
-            self.log(_s("Lyrics are being indexed in the background (for search and kid-safe mode)."))
-            liedtext.update_soon(bctx.lib, force=True)
-            return
-        cfg = load_config()
-        allow = (cfg["settings"].get("kinderschutz") or {}).get("allow", [])
-        before = liedtext.derb(allow)
-        try:
-            liedtext.update(bctx.lib, cfg, log=self.log, stop=self.stop.is_set)
-        except Exception as e:   # noqa: BLE001 – the search must never make the run fail
-            self.log(_s("⚠ Lyrics index: {error}", error=e))
-            return
-        new = liedtext.derb(allow) - before
-        if not new or not any(p.get("clean") for p in cfg["personen"]) or self.stop.is_set():
+        new = rules.blocked(cfg, bctx.lib) - before
+        if not new:
             return
         self.log(_sn(len(new), "Kid-safe mode: {n} new song with explicit lyrics found – adjusting the playlists.",
                      "Kid-safe mode: {n} new songs with explicit lyrics found – adjusting the playlists."))
         # like the step “Write playlists” (file names end up in the configuration), then read in and sync
-        self._step_playlists({"summary": {}})
+        waiting = self._write_playlists({"summary": {}})
         if self.stop.is_set():
             return
-        nav.start_scan(full=False)
-        if nav.wait_for_scan(log=self.log, stop=self.stop):
+        if self._scan(nav):
             playlists.sync_navidrome(load_config(), env, bctx, log=self.log)
+        return waiting
 
     def _refresh_covers(self, env, bctx):
         """Renew designed covers when their material has changed (e.g. a new Daily Mix); formats get theirs."""
@@ -788,35 +907,27 @@ class TaskRunner:
         if not n:
             return
         done = {p["id"]: p.get("cover") for p in cfg["playlists"] if p.get("cover") != before[p["id"]] or p["id"] in dropped}
-        undo = []
 
         def apply(fresh):
             for p in fresh["playlists"]:
                 if p["id"] not in done:
                     continue
                 new = done[p["id"]]
-                if p.get("cover") != before[p["id"]]:   # another cover was chosen in the meantime – that wins
-                    if (p.get("cover") or {}).get("style") == "none" and isinstance(new, dict) \
-                            and new.get("style") in covers.STYLES and new.get("nid"):
-                        undo.append(new["nid"])   # removed while its cover was being uploaded: take it away again
-                    continue
+                if p.get("cover") != before[p["id"]]:
+                    continue   # another cover was chosen or it was removed in the meantime – that wins, in Navidrome too (covers.CHANGING)
                 if p["id"] in dropped or not isinstance(new, dict):
                     p.pop("cover", None)
                 else:
                     p["cover"] = dict(new)
         update_config(apply)
-        for nid in undo:
-            try:
-                native.delete_playlist_image(nid)
-            except Exception:   # noqa: BLE001 – a cover must not stop the run
-                pass
 
-    def _step_deezer(self, ctx, deezer_mode=None, dry_run=False, overwrite_manual=None, **_):
+    def _step_deezer(self, ctx, deezer_mode=None, dry_run=False, overwrite_manual=None, deezer_max=0, **_):
         cfg = load_config()
         deezer_mode = deezer_mode or deezer_pipeline_mode(cfg)
-        result = deezer.run(load_env(), mode=deezer_mode, dry_run=dry_run, log=self.log, stop=self.stop,
+        result = deezer.run(load_env(), mode=deezer_mode, dry_run=dry_run, max_songs=deezer_max, log=self.log, stop=self.stop,
                             overwrite_manual=overwrite_manual, cfg=cfg)
         ctx["summary"]["deezer"] = {"mode": deezer_mode, **result}
         if result.get("set"):
             CACHE.invalidate()
-        return not result.get("stopped")
+        left = result.get("away") and result.get("skipped") and not dry_run   # another try soon makes up for it
+        return not result.get("stopped") and not left

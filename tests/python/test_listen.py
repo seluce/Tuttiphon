@@ -153,6 +153,85 @@ class ListenTest(unittest.TestCase):
         self.assertTrue(listen.has_live(USER, DAY, DAY))
         self.assertFalse(listen.has_live(USER, DAY - dt.timedelta(days=1), DAY - dt.timedelta(days=1)))
 
+    def moments(self, songs=()):
+        """The listening clock of the day from the live plays and this song list (Navidrome's last plays)."""
+        with mock.patch.object(listen.dt, "date", wraps=dt.date) as d:
+            d.today.return_value = DAY
+            live = listen.moments(USER, dt.datetime(2026, 10, 20, 0, 0))
+        with mock.patch.object(listen, "moments", lambda user, since: live):
+            got = listenclock.moments(USER, list(songs), dt.datetime(2026, 10, 20, 12, 0))
+        return [(t, sid) for t, sid in live], got
+
+    @staticmethod
+    def played(sid, second, duration):
+        at_ = dt.datetime.fromtimestamp(at(second)).astimezone(dt.timezone.utc)
+        return {"id": sid, "played": at_.strftime("%Y-%m-%dT%H:%M:%SZ"), "duration": duration}
+
+    def test_a_play_with_the_time_the_song_ended_counts_once(self):
+        """Navidrome's web player: the scrobble comes when the song is over and has that time."""
+        for k, sid in enumerate(("a", "b", "a")):                      # a, b, a again – 4 minutes each
+            self.ev("start", sid, 240 * k + 1, position=0)
+            listen.record(USER, "play", sid, t=at(240 * (k + 1)), duration=240, now=at(240 * (k + 1)))
+        self.ev("start", "c", 721, position=0)                          # paused for 5 minutes in the middle
+        listen.record(USER, "play", "c", t=at(1261), duration=240, now=at(1261))
+        self.ev("start", "long", 1262, position=0)                      # 20 minutes
+        listen.record(USER, "play", "long", t=at(2462), duration=1200, now=at(2462))
+        live, got = self.moments([self.played("a", 720, 240), self.played("b", 480, 240), self.played("c", 1261, 240),
+                                  self.played("long", 2462, 1200)])
+        self.assertEqual([sid for _t, sid in live], ["a", "b", "a", "c", "long"])
+        self.assertEqual(got, live)                                     # nor again from Navidrome's last play
+
+    def test_a_song_on_repeat_counts_every_round(self):
+        """The scrobble (the song is over) and the next start fall into the same second, in any order."""
+        for order in (("start", "play"), ("play", "start")):
+            env.clear_dir(rueckblick._dir(USER))
+            self.ev("start", "a", 0, position=0)
+            for second in (180, 360):
+                for kind in order:
+                    listen.record(USER, kind, "a", t=at(second), position=0 if kind == "start" else None, duration=180,
+                                  now=at(second))
+            listen.record(USER, "play", "a", t=at(540), duration=180, now=at(540))
+            self.assertEqual(len(self.moments()[0]), 3, order)
+
+    def test_the_order_of_the_songs_when_a_play_comes_late(self):
+        """The play and "stopped" of a song reach Tuttiphon after the start of the next one: it was not heard again."""
+        for k, sid in enumerate(("a", "b", "c")):
+            self.ev("start", sid, 240 * k, position=0)
+            if k:
+                before = "ab"[k - 1]
+                listen.record(USER, "play", before, t=at(240 * k), duration=240, now=at(240 * k))
+                self.ev("report", before, 240 * k + 1, position=240, state="stopped", player="web")
+        self.assertEqual(listen.sequence(USER, now=at(500)), ["a", "b", "c"])
+        self.ev("start", "a", 720, position=0)                          # really once more
+        for k, sid in enumerate(("x", "y", "x")):                       # an app that only reports plays
+            listen.record(USER, "play", sid, t=at(900 + 200 * k), now=at(1000 + 200 * k))
+        self.assertEqual(listen.sequence(USER, now=at(1500)), ["a", "b", "c", "a", "x", "y", "x"])
+
+    def test_plays_without_a_start_each_count(self):
+        """An app that only scrobbles, the same song on repeat; and a second scrobble after a start."""
+        for second in (0, 240, 480):
+            listen.record(USER, "play", "a", t=at(second), duration=240, now=at(second + 200))
+        self.ev("start", "b", 1000, position=0)
+        listen.record(USER, "play", "b", t=at(1000), duration=240, now=at(1200))
+        listen.record(USER, "play", "b", t=at(1240), duration=240, now=at(1440))
+        live, got = self.moments([self.played("a", 480, 240), self.played("b", 1240, 240)])
+        self.assertEqual([sid for _t, sid in live], ["a", "a", "a", "b", "b"])
+        self.assertEqual(got, live)
+
+    def test_one_song_a_morning_is_no_habit(self):
+        days = [DAY - dt.timedelta(days=k) for k in range(20, 0, -1)]
+        for d in days:
+            t = time.mktime(dt.datetime.combine(d, dt.time(7, 0)).timetuple())
+            listen.record(USER, "start", "a", position=0, now=t)
+            listen.record(USER, "play", "a", t=t + 200, duration=200, now=t + 200)
+        with mock.patch.object(listen.dt, "date", wraps=dt.date) as d:
+            d.today.return_value = DAY
+            now = dt.datetime(2026, 10, 20, 12, 0)
+            songs = [{"id": "a", "duration": 200, "played": dt.datetime.fromtimestamp(t + 200).astimezone(dt.timezone.utc)
+                      .strftime("%Y-%m-%dT%H:%M:%SZ")}]
+            self.assertEqual(len(listenclock.moments(USER, songs, now)), len(days))
+            self.assertIsNone(listenclock.morning(USER, songs, now))
+
     def test_mixes_learn_from_live_skips(self):
         self.ev("start", "z", 0, position=0)
         self.ev("start", "a", 200, position=0)

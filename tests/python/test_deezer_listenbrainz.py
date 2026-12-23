@@ -10,6 +10,7 @@ import urllib.error
 from unittest import mock
 
 from app import config, deezer, library, stats
+from app.i18n import english
 from app.rules import Library
 from tests.python.factory import base_config
 
@@ -191,6 +192,39 @@ class StarsWithListenBrainzTest(unittest.TestCase):
         self.rate("refresh")
         self.assertEqual((self.entries()["dz"]["s"], self.entries()["dz"]["r"]), (3, 530000))
         self.assertIn(("dz", 3), FakeNav.calls)
+
+    def test_recalc_uses_the_levels_exactly_as_set(self):
+        """For the rank Deezer delivered last – not for the one kept so that the stars stay near a level."""
+        for before, now, held, level, stars in ((295000, 326000, 299999, 310000, 3), (305000, 280000, 300000, 295000, 2),
+                                                (295000, 326000, 299999, 300000, 3)):
+            for between in ((), ("top",)):
+                with self.subTest(now=now, level=level, between=between):
+                    deezer.STATE_FILE.unlink(missing_ok=True)
+                    self.cfg["settings"]["deezer"].pop("thresholds", None)
+                    self.deezer_ranks["dz"] = before
+                    self.rate()
+                    self.deezer_ranks["dz"] = now
+                    self.rate("refresh")
+                    self.assertEqual((self.entries()["dz"]["r"], self.entries()["dz"]["d"]), (held, now))
+                    if between:                                  # the song becomes a top track of its band, nothing is asked
+                        state = deezer.load_state()
+                        deezer._apply(SONGS[0], held, state["songs"], {}, "top", False, False, {"found": 0}, str, boosted={"dz"})
+                        deezer.save_state(state)
+                    self.cfg["settings"]["deezer"]["thresholds"] = [10000, 100000, level, 600000, 850000]
+                    self.rate("recalc")
+                    self.assertEqual((self.entries()["dz"]["s"], self.entries()["dz"]["r"]), (stars, now))
+                    self.assertNotIn("d", self.entries()["dz"])
+                    self.rate("refresh")
+                    self.assertEqual(self.entries()["dz"]["s"], stars)
+
+    def test_the_server_log_is_english(self):
+        FakeNav.ratings = {"dz": 1}
+        lines = []
+        with mock.patch("app.i18n.server_lang", new=lambda: "de"):
+            for mode in ("new", "recalc"):
+                deezer.run(self.env, mode=mode, log=lines.append, cfg=self.cfg)
+        self.assertTrue([x for x in lines if "gefunden" in x] and [x for x in lines if "manuell," in x], lines)
+        self.assertEqual([x for x in map(english, lines) if "gefunden" in x or "Bewertung" in x or "manuell" in x], [])
 
     def test_deezer_finds_it_again(self):
         deezer.save_state({"version": 1, "songs": {"lbonly": {"r": 5000, "s": 0, "t": 5, "u": {}, "src": "lb"}}})

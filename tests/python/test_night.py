@@ -3,11 +3,13 @@ not start again, what was interrupted carries on, a run canceled by hand stays c
 from tests.python import env  # noqa: F401  (before app.*)
 
 import datetime as dt
+import threading
+import time
 import types
 import unittest
 from unittest import mock
 
-from app import albumcover, audio, config, fingerprint, lautstaerke, ml, night, tasks, web
+from app import albumcover, audio, config, fingerprint, lautstaerke, ml, night, tasks, watch, web
 from app.rules import Library
 from app.tasks import TaskRunner
 from tests.python.factory import base_config
@@ -166,6 +168,41 @@ class NightTest(unittest.TestCase):
         self.assertIsNone(night.failed("deezer", end))
         self.assertEqual(night._data()["left"], [])
 
+    def test_a_failure_is_reported_when_the_analysis_takes_the_rest_of_the_night(self):
+        self.now = dt.datetime(2026, 12, 20, 22).timestamp()
+        self.later(0)
+        self.result["deezer"] = self.broken
+        self.look(20, 22)
+        self.assertTrue(tasks.history(1)[0]["again"])            # the analysis was done soon: there is time for another try
+        self.now = dt.datetime(2026, 12, 21, 22).timestamp()
+        self.later(0)
+        self.result["analyse"] = lambda: self.later(7 * 3600)    # a backlog: it works until the window closes at 05:00
+        self.look(21, 22)
+        self.assertEqual(tasks.history(1)[0]["results"], {"deezer": "fehler", "analyse": "ok"})
+        self.assertNotIn("again", tasks.history(1)[0])           # so this is the outcome – and worth a message
+
+    def test_a_last_failure_is_reported_although_another_step_gets_a_try(self):
+        """Shortly before the window closes: Deezer's pause is over, the analysis would have to wait for its own."""
+        self.now = dt.datetime(2026, 12, 20, 22).timestamp()
+        self.later(0)
+
+        def late():
+            self.later((6 * 60 + 45) * 60)                       # 04:45
+            self.broken()
+        self.result.update(deezer=self.broken, analyse=late)
+        with mock.patch("app.notify.after_run") as reported:
+            self.look(20, 22)
+        entry = reported.call_args[0][0]
+        self.assertEqual((entry["again"], entry["final"]), (True, ["analyse"]))
+
+    def test_no_try_is_announced_that_the_schedule_would_not_start(self):
+        """With less than ten minutes left nothing starts any more."""
+        self.now = dt.datetime(2026, 12, 22, 5).timestamp()
+        for before, comes in ((22 * 60, True), (17 * 60, False)):   # the first pause takes ten minutes
+            night.begin(str(before), ["deezer"])
+            self.later(-before)
+            self.assertEqual(night.failed("deezer", self.now) is not None, comes)
+
     def test_an_incomplete_analysis_counts_as_failed(self):
         self.now = dt.datetime(2026, 12, 20, 22).timestamp()
         self.later(0)
@@ -183,6 +220,97 @@ class NightTest(unittest.TestCase):
         night.STATE_FILE.write_text("{broken", encoding="utf-8")
         self.new_process()
         self.assertEqual(self.look(21, 2, 2), ["deezer"])        # not known: like the first time
+
+
+class CancelDuringPauseTest(unittest.TestCase):
+    """The night analysis pauses briefly for an apply. “Cancel” at that moment means all of it."""
+    END = "2026-12-21T05:00:00"
+
+    def setUp(self):
+        config.save_config(base_config())
+        for f in (night.STATE_FILE, watch.STATE_FILE, tasks.HISTORY_FILE):
+            f.unlink(missing_ok=True)
+            self.addCleanup(f.unlink, missing_ok=True)
+        restart()
+        self.addCleanup(restart)
+        self.runner = runner = TaskRunner()
+        runner._langzeit = lambda opts: None
+        self.at_work = {s: threading.Semaphore(0) for s in ("analyse", "playlists", "scan")}
+        self.go_on = threading.Event()   # the apply may get to its end
+        for step in self.at_work:
+            def go(ctx, step=step, **_):
+                self.at_work[step].release()
+                while not runner.stop.wait(0.005) and not (step != "analyse" and self.go_on.is_set()):
+                    pass
+            setattr(runner, f"_step_{step}", go)
+
+    def start(self, **opts):
+        self.runner.start(["analyse"], name="Sound analysis (at night)", **opts)
+        self.reached("analyse")
+
+    def reached(self, step):
+        self.assertTrue(self.at_work[step].acquire(timeout=10))
+
+    def pause(self):
+        self.assertTrue(self.runner.pause_for(["playlists", "scan"], name="Applied automatically"))
+
+    def names(self):
+        """Wait until nothing is going on any more. -> the runs there were"""
+        end = time.time() + 10
+        while self.runner.busy() and time.time() < end:
+            time.sleep(0.005)
+        self.assertFalse(self.runner.busy())
+        return [e["name"] for e in reversed(tasks.history())]
+
+    def test_while_the_apply_works(self):
+        self.start(night_end=self.END, night_until=time.time() + 9999)
+        self.pause()
+        self.reached("playlists")
+        self.runner.cancel_by_hand()
+        self.assertEqual(self.names(), ["Sound analysis (at night)", "Applied automatically"])
+        self.assertEqual(night.left(self.END), [])
+        restart()
+        self.assertEqual(night.left(self.END), [])               # not after a restart either
+
+    def test_before_the_apply_begins(self):
+        self.start(night_end=self.END, night_until=time.time() + 9999)
+        with self.runner.start_lock:   # as if pressed in the same moment
+            self.pause()
+            self.runner.cancel_by_hand()
+        self.assertEqual(self.names(), ["Sound analysis (at night)"])
+        self.assertTrue(tasks.history(1)[0]["byHand"])
+
+    def test_during_a_second_pause(self):
+        self.start()
+        self.pause()
+        self.go_on.set()
+        self.reached("analyse")                                  # continued
+        self.go_on.clear()
+        self.pause()
+        self.reached("playlists")
+        self.reached("playlists")
+        self.runner.cancel_by_hand()
+        self.assertEqual(self.names(), ["Sound analysis (at night)", "Applied automatically",
+                                        "Sound analysis (at night) (continued)", "Applied automatically"])
+
+    def test_the_rest_of_a_run_for_new_music(self):
+        watch._change(todo={"files": ["/x/a.flac"], "steps": ["analyse"], "left": 1, "failed": 0, "tries": 0, "at": 0})
+        self.start(new_files=["/x/a.flac"])
+        self.pause()
+        self.reached("playlists")
+        self.runner.cancel_by_hand()
+        self.names()
+        self.assertNotIn("todo", watch.state())
+
+    def test_without_cancel_the_rest_follows(self):
+        self.start()
+        self.pause()
+        self.go_on.set()
+        self.reached("analyse")
+        self.assertTrue(self.runner.busy())
+        self.runner.cancel_by_hand()
+        self.assertEqual(self.names()[-1], "Sound analysis (at night) (continued)")
+        self.assertTrue(tasks.history(1)[0]["byHand"])
 
 
 if __name__ == "__main__":

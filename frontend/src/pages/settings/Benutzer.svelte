@@ -19,7 +19,8 @@
 
   let list = $state.raw(null)
   let error = $state('')
-  const load = () => api('/api/accounts').then((d) => { list = d; error = '' }).catch((e) => { error = e.message })
+  const load = () => api('/api/accounts').then((d) => { list = d; error = '' })
+    .catch((e) => { if (!list) error = e.message })   // what is there stays
   load()
 
   const isMe = (u) => !!S.me?.user && u.name.toLowerCase() === S.me.user.toLowerCase()
@@ -29,16 +30,19 @@
     : [
       u.navidromeAdmin ? t('Navidrome admin') : t('Navidrome user'),
       person ? t('Profile: {name}', { name: person.name }) : t('no profile yet'),
-      u.lastLogin ? t('last signed in {when}', { when: relTime(u.lastLogin.replace(' ', 'T')) }) : t('never signed in'),
+      u.lastLogin ? t('last signed in {when}', { when: relTime(u.lastLogin) }) : t('never signed in'),
       u.passwordStored ? (u.passwordRejected ? t('stored password no longer works') : t('statistics on')) : null]).filter(Boolean).join(' · ')
 
   async function setRole(u, v) {
+    let saved = u.override
     try {
       await api('/api/accounts', { method: 'PUT', body: { user: u.name, role: v || null } })
+      saved = v || null
       toast(`${u.name}: ${ROLE_LABEL[v || (u.navidromeAdmin ? 'admin' : 'user')]}`)
     } catch (e) {
       toast(e.message, { error: true })
     }
+    list = list.map((x) => (x === u ? { ...x, override: saved } : x))
     load()
   }
 </script>
@@ -56,7 +60,7 @@
     {:else if !list}
       <div class="skel h-[160px]"></div>
     {:else}
-      <!-- rebuilt on every load (key = object): shows the saved role even if changing it failed -->
+      <!-- a row is rebuilt after every change (key = object): shows the saved role even if changing it failed -->
       <div class="grid gap-2">
         {#each list as u (u)}
           {const person = $derived(u.person ? findPerson(u.person) : null)}
@@ -75,7 +79,7 @@
               <span class="pill acc"><Icon name="home" size={12} />{t('Family')}</span>
             {:else}
               <Select class="basis-full sm:basis-auto sm:max-w-[220px]" options={[['', t('Default: {role}', { role: ROLE_LABEL[u.navidromeAdmin ? 'admin' : 'user'] })], ['admin', ROLE_LABEL.admin], ['user', ROLE_LABEL.user], ['none', ROLE_LABEL.none]]}
-                value={u.override || ''} onchange={(v) => setRole(u, v)}
+                aria-label={t('Role of {name}', { name: u.fullName || u.name })} value={u.override || ''} onchange={(v) => setRole(u, v)}
                 disabled={mine} title={mine ? t('You cannot change your own role') : ''} />
             {/if}
           </div>

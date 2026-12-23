@@ -6,9 +6,11 @@ Answers come from the sound vectors of the AI sound analysis (similar.py); a son
 (similar bands of the band knowledge and genres, classify.radio_artists()) ordered by the features we measured. Songs are
 Navidrome's own ids, so the plugin can hand them on as they are.
 
-Navidrome does not say who asks. But Tuttiphon knows from the live plays (listen.py) who is playing what: if the
-song asked about (or a song of the band or album) is playing on exactly one account – or only one account is playing
-at all – the answer is for that account's person (_listener(), one person per account): their "All" (without the
+From version 0.65 on Navidrome says who asks for an Instant Mix or a radio (similar songs, a band, an album) – not with
+its sonicSimilarity questions (Symfonium's smart queue by sonic analysis). Without a name Tuttiphon knows from the live
+plays (listen.py) who is playing what: if the song asked about (or a song of the band or album) is playing on exactly
+one account – or only one account is playing at all – it is that one. The answer is for the account's person
+(_listener(), one person per account): their "All" (without the
 separate worlds such as children's music and audio plays – unless the song asked for is in one of them) and dislikes,
 without what they heard in the last hours or rated 1 star by hand, songs they skip or heard in the last days further
 down. When that is unclear, the answer is the family's (its dislikes; without a family nobody's) – and always without
@@ -21,8 +23,8 @@ the account has never played comes in (_mix_new(), the person's "newEvery"). Wha
 children's songs lead to children's songs, a Christmas song to Christmas songs (_kin()). What the one listening skips of
 the songs the queue brought shapes the next ones (nextsong.py, _learned()). Instant Mix and the radios play an answer as
 it comes: its songs are in an order that flows (_flow()). An answer short of the count
-asked for is filled up from the songs that may come (_fill()) – otherwise Navidrome adds its own picks, which know
-nothing of kid-safe mode and dislikes.
+asked for is filled up from the songs that may come (_fill(), _top_up()) – otherwise Navidrome adds its own picks, which
+know nothing of kid-safe mode and dislikes.
 
 The plugin signs in with its own key (Settings → Navidrome, card "Navidrome plugin"): only its SHA-256 is stored
 (state/plugin_key.json),
@@ -49,7 +51,8 @@ KEY_FILE = STATE_DIR / "plugin_key.json"
 _ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_FILES = (_ROOT / "plugin" / "tuttiphon.ndp",                     # in the Docker image
                 _ROOT / "navidrome-plugin" / "dist" / "tuttiphon.ndp")   # built here (tools/build-plugin.sh)
-MAX_COUNT = 200        # never more songs per answer
+MAX_COUNT = 200        # never more songs of a path (every step looks at all songs) or similar bands …
+MAX_SONGS = 500        # … and similar songs (the most Navidrome asks for: it fills up what is missing with its own picks)
 RADIO_BONUS = 0.1      # a band counted as similar (band knowledge) moves up this much (artist radio)
 RUN_MAX = 2            # the smart queue: after this many songs of one band in a row, other bands come first …
 RUN_FACTOR = 0.2       # … (that band's scores times this)
@@ -133,7 +136,7 @@ def in_use():
         return True
     with _lock:
         hit = _memo.get("in_use")
-    if hit and time.time() - hit[0] < 600:
+    if hit and 0 <= time.time() - hit[0] < 600:   # in the future: the clock was wrong then
         return hit[1]
     used = listen.played_lately(30)
     with _lock:
@@ -248,8 +251,7 @@ def _vibe_songs(cfg, lib):
         learned = rules.vibe_titles(cfg, lib)   # titles that belong to the vibe without its keywords
         for s in cfg["stile"]:
             ex = s.get("excludeElsewhere") or {}
-            block = [{"contains": {field: x}} for field, name in (("album", "albums"), ("title", "titles"), ("genre", "genres"))
-                     for x in ex.get(name) or []]
+            block = [rule for field in ("album", "title", "genre") for rule in rules.containing(field, ex.get(field + "s"))]
             block += [{"is": {"title": t}} for t in (learned.get(s["id"], ()) if block else ())]
             if block:
                 hit[s["id"]] = frozenset(lib.ids({"any": block}))
@@ -297,12 +299,16 @@ def _all_batch():
     return out
 
 
-def _listener(cfg, ids):
+def _listener(cfg, ids, user=None):
     """The person listening to one of these songs (listen.listener()) -> (person, sure, live) – the person of that
     account (one person per account; the family's on a shared device), (None, False, False) if that is unclear or the
-    account's plays are not kept (listen.allowed()). live: sure, or the only account playing anything right now."""
+    account's plays are not kept (listen.allowed()). live: sure, or the only account playing anything right now.
+    user: the account asking, if Navidrome said it – then its person for sure, or nobody (never whoever is playing)."""
     from . import listen
     from .config import slug
+    if user:
+        people = [p for p in cfg.get("personen", []) if (p.get("user") or "").lower() == user.lower()]
+        return (people[0], True, True) if len(people) == 1 and listen.allowed(cfg, user) else (None, False, False)
     folder, sure, live = listen.listener(ids)
     if not folder:
         return None, False, False
@@ -318,7 +324,7 @@ def _later(box, user, work, empty=None):
     low = user.lower()
     with _lock:
         hit = box.get(low)
-        load = not hit or time.time() - hit[0] > STARS_AGE
+        load = not hit or not 0 <= time.time() - hit[0] <= STARS_AGE   # in the future: the clock was wrong then
         if load:
             box[low] = (time.time(), hit[1] if hit else empty)   # at work – not again meanwhile
 
@@ -399,21 +405,21 @@ def _recent_factor(t, today):
     return RECENT_FACTOR + (1 - RECENT_FACTOR) * (days - 1) / (RECENT_DAYS - 1)
 
 
-def _who(cfg, lib, ids, personal, seed=None):
+def _who(cfg, lib, ids, personal, seed=None, user=None):
     """For whom the answer is: (view, indices to leave out, {index: factor}, me) – view for _pool()/_view(): (person
     id, plain); me: {"person", "user", "sure", "live", "seed", "learned"} of the one listening, None when that is unclear (then
-    the family's answer, _view()). For the person listening to one of these song ids:
-    * sure (the song is playing on their account right now): their "All" and dislikes; what they heard in the last
-      hours (listen.HEARD_SECONDS) or rated 1 star by hand stays out, what they skip or heard in the last days comes
-      further down (feedback.factors() with "Mixes that learn" on, _recent_factor()), and for the songs like `seed`
-      (the smart queue) variety between bands (_variety());
+    the family's answer, _view()). For the person of the account asking (user) or listening to one of these song ids:
+    * sure (Navidrome said who asks, or the song is playing on their account right now): their "All" and dislikes; what
+      they heard in the last hours (listen.HEARD_SECONDS) or rated 1 star by hand stays out, what they skip or heard in
+      the last days comes further down (feedback.factors() with "Mixes that learn" on, _recent_factor()), and for the
+      songs like `seed` (the smart queue) variety between bands (_variety());
     * a guess: their dislikes, what they heard and skip – but no children's music of a child profile, no 1-stars (it
       may be someone else asking). Variety, steering, the common thread and never played songs only if their account
       is the only one playing anything (live): then it is nearly always the smart queue asking about the next song
       before its "now playing" arrived.
     _FAMILY if not asked or unclear."""
     _last.person, _last.guess = None, False
-    person, sure, live = _listener(cfg, ids) if personal else (None, False, False)
+    person, sure, live = _listener(cfg, ids, user) if personal else (None, False, False)
     if not person:
         fam = next((p for p in cfg.get("personen", []) if p.get("family")), None)
         _last.person = (fam.get("name") or fam["id"]) if fam else None   # the family's answer
@@ -747,6 +753,27 @@ def _fill(lib, out, scored, count, seeds=()):
     return out
 
 
+def _guarded(cfg, who):
+    """Does the person the answer is for (_view()) have anything to be kept from – kid-safe mode, a child profile, dislikes?"""
+    view, person = _view(cfg, who)
+    p = next(p for p in view["personen"] if p["id"] == person)
+    return bool(p.get("clean") or p.get("child") or any((p.get("dislikes") or {}).values()))
+
+
+def _top_up(cfg, lib, out, who, i, allowed, exclude, factor, count, kin=()):
+    """An answer to the plugin still short of `count` after _fill() – song i has no sound yet and its band is unknown –
+    takes other songs that may come, those of kin (_kin()) first, ordered by what is measured (classify.rank_like()), a
+    few per band where possible, with the lowest similarity. Only for someone to be kept from something (_guarded()): Navidrome's own picks would not
+    know that. Otherwise it stays short – Navidrome's other agents may know the band."""
+    if len(out) >= count or not _guarded(cfg, who):
+        return out
+    have = {j for j, _sc in out} | {i} | set(exclude)
+    rest = classify.rank_like(lib, i, [j for j in allowed if j not in have], random.Random(lib.songs[i]["id"]))
+    rest = [(j, 0.01) for j, _sc in _favour([(j, 1 - k / len(rest)) for k, j in enumerate(rest)], factor)]
+    more = _pick(lib, rest, count - len(out), kin, seeds=[i, *(j for j, _sc in out)])
+    return _fill(lib, out + more, rest, count, seeds=[i])
+
+
 def _near(scored, kin):
     """Only the songs of kin (_kin()) – everything for an ordinary song."""
     return [x for x in scored if any(x[0] in part for part in kin)] if kin else scored
@@ -814,27 +841,28 @@ def _radio(lib, i, allowed, exclude, count, below=0.5):
     return [(j, max(0.01, top - (top - 0.01) * k / max(1, count))) for k, j in enumerate(ranked)]
 
 
-def _clamp(count, default=50):
+def _clamp(count, default=50, top=MAX_COUNT):
     try:
-        return max(1, min(MAX_COUNT, int(count)))
+        return max(1, min(top, int(count)))
     except (TypeError, ValueError):
         return default
 
 
 # ---------------------------------------------------------------------------- answers
 
-def similar_songs(cfg, lib, song_id, count=50, personal=False):
+def similar_songs(cfg, lib, song_id, count=50, personal=False, user=None):
     """Songs that sound like this one (Instant Mix, song radio, the smart queue): [(index, similarity 0–1)], most
-    similar first. personal: for the person listening to it, if that is clear (_who())."""
-    count = _clamp(count)
+    similar first. personal: a question of the plugin – for the person of the account asking (user, if Navidrome said it)
+    or listening to it, if that is clear (_who()), and filled up for someone to be kept from something (_top_up())."""
+    count = _clamp(count, top=MAX_SONGS)
     i = lib.index_of().get(song_id)
     if i is None:
         return []
-    pid, leave, factor, me = _who(cfg, lib, {song_id}, personal, seed=i)
+    pid, leave, factor, me = _who(cfg, lib, {song_id}, personal, seed=i, user=user)
     vibes, theme = _vibes_of(cfg, lib, [i])
     home = _home_of(cfg, lib, [i])
     allowed = _pool(cfg, lib, _worlds_of(cfg, lib, [i]), pid, vibes)
-    key = (ml.lib_key(lib), _cfg_key(cfg), similar.stamp(), song_id, count)
+    key = (ml.lib_key(lib), _cfg_key(cfg), similar.stamp(), song_id, count, personal)
     if pid is None:
         hit = _recall("similar", key)
         if hit is not None:
@@ -861,6 +889,8 @@ def similar_songs(cfg, lib, song_id, count=50, personal=False):
         scored = scored + radio
     keep = _new_places(me, len(out))
     out = _fill(lib, _mix_new(lib, out, _near(scored, kin), me, seeds=[i]), scored, count, seeds=[i])
+    if personal:
+        out = _top_up(cfg, lib, out, pid, i, allowed, leave, factor, count, kin)
     out = _flow(lib, out, kin, keep)
     if me and me["live"]:
         played = _played(me["user"])
@@ -893,15 +923,16 @@ def _artist_songs(lib, name=None, artist_id=None):
     return found, mains.most_common(1)[0][0]
 
 
-def songs_like_artist(cfg, lib, name=None, artist_id=None, count=50, exclude=frozenset(), personal=False, who=None):
+def songs_like_artist(cfg, lib, name=None, artist_id=None, count=50, exclude=frozenset(), personal=False, who=None,
+                      user=None):
     """Artist radio: songs that sound like the band – its own (up to a third), of bands that sound like it and of
     those counted as similar by the band knowledge (they move up by RADIO_BONUS); without
-    vectors the radio's bands, shuffled by the day. personal / who: for the person listening to the band (_who())."""
-    count = _clamp(count)
+    vectors the radio's bands, shuffled by the day. personal, user: as in similar_songs(); who: what _who() gave already."""
+    count = _clamp(count, top=MAX_SONGS)
     own, artist = _artist_songs(lib, name, artist_id)
     if not own:
         return []
-    pid, leave, factor, me = who or _who(cfg, lib, {lib.songs[i]["id"] for i in own}, personal)
+    pid, leave, factor, me = who or _who(cfg, lib, {lib.songs[i]["id"] for i in own}, personal, user=user)
     exclude = set(exclude) | leave
     vibes, theme = _vibes_of(cfg, lib, own)
     kin = _kin(_home_of(cfg, lib, own), theme)
@@ -914,20 +945,26 @@ def songs_like_artist(cfg, lib, name=None, artist_id=None, count=50, exclude=fro
         ranked = sorted(scored, key=lambda x: -(x[1] + (RADIO_BONUS if lib._main_artist(lib.songs[x[0]]) in bands else 0)))
         out = _pick(lib, ranked, count, kin, own=artist)
         keep = _new_places(me, len(out))
-        return _flow(lib, _fill(lib, _mix_new(lib, out, _near(ranked, kin), me), ranked, count), kin, keep)
+        out = _fill(lib, _mix_new(lib, out, _near(ranked, kin), me), ranked, count)
+        if personal:
+            out = _top_up(cfg, lib, out, pid, own[0], allowed, exclude, factor, count, kin)
+        return _flow(lib, out, kin, keep)
     rnd = random.Random(f"{artist}|{dt.date.today()}")
     cands = [i for i in allowed if i not in exclude and lib._main_artist(lib.songs[i]) in bands]
     rnd.shuffle(cands)
     scored = _favour([(i, max(0.01, 0.5 - 0.49 * k / count)) for k, i in enumerate(cands)], factor)
     out = _diverse(lib, scored, count, own=artist)
     keep = _new_places(me, len(out))
-    return _flow(lib, _fill(lib, _mix_new(lib, out, scored, me), scored, count), keep=keep)
+    out = _fill(lib, _mix_new(lib, out, scored, me), scored, count)
+    if personal:
+        out = _top_up(cfg, lib, out, pid, own[0], allowed, exclude, factor, count, kin)
+    return _flow(lib, out, kin, keep)
 
 
-def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, personal=False):
-    """Songs that sound like an album (its mean sound) – never from the album itself. personal: for the person
-    listening to it (_who())."""
-    count = _clamp(count)
+def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, personal=False, user=None):
+    """Songs that sound like an album (its mean sound) – never from the album itself. personal, user: as in
+    similar_songs()."""
+    count = _clamp(count, top=MAX_SONGS)
     songs = lib.songs
     own = list(_albums(lib).get(album_id, ())) if album_id else []
     if not own and name:
@@ -935,7 +972,7 @@ def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, 
                and (not artist or artist.lower() in ((s.get("displayAlbumArtist") or s.get("artist") or "").lower()))]
     if not own:
         return []
-    who = _who(cfg, lib, {songs[i]["id"] for i in own}, personal)
+    who = _who(cfg, lib, {songs[i]["id"] for i in own}, personal, user=user)
     pid, leave, factor, me = who
     vibes, theme = _vibes_of(cfg, lib, own)
     kin = _kin(_home_of(cfg, lib, own), theme)
@@ -949,8 +986,11 @@ def songs_like_album(cfg, lib, album_id=None, name=None, artist=None, count=50, 
         out = _pick(lib, scored, count, kin, seeds=own)
         keep = _new_places(me, len(out))
         out = _fill(lib, _mix_new(lib, out, _near(scored, kin), me, seeds=own), scored, count, seeds=own)
+        if personal:
+            out = _top_up(cfg, lib, out, pid, own[0], allowed, set(own) | leave, factor, count, kin)
         return _flow(lib, out, kin, keep)
-    return songs_like_artist(cfg, lib, name=lib._main_artist(songs[own[0]]), count=count, exclude=set(own), who=who)
+    return songs_like_artist(cfg, lib, name=lib._main_artist(songs[own[0]]), count=count, exclude=set(own),
+                             personal=personal, who=who)
 
 
 def similar_artists(cfg, lib, name=None, artist_id=None, limit=20):
@@ -1049,17 +1089,19 @@ EXAMPLE_BANDS = 10      # an example without any sound: its band and this many s
 
 
 def example_song(lib, ref):
-    """Index of an example ({"id", "title", "artist"}) in the song list – by its id, otherwise (converted, moved) by band
-    and title. None when it is gone."""
+    """Index of an example ({"id", "title", "artist"}) in the song list – by its id, otherwise (retagged, replaced) by band
+    and title: the very same title first, then another version of the song (live, remix). None when it is gone."""
     i = lib.index_of().get(ref.get("id"))
     if i is not None:
         return i
     title, artist = rules._title_key(ref.get("title")), (ref.get("artist") or "").lower()
     if not title:
         return None
-    return next((j for j, s in enumerate(lib.songs) if artist in ((s.get("artist") or "").lower(),
-                                                                  (lib._main_artist(s) or "").lower())
-                 and rules._title_key(s.get("title")) == title), None)
+    hits = [j for j, s in enumerate(lib.songs) if artist in ((s.get("artist") or "").lower(),
+                                                             (lib._main_artist(s) or "").lower())
+            and rules._title_key(s.get("title")) == title]
+    same = ref["title"].strip().lower()
+    return min(hits, key=lambda j: lib.songs[j]["title"].strip().lower() != same, default=None)
 
 
 def examples(lib, ids, ex):
@@ -1124,20 +1166,22 @@ def as_songs(lib, scored):
 
 
 def answer(cfg, lib, what, query):
-    """One request of the plugin: what = similar | artist | album | artists | path. -> JSON-able dict"""
+    """One request of the plugin: what = similar | artist | album | artists | path; query "user": the account asking, if
+    Navidrome said it. -> JSON-able dict"""
     started = time.time()
     with _lock:   # for the settings page: the last question (plays do not count here)
         _seen["at"] = _now()
         _seen["calls"] += 1
     _last.person = None
     if what == "similar":
-        out = {"songs": as_songs(lib, similar_songs(cfg, lib, query.get("id", ""), query.get("count", 50), personal=True))}
+        out = {"songs": as_songs(lib, similar_songs(cfg, lib, query.get("id", ""), query.get("count", 50), personal=True,
+                                                    user=query.get("user")))}
     elif what == "artist":
         out = {"songs": as_songs(lib, songs_like_artist(cfg, lib, query.get("name"), query.get("id"), query.get("count", 50),
-                                                        personal=True))}
+                                                        personal=True, user=query.get("user")))}
     elif what == "album":
         out = {"songs": as_songs(lib, songs_like_album(cfg, lib, query.get("id"), query.get("name"), query.get("artist"),
-                                                       query.get("count", 50), personal=True))}
+                                                       query.get("count", 50), personal=True, user=query.get("user")))}
     elif what == "artists":
         out = {"artists": [{"name": n, "id": a or ""} for n, a in similar_artists(cfg, lib, query.get("name"), query.get("id"),
                                                                                   query.get("count", 20))]}

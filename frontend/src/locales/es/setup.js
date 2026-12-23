@@ -22,6 +22,8 @@ export default {
     'Todo está en Ajustes cuando lo necesites.',
   'Setup saved – the first run is starting.':
     'Configuración guardada – se inicia la primera ejecución.',
+  'Setup saved – but the first run could not start. Start it later with “Update everything”.':
+    'Configuración guardada – pero la primera ejecución no ha podido iniciarse. Iníciala más tarde con «Actualizar todo».',
   'Setup saved ✓':
     'Configuración guardada ✓',
   'Connect to Navidrome':
@@ -34,6 +36,8 @@ export default {
     'Tuttiphon aún no puede conectar con Navidrome: {error}',
   'Tuttiphon cannot reach Navidrome yet.':
     'Tuttiphon aún no puede conectar con Navidrome.',
+  '“{user}” is not an administrator in Navidrome – Tuttiphon needs an admin account for scans, playlists and their owners.':
+    '«{user}» no es administrador en Navidrome: Tuttiphon necesita una cuenta de administrador para escaneos, playlists y sus propietarios.',
   'The connection is set in docker-compose.yaml – it can only be changed there.':
     'La conexión está definida en docker-compose.yaml – solo se puede cambiar allí.',
   'Change connection':
@@ -60,12 +64,12 @@ export default {
     'Archivar',
   'The original goes to the archive folder, in the same folder structure. The safest choice – you can always get it back.':
     'El original va a la carpeta de archivo, con la misma estructura de carpetas. La opción más segura – siempre puedes recuperarlo.',
-  'The original stays next to the new file. Both are then in your library, and it needs the most space.':
-    'El original se queda junto al archivo nuevo. Así ambos están en tu biblioteca, y es lo que más espacio ocupa.',
+  'The original stays next to the new file. Both are then in your library, and it needs the most space. If you delete the originals later, their plays and stars are gone.':
+    'El original se queda junto al archivo nuevo. Así ambos están en tu biblioteca, y es lo que más espacio ocupa. Si más adelante eliminas los originales, se pierden sus reproducciones y estrellas.',
   'The original is gone for good. Only if you have a backup of your music.':
     'El original desaparece para siempre. Solo si tienes una copia de seguridad de tu música.',
-  'The folder does not exist yet – Tuttiphon creates it with the first conversion if it may write there. You can choose another folder under Settings → Storage locations.':
-    'La carpeta aún no existe – Tuttiphon la crea en la primera conversión si tiene permiso de escritura. Puedes elegir otra carpeta en Ajustes → Ubicaciones.',
+  'The folder does not exist yet – without it nothing is converted. Create it or choose another one under Settings → Storage locations. In the Docker container you set it as a volume in docker-compose.yaml.':
+    'La carpeta aún no existe – sin ella no se convierte nada. Créala o elige otra en Ajustes → Ubicaciones. En el contenedor Docker se define como volumen en docker-compose.yaml.',
   'Tuttiphon may not write to this folder, so the originals cannot be moved there. Fix the permissions or choose another folder under Settings → Storage locations.':
     'Tuttiphon no tiene permiso para escribir en esta carpeta, así que los originales no se pueden mover allí. Corrige los permisos o elige otra carpeta en Ajustes → Ubicaciones.',
   'Deleted originals cannot be restored – the backup of Tuttiphon contains only its own data, not your music.':
@@ -86,8 +90,8 @@ export default {
     'El análisis de sonido con IA no está instalado aquí – forma parte de la imagen Docker. La medición funciona sin él.',
   'AI sound analysis: {reason} The measurement works without it.':
     'Análisis de sonido con IA: {reason} La medición funciona sin él.',
-  'Finds the same recording stored twice – also as another format, in another folder or on another album. About 3 KB per song.':
-    'Encuentra la misma grabación guardada dos veces – también en otro formato, en otra carpeta o en otro álbum. Unos 3 KB por canción.',
+  'Finds the same recording stored twice in the same album or folder – also as another format. About 3 KB per song.':
+    'Encuentra la misma grabación guardada dos veces en el mismo álbum o carpeta – también en otro formato. Unos 3 KB por canción.',
   'At night Tuttiphon works through whatever is still open, without a time limit. On a NAS the first pass of a large library takes several nights – after that only new songs are left. The nightly Deezer refresh and the weekly cover search also run in this window.':
     'De noche, Tuttiphon procesa lo pendiente sin límite de tiempo. En un NAS, la primera pasada de una biblioteca grande lleva varias noches – después solo quedan las canciones nuevas. En esta franja también se ejecutan la actualización nocturna de Deezer y la búsqueda semanal de portadas.',
   'Start and end must not be the same.':

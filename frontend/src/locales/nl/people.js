@@ -397,16 +397,16 @@ export default {
     'Playlist maken',
   'automatic':
     'automatisch',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled':
-    '{n} nummers van {artists} bands · {limit} per opvraging, steeds opnieuw gehusseld',
-  '{n} songs by {artists} bands':
-    '{n} nummers van {artists} bands',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week':
-    'Deze week {n} van {pool} passende nummers · {bands} bands · elke week nieuw',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month':
-    'Deze maand {n} van {pool} passende nummers · {bands} bands · elke maand nieuw',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day':
-    'Vandaag {n} van {pool} passende nummers · {bands} bands · elke dag nieuw',
+  '{songs} by {bands} · {limit} per request, always reshuffled':
+    '{songs} van {bands} · {limit} per opvraging, steeds opnieuw gehusseld',
+  '{songs} by {bands}':
+    '{songs} van {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week':
+    'Deze week {n} van {pool} passende nummers · {bands} · elke week nieuw',
+  'This month {n} of {pool} matching songs · {bands} · new every month':
+    'Deze maand {n} van {pool} passende nummers · {bands} · elke maand nieuw',
+  'Today {n} of {pool} matching songs · {bands} · new every day':
+    'Vandaag {n} van {pool} passende nummers · {bands} · elke dag nieuw',
   'From which songs?':
     'Uit welke nummers?',
   'Selection':

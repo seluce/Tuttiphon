@@ -3,26 +3,13 @@
 <script>
   import Icon from './Icon.svelte'
   import { O, closeSheet } from '../lib/overlay.svelte.js'
+  import { keepFocus } from '../lib/focus.js'
   import { t } from '../lib/i18n.svelte.js'
 
   // a new sheet gets the focus – not its first field, otherwise the keyboard pops up on the phone
   const focusPanel = (panel) => { requestAnimationFrame(() => panel.focus({ preventScroll: true })) }
   function keydown(e) {
-    if (e.key === 'Escape' && O.sheet && !O.modal) closeSheet()
-  }
-
-  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
-  /** Tab at the end of the sheet goes back to its start (and Shift+Tab the other way) */
-  function trap(e) {
-    if (e.key !== 'Tab') return
-    const panel = e.currentTarget
-    const items = [...panel.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length)
-    if (!items.length) { e.preventDefault(); return }
-    const first = items[0]
-    const last = items.at(-1)
-    const at = document.activeElement
-    if (e.shiftKey && (at === first || at === panel)) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus() }
+    if (e.key === 'Escape' && O.sheet && !O.modal && !e.defaultPrevented) closeSheet()   // (prevented: it closed something in the sheet)
   }
 
   // the page behind the sheet does not scroll along (the width of the vanished scroll bar is kept)
@@ -46,7 +33,7 @@
 {#each O.sheet ? [O.sheet] : [] as s (s.id)}
   <div class="back" onclick={closeSheet} role="presentation"></div>
   <div class={['sheet', { wide: s.wide }]} role="dialog" aria-modal="true" aria-label={s.title || undefined} tabindex="-1"
-    onkeydown={trap} {@attach focusPanel}>
+    onkeydown={(e) => keepFocus(e, e.currentTarget)} {@attach focusPanel}>
     <div class="head flex items-center justify-between gap-2.5 px-5 py-4 border-b border-line">
       {#if s.head}{@render s.head()}{:else}<h2 class="ell">{s.title}</h2>{/if}
       <button class="btn icon ghost shrink-0" onclick={closeSheet} aria-label={t('Close')}><Icon name="x" /></button>

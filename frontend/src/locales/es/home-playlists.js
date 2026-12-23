@@ -139,8 +139,7 @@ export default {
     'Iniciar',
   'Deezer rating':
     'Valoración de Deezer',
-  '{n} new':
-    '{n} nuevas',
+  '{n} new': { one: '{n} nueva', other: '{n} nuevas' },
   'up to date':
     'al día',
   'rated':
@@ -191,8 +190,6 @@ export default {
     '{n} álbum aún en MP3 – lista',
   '{n} albums still in MP3 – list':
     '{n} álbumes aún en MP3 – lista',
-  '{loved} favorites · {played} songs with plays':
-    '{loved} favoritos · {played} canciones con reproducciones',
   'Plays':
     'Reproducciones',
   'Listening time':
@@ -279,6 +276,8 @@ export default {
     'volver a mezclar',
   'This is how a mix could look – Navidrome reshuffles on every request.':
     'Así podría quedar una selección – Navidrome vuelve a mezclar en cada petición.',
+  'Only Navidrome can evaluate these rules – there is no preview here.':
+    'Solo Navidrome puede evaluar estas reglas – aquí no hay vista previa.',
   'Who’s in it?':
     '¿Quién suena?',
   'How it is made':
@@ -384,6 +383,12 @@ export default {
     'Eliminada',
   'Empty trash?':
     '¿Vaciar la papelera?',
+  'Remove from the music apps?':
+    '¿Quitar de las apps de música?',
+  '{n} playlist is removed from the music apps. Its rules are then gone.':
+    '{n} playlist desaparece de las apps de música. Sus reglas se perderán.',
+  '{n} playlists are removed from the music apps. Their rules are then gone.':
+    '{n} playlists desaparecen de las apps de música. Sus reglas se perderán.',
   '{n} playlist is removed from the tool. Its rules are then gone.':
     '{n} playlist se elimina de la herramienta. Sus reglas se perderán.',
   '{n} playlists are removed from the tool. Their rules are then gone.':
@@ -412,12 +417,14 @@ export default {
     'Mix – {when}',
   'Take over unchanged':
     'Adoptar sin cambios',
-  '{n} songs · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
-    '{n} canciones · las reglas se quedan exactamente igual. Después puedes cambiar nombre, persona, cantidad y orden.',
+  '{songs} · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
+    '{songs} · las reglas se quedan exactamente igual. Después puedes cambiar nombre, persona, cantidad y orden.',
+  'Kid-safe mode: songs with explicit lyrics stay out.':
+    'Protección infantil: las canciones con letras explícitas quedan fuera.',
   'Switch to the builder: {what}':
     'Pasar al constructor: {what}',
-  '{n} songs · with automatically detected bands, a more precise live filter and all the tool’s settings.':
-    '{n} canciones · con bandas detectadas automáticamente, un filtro en vivo más preciso y todos los ajustes de la herramienta.',
+  '{songs} · with automatically detected bands, a more precise live filter and all the tool’s settings.':
+    '{songs} · con bandas detectadas automáticamente, un filtro en vivo más preciso y todos los ajustes de la herramienta.',
   'The playlist stays the same in Navidrome, with the same file and the same ID – the music apps won’t notice. The original is backed up before it is overwritten for the first time.':
     'La playlist sigue siendo la misma en Navidrome, con el mismo archivo y el mismo ID – las apps de música no lo notan. Antes de sobrescribirla por primera vez se hace una copia de seguridad del original.',
   'Take over “{name}”':
@@ -482,7 +489,7 @@ export default {
     '{n} ideas más',
   'One whole album, in album order – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
     'Un álbum entero, en su orden – el próximo lunes llega otro. Hasta entonces la lista no cambia – ideal para escuchar sin conexión en la app de música.',
-  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.': 'Canciones de grupos distintos que van juntas, en el orden de un álbum – el próximo lunes llega otra. Hasta entonces la lista no cambia – ideal para escuchar sin conexión en la app de música.',
+  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.': 'Canciones de bandas distintas que van juntas, en el orden de un álbum – el próximo lunes llega otra. Hasta entonces la lista no cambia – ideal para escuchar sin conexión en la app de música.',
   'one whole album a week, from {n} never played':
     'un álbum entero cada semana, de {n} nunca escuchados',
   '12 songs a week, around one of {n} liked songs': '12 canciones cada semana, en torno a una de {n} canciones que gustan',

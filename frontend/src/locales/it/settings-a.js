@@ -88,8 +88,7 @@ export default {
     '{n} brano ancora da elaborare',
   '{n} songs still open':
     '{n} brani ancora da elaborare',
-  '{n} not readable':
-    '{n} non leggibili',
+  '{n} not readable': { one: '{n} non leggibile', other: '{n} non leggibili' },
   '{n} recording is there more than once':
     '{n} registrazione è presente più volte',
   '{n} recordings are there more than once':
@@ -106,8 +105,8 @@ export default {
     'Crea le impronte audio',
   'Independent of the AI sound analysis. About 3 KB per song – not part of the backup, they renew themselves.':
     'Indipendente dall\'analisi del suono con IA. Circa 3 KB per brano – non fanno parte del backup, si rinnovano da sole.',
-  '{label}: {n} songs':
-    '{label}: {n} brani',
+  '{label}: {songs}':
+    '{label}: {songs}',
   'Tempo: mostly between {low} and {high} BPM, median {median}.':
     'Tempo: per lo più tra {low} e {high} BPM, mediana {median}.',
   'Turn on sound analysis':
@@ -283,8 +282,16 @@ export default {
     'Avvia il tour',
   'Hidden items':
     'Elementi nascosti',
-  '{suggestions} suggestions · {tips} tips are hidden. Suggestions come back on their own after half a year.':
-    '{suggestions} suggerimenti · {tips} consigli sono nascosti. I suggerimenti tornano da soli dopo sei mesi.',
+  '{suggestions} · {tips} are hidden. Suggestions come back on their own after half a year.':
+    '{suggestions} · {tips} sono nascosti. I suggerimenti tornano da soli dopo sei mesi.',
+  'suggestion':
+    'suggerimento',
+  'suggestions':
+    'suggerimenti',
+  'tip':
+    'consiglio',
+  'tips':
+    'consigli',
   'show again':
     'mostra di nuovo',
   'Open, free lyrics database – fast, synced lyrics and plain text.':
@@ -303,8 +310,7 @@ export default {
     'solo testo',
   'without lyrics':
     'senza testo',
-  '{n} synced':
-    '{n} sincronizzati',
+  '{n} synced': { one: '{n} sincronizzato', other: '{n} sincronizzati' },
   '{n} text only':
     '{n} solo testo',
   '{n} without lyrics':
@@ -345,8 +351,8 @@ export default {
     'giorni',
   'Simultaneous requests':
     'Richieste simultanee',
-  'LRCLIB is a community project – better go easy.':
-    'LRCLIB è un progetto della comunità – meglio andarci piano.',
+  'Applies to NetEase. LRCLIB is always asked for one song at a time.':
+    'Vale per NetEase. LRCLIB viene sempre interrogato per un solo brano alla volta.',
   'Cleanup':
     'Pulizia',
   'Delete duplicate lyrics':
@@ -359,10 +365,14 @@ export default {
     'Riprova anche gli insuccessi recenti',
   '“Search all missing now” runs without a time limit and can be stopped at any time. For the lyrics to appear in Navidrome, a scan is needed afterwards. With “Update everything” this happens automatically.':
     '«Cerca ora tutti i mancanti» funziona senza limite di tempo e si può fermare in qualsiasi momento. Perché i testi compaiano in Navidrome serve poi una scansione. Con «Aggiorna tutto» succede in automatico.',
-  '{band}: {songs} blocked again':
-    '{band}: {songs} di nuovo bloccati',
-  '{band}: {songs} allowed':
-    '{band}: {songs} consentiti',
+  '{band}: {n} song blocked again':
+    '{band}: {n} brano di nuovo bloccato',
+  '{band}: {n} songs blocked again':
+    '{band}: {n} brani di nuovo bloccati',
+  '{band}: {n} song allowed':
+    '{band}: {n} brano consentito',
+  '{band}: {n} songs allowed':
+    '{band}: {n} brani consentiti',
   'Lyrics are being read in the background':
     'I testi vengono letti in background',
   'Lyrics search & kid-safe mode':
@@ -403,12 +413,10 @@ export default {
     'Consentiti',
   '{shown} of {songs} · {bands}':
     '{shown} di {songs} · {bands}',
-  '{songs} by {bands} · {allowed} allowed':
-    '{songs} di {bands} · {allowed} consentiti',
+  '{songs} by {bands} · {n} allowed': { one: '{songs} di {bands} · {n} consentito', other: '{songs} di {bands} · {n} consentiti' },
   'Nothing found.':
     'Nessun risultato.',
-  ' · {n} allowed':
-    ' · {n} consentiti',
+  ' · {n} allowed': { one: ' · {n} consentito', other: ' · {n} consentiti' },
   'all allowed':
     'tutti consentiti',
   'allow all':
@@ -443,8 +451,12 @@ export default {
     'Deezer conosce per quasi ogni brano un rank di popolarità da 0 a circa 1 milione – più è alto, più è popolare. Tuttiphon lo trasforma in stelle – e «Solo le hit» prende i brani con più stelle.',
   '{stars} from rank':
     '{stars} dal rank',
-  '{k} stars: {n} songs · {pct}%':
-    '{k} stelle: {n} brani · {pct} %',
+  '{stars}: {songs} · {pct}%':
+    '{stars}: {songs} · {pct} %',
+  'star':
+    'stella',
+  'stars':
+    'stelle',
   'no stars':
     'senza stelle',
   'This is how {n} songs with a known Deezer rank are distributed; {missing} were not found on Deezer.':
@@ -453,6 +465,8 @@ export default {
     'Ecco come si distribuiscono {n} brani con rank Deezer noto.',
   '{n} of them were rated by their ListenBrainz listeners.':
     'Di questi, {n} sono stati valutati in base ai loro ascoltatori su ListenBrainz.',
+  '{n} of them was rated by its ListenBrainz listeners.':
+    'Di questi, {n} è stato valutato in base ai suoi ascoltatori su ListenBrainz.',
   'Defaults':
     'Valori predefiniti',
   'Recalculate stars now':
@@ -509,6 +523,8 @@ export default {
     'Salvare comunque?',
   'The connection does not work with these details right now.':
     'Al momento la connessione non funziona con questi dati.',
+  'Please enter the server address and the admin user.':
+    'Inserisci l’indirizzo del server e l’utente amministratore.',
   'Connection saved ✓':
     'Connessione salvata ✓',
   'Connection':
@@ -611,6 +627,8 @@ export default {
     'ancora nessuno',
   'Protected topics on your own server: enter an access token as NTFY_TOKEN in the .env or in docker-compose.':
     'Argomenti protetti su un server tuo: inserisci un token di accesso come NTFY_TOKEN nel file .env o in docker-compose.',
+  ' It is only sent to an address with https://.':
+    ' Viene inviato solo a un indirizzo con https://.',
   ' A token is stored.':
     ' È salvato un token.',
   'What to notify about?':
@@ -621,8 +639,8 @@ export default {
     'La password dell\'amministratore locale si cambia in Impostazioni → Utenti e permessi.',
   'New for you this week':
     'Novità per te questa settimana',
-  'On Mondays to the person, if they have “Discovered for you” or “Album of the week”.':
-    'Il lunedì alla persona, se ha «Scoperti per te» o «Album della settimana».',
+  'On Mondays to the person, if they have “Discovered for you”, “Album of the week” or “Mixtape of the week”.':
+    'Il lunedì alla persona, se ha «Scoperti per te», «Album della settimana» o «Mixtape della settimana».',
   'Navidrome plugin':
     'Plugin di Navidrome',
   'With the plugin, Navidrome asks Tuttiphon for similar songs and passes every play on: Instant Mix, song and artist radio in the music apps and Symfonium’s smart queue then follow the sound of your own music files – also for bands that other services hardly know. Needs Navidrome 0.64 or later.':
@@ -667,8 +685,8 @@ export default {
     'In Navidrome, in <b>Settings → Plugins</b>, attiva «Tuttiphon», inserisci l\'indirizzo e la chiave e abilitalo per <b>tutti gli utenti</b> (per gli ascolti). Meglio l\'indirizzo nella rete di casa, ad es. <code>http://&lt;NAS&gt;:8765</code> – non un indirizzo https tramite un reverse proxy, che potrebbe respingere Navidrome. Questo browser raggiunge Tuttiphon all\'indirizzo <code>{address}</code>.',
   'Music apps that ask Navidrome for similar songs – for Instant Mix or song radio – then get them from Tuttiphon. In Symfonium, turn on <b>“Use similar tracks for Radio Mix”</b> for the Navidrome server (Manage media providers → the server) and choose <b>“Sonic Analysis”</b> for the smart queue in the player.':
     'Le app musicali che chiedono a Navidrome brani simili – per l\'Instant Mix o la radio del brano – li ricevono poi da Tuttiphon. In Symfonium attiva <b>«Use similar tracks for Radio Mix»</b> per il server Navidrome («Manage media providers» → il server) e nel player scegli <b>«Sonic Analysis»</b> per la coda intelligente.',
-  'Navidrome does not say who is asking. If the song is playing on exactly one account – or only one account is playing – the answer is for that person: without their dislikes, without what they just heard or rated 1 star, what they often skip comes later, and after two songs of a band other bands come first. Otherwise for the family – without a family for everyone. Children’s music only for children’s songs, and without songs with explicit lyrics as soon as a person has kid-safe mode or is a child profile.':
-    'Navidrome non dice chi sta chiedendo. Se il brano è in riproduzione esattamente su un account – o se sta ascoltando un solo account – la risposta è per quella persona: senza ciò che non le piace, senza ciò che ha appena ascoltato o valutato con 1 stella, ciò che salta spesso arriva più tardi e dopo due brani di una band vengono prima altre band. Altrimenti per la famiglia – senza famiglia per tutti. Musica per bambini solo per le canzoni per bambini, e senza brani con testi espliciti appena una persona ha la modalità bambini attiva o è un profilo bambino.',
+  'For Instant Mix and radio, Navidrome says who is asking from version 0.65 on; otherwise Tuttiphon sees it from the plays – when the song is playing on exactly one account or only one account is playing. The answer is for that person: without their dislikes, without what they just heard or rated 1 star, what they often skip comes later, and after two songs of a band other bands come first. When it is unclear, it is for the family – without a family for everyone. Children’s music only for children’s songs, and without songs with explicit lyrics as soon as a person has kid-safe mode or is a child profile.':
+    'Per Instant Mix e radio Navidrome dice chi sta chiedendo dalla versione 0.65; altrimenti Tuttiphon lo capisce dagli ascolti – se il brano è in riproduzione esattamente su un account o se sta ascoltando un solo account. La risposta è per quella persona: senza ciò che non le piace, senza ciò che ha appena ascoltato o valutato con 1 stella, ciò che salta spesso arriva più tardi e dopo due brani di una band vengono prima altre band. Se non è chiaro, è per la famiglia – senza famiglia per tutti. Musica per bambini solo per le canzoni per bambini, e senza brani con testi espliciti appena una persona ha la modalità bambini attiva o è un profilo bambino.',
   'Create a new key?':
     'Creare una nuova chiave?',
   'The old key stops working – enter the new one in Navidrome afterwards.':

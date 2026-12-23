@@ -10,11 +10,11 @@ services:
     user: "1000:1000"                          # CHANGE: owner of the music files (ls -n)
     ports:
       - "8765:8765"
-    mem_limit: 2g
+    mem_limit: 2g                              # large library: 3g from about 50,000 songs, 4g for 100,000
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
-    volumes:                                   # create the folders first, owned by "user:" (README: Installation)
+    volumes:                                   # create the folders first, owned by "user:" (docs/installation.md)
       - ./config:/config
       - /path/to/music:/music                  # CHANGE: the music folder Navidrome reads
       - /path/to/music-archive:/archive        # CHANGE: originals after converting

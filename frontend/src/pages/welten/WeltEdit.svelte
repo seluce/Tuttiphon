@@ -16,15 +16,16 @@
   import ArtistPicker from '../../components/ArtistPicker.svelte'
   import GlyphButton from '../../components/GlyphButton.svelte'
   import PlaylistCard from '../../components/PlaylistCard.svelte'
-  import { S, changed, snapshot, weltIds } from '../../lib/state.svelte.js'
+  import { S, changed, snapshot } from '../../lib/state.svelte.js'
   import { confirmDialog, modal, toast } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
   import { go } from '../../lib/router.svelte.js'
   import { openArtist } from '../../lib/artist.js'
-  import { fmt, plural } from '../../lib/format.js'
-  import { t, tn } from '../../lib/i18n.svelte.js'
+  import { fmt, plural, wholeNumber } from '../../lib/format.js'
+  import { t, tn, tword } from '../../lib/i18n.svelte.js'
   import { genreSuggestions } from '../../lib/richtungen.js'
-  import { narrowsLibrary } from '../../lib/sound.svelte.js'
+  import { onlyInWelt, dropWelt } from '../../lib/playlist.js'
+  import { takeOut, putIn } from '../../lib/welten.js'
 
   let { w, d, loads } = $props()
 
@@ -52,7 +53,7 @@
   const RESET_KEYS = ['artists', 'excludedArtists', 'albums', 'genres']
   const resettable = $derived(!!d.scene && (RESET_KEYS.some((k) => w[k]?.length) || w.name !== d.scene.name || w.icon !== d.scene.icon))
   let preview = $state.raw(null)
-  const names = (list) => (list.length > 10 ? t('{names} and {n} more', { names: list.slice(0, 10).join(', '), n: list.length - 10 }) : list.join(', '))
+  const names = (list) => (list.length > 10 ? tn(list.length - 10, '{names} and {n} more', '{names} and {n} more', { names: list.slice(0, 10).join(', ') }) : list.join(', '))
 
   async function rebuild() {
     try {
@@ -93,16 +94,10 @@
   const focusSearch = (box) => { box.querySelector('input')?.focus() }
 
   function removeBand(m) {
-    mutate(() => {
-      if (m.auto) w.excludedArtists.push(m.name)
-      else w.artists = w.artists.filter((x) => x !== m.name)
-    }, t('{name} taken out', { name: m.name }))
+    mutate(() => takeOut(w, m.name, m.inScene), t('{name} taken out', { name: m.name }))
   }
   function addBand(a) {
-    mutate(() => {
-      w.excludedArtists = w.excludedArtists.filter((x) => x !== a)
-      w.artists.push(a)
-    }, t('{name} added', { name: a }))
+    mutate(() => putIn(w, a, false), t('{name} added', { name: a }))
   }
   /** Keyboard for the band cards (they contain their own remove button) */
   const keyOpen = (e, name) => {
@@ -117,17 +112,10 @@
   }
 
   async function deleteWelt() {
-    const n = d.playlists.filter((p) => p.status === 'aktiv').length
+    const n = onlyInWelt(w.id).length
     if (!await confirmDialog(t('Delete “{name}”?', { name: w.name }), n ? tn(n, '{n} playlist uses this music world – it moves to the trash.', '{n} playlists use this music world – they move to the trash.') : t('No playlist uses this music world.'), t('Delete'), true)) return
     snapshot()
-    S.config.playlists.forEach((p) => {
-      if (!weltIds(p).includes(w.id)) return
-      const rest = weltIds(p).filter((x) => x !== w.id)
-      p.welt = rest.length ? (rest.length === 1 ? rest[0] : rest) : '*'
-      if (rest.length) return   // other worlds remain – so does the playlist
-      p.status = 'papierkorb'
-      if ((p.stil || '*') === '*' && !p.fav && !p.review && !p.together && !p.radio && !p.examples && !narrowsLibrary(p.sound)) p.stil = S.config.stile[0].id
-    })
+    S.config.playlists.forEach((p) => dropWelt(p, w.id))
     const name = w.name
     forgetScene(w.scene)
     S.config.welten = S.config.welten.filter((x) => x !== w)
@@ -168,9 +156,9 @@
           onchange={(e) => { const v = e.currentTarget.value.trim(); mutate(() => (w.name = v || w.name)); e.currentTarget.value = w.name }} />
       </div>
       <div class="hero-meta">
-        <span><b>{fmt(d.memberList.length)}</b> {d.memberList.length === 1 ? t('band') : t('bands')}</span>
-        <span><b>{fmt(d.songs)}</b> {d.songs === 1 ? t('song') : t('songs')}</span>
-        {#if d.scene && w.autoScene && !w.auto}<span class="pill acc"><Icon name="sparkles" size={13} />{t('Scene: {name}', { name: d.scene.name })}</span>{/if}
+        <span><b>{fmt(d.memberList.length)}</b> {tword(d.memberList.length, 'band', 'bands')}</span>
+        <span><b>{fmt(d.songs)}</b> {tword(d.songs, 'song', 'songs')}</span>
+        {#if d.scene && w.autoScene && !w.auto}<span class="pill acc max-w-full"><Icon name="sparkles" size={13} class="shrink-0" /><span class="ell">{t('Scene: {name}', { name: d.scene.name })}</span></span>{/if}
         {#if w.separate}<span class="pill">{t('separate world')}</span>{/if}
         {#if w.auto}<span class="pill acc"><Icon name="sparkles" size={13} />{t('created by Tuttiphon')}</span>{/if}
       </div>
@@ -218,7 +206,7 @@
     <p class="muted small -mt-1.5 mb-3.5">{t('Similar genres – not in any music world yet. Tap one to add it.')}</p>
     <div class="agrid">
       {#each sugg as x (x.artist)}
-        <button class="acard ghost" title={t('{pct}% similar', { pct: Math.round(x.score * 100) })} onclick={() => mutate(() => w.artists.push(x.artist), t('{name} added', { name: x.artist }))}>
+        <button class="acard ghost" title={t('{pct}% similar', { pct: Math.round(x.score * 100) })} onclick={() => addBand(x.artist)}>
           <Avatar name={x.artist} id={x.id} size={72} />
           <div class="nm">{x.artist}</div>
           <div class="sub">{x.genres.slice(0, 2).join(', ')}</div>
@@ -234,7 +222,7 @@
     <div class="btns">
       {#each d.excluded as x (x.name)}
         <span class="chip has-av"><Avatar name={x.name} id={x.id} size={24} />{x.name}<button class="x" title={t('add back')} aria-label={t('add back')}
-          onclick={() => mutate(() => (w.excludedArtists = w.excludedArtists.filter((y) => y !== x.name)), t('{name} back in', { name: x.name }))}>↺</button></span>
+          onclick={() => mutate(() => putIn(w, x.name, x.inScene), t('{name} back in', { name: x.name }))}>↺</button></span>
       {/each}
     </div>
   </Section>
@@ -267,8 +255,8 @@
         <Select options={RATINGS} value={w.minRating ?? 0} onchange={(v) => mutate(() => (w.minRating = Number(v)))} />
       </label>
       <label class="f">{t('Minimum length in seconds')}
-        <input class="input" type="number" min="0" step="5" value={w.minDuration ?? ''} placeholder={String(S.config.settings.minDuration ?? '')}
-          onchange={(e) => { const v = e.currentTarget.value; mutate(() => (w.minDuration = v === '' ? null : Number(v))) }} />
+        <input class="input" type="number" min="0" max="3600" step="5" value={w.minDuration ?? ''} placeholder={String(S.config.settings.minDuration ?? '')}
+          onchange={(e) => { const v = wholeNumber(e.currentTarget, 0, 3600); mutate(() => (w.minDuration = v)) }} />
       </label>
     </div>
     <div class="mt-3.5"><Switch checked={!!w.separate} onchange={(v) => mutate(() => (w.separate = v))} label={t('Separate world – don’t mix into “All” playlists')} /></div>

@@ -49,7 +49,7 @@
       ]
     },
     "users": {
-      "reason": "To pass the plays of the users assigned to the plugin on to Tuttiphon (listening times, skips, recap)"
+      "reason": "To pass the plays of the users assigned to the plugin on to Tuttiphon (listening times, skips, recap) and to tell it who asks for similar songs"
     }
   }
 }

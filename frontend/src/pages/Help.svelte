@@ -19,6 +19,8 @@
   import { ADMIN_FAQ, USER_FAQ, GLOSSAR } from './help/texts.js'
   import { guidesFor, guideById } from '../lib/guides.js'
   import { isAdmin } from '../lib/state.svelte.js'
+  import { smooth } from '../lib/motion.js'
+  import { searchable } from '../lib/format.js'
   import { t, lang } from '../lib/i18n.svelte.js'
 
   let { topic = null } = $props()
@@ -37,7 +39,7 @@
 
   // Search: every word must occur – in the title, text or search words
   let query = $state('')
-  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean))
+  const words = $derived(searchable(query).split(/\s+/).filter(Boolean))
   const hit = (text) => words.every((w) => text.includes(w))
   /** Searchable text per guide – read from the page after rendering, since the contents are snippets */
   let texts = $state.raw({})
@@ -45,14 +47,14 @@
   $effect(() => {
     lang()
     const found = {}
-    for (const el of document.querySelectorAll('[data-topic]')) found[el.dataset.topic] = el.textContent.toLowerCase()
+    for (const el of document.querySelectorAll('[data-topic]')) found[el.dataset.topic] = searchable(el.textContent)
     texts = found
   })
-  const guideHits = $derived(guides.filter((g) => hit(`${g.title} ${g.short.join(' ')} ${g.keys || ''}`.toLowerCase())))
-  const topicHit = (tp) => hit(texts[tp.id] || tp.title.toLowerCase())
+  const guideHits = $derived(guides.filter((g) => hit(searchable(`${g.title} ${g.short.join(' ')} ${g.keys || ''}`))))
+  const topicHit = (tp) => hit(texts[tp.id] || searchable(tp.title))
   const topicHits = $derived(topics.filter(topicHit).length)
-  const faqHits = $derived(faq.filter(([q, a]) => hit(`${q} ${a}`.toLowerCase())))
-  const glossHits = $derived(glossar.filter(([term, text]) => hit(`${term} ${text}`.toLowerCase())))
+  const faqHits = $derived(faq.filter(([q, a]) => hit(searchable(`${q} ${a}`))))
+  const glossHits = $derived(glossar.filter(([term, text]) => hit(searchable(`${term} ${text}`))))
   const nothing = $derived(words.length > 0 && !guideHits.length && !topicHits && !faqHits.length && !glossHits.length)
 
   /** expanded guides – while searching, all hits are open */
@@ -73,7 +75,7 @@
         // only once the page has finished fading in (.page slides a few pixels on opening) – otherwise the jump misses
         await Promise.all((el.closest('.page')?.getAnimations() ?? []).map((a) => a.finished.catch(() => {})))
         if (gone) return
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        el.scrollIntoView({ behavior: smooth(), block: 'start' })
         flash = id
         off = setTimeout(() => (flash = null), 1600)
       }, 60)

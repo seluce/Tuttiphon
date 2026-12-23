@@ -397,16 +397,16 @@ export default {
     'Créer la playlist',
   'automatic':
     'automatique',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled':
-    '{n} titres de {artists} groupes · {limit} par requête, toujours remélangés',
-  '{n} songs by {artists} bands':
-    '{n} titres de {artists} groupes',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week':
-    'Cette semaine {n} titres sur {pool} adaptés · {bands} groupes · renouvelé chaque semaine',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month':
-    'Ce mois-ci {n} titres sur {pool} adaptés · {bands} groupes · renouvelé chaque mois',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day':
-    'Aujourd’hui {n} titres sur {pool} adaptés · {bands} groupes · renouvelé chaque jour',
+  '{songs} by {bands} · {limit} per request, always reshuffled':
+    '{songs} de {bands} · {limit} par requête, toujours remélangés',
+  '{songs} by {bands}':
+    '{songs} de {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week':
+    'Cette semaine {n} titres sur {pool} adaptés · {bands} · renouvelé chaque semaine',
+  'This month {n} of {pool} matching songs · {bands} · new every month':
+    'Ce mois-ci {n} titres sur {pool} adaptés · {bands} · renouvelé chaque mois',
+  'Today {n} of {pool} matching songs · {bands} · new every day':
+    'Aujourd’hui {n} titres sur {pool} adaptés · {bands} · renouvelé chaque jour',
   'From which songs?':
     'À partir de quels titres ?',
   'Selection':

@@ -16,13 +16,13 @@
   import ChipEditor from '../components/ChipEditor.svelte'
   import Field from '../components/Field.svelte'
   import TipCards from './welcome/TipCards.svelte'
-  import { S, findPerson, myPerson, isAdmin, changed, save, loadLibrary } from '../lib/state.svelte.js'
+  import { S, findPerson, myPerson, isAdmin, changed, save, reloadConfig, loadLibrary } from '../lib/state.svelte.js'
   import { toast } from '../lib/overlay.svelte.js'
   import { go, replace } from '../lib/router.svelte.js'
   import { api } from '../lib/api.js'
   import { plEmoji } from '../lib/playlist.js'
   import { startTour } from '../lib/tour.svelte.js'
-  import { uid, slug, today, clone, plural } from '../lib/format.js'
+  import { uid, slug, prefixOf, today, clone, plural } from '../lib/format.js'
   import { t, tn } from '../lib/i18n.svelte.js'
   import { smooth } from '../lib/motion.js'
 
@@ -119,25 +119,42 @@
     if (busy) return
     busy = true
     try {
+      p.name = p.name.trim()
+      const { own } = await api('/api/me')
+      if (own && own !== p.id) {   // it has a profile by now – made on another device or by the administrator: that one gets the answers
+        await reloadConfig()
+        p.id = own
+      }
       if (!p.id) {
         // as the server accepts it: letter or digit first, at most 41 characters
         let id = slug(p.name || me.user || 'ich').replace(/^[^a-z0-9]+/, '').slice(0, 36) || 'ich'   // i18n-ignore: fallback id
         while (findPerson(id) || id === 'neu') id = `${id.slice(0, 36)}-${Math.floor(Math.random() * 900 + 100)}`   // i18n-ignore: "neu" is the route of the new-person assistant
         p.id = id
-        p.prefix = `${p.name.trim()} · `
       }
-      p.name = p.name.trim()
-      const i = S.config.personen.findIndex((x) => x.id === p.id)
-      if (i >= 0) S.config.personen[i] = clone(p)
-      else S.config.personen.push(clone(p))
+      if (!own) p.prefix = prefixOf(p.name)
+      const there = findPerson(p.id)
+      if (!there) S.config.personen.push(clone(p))
+      else if (!own) Object.assign(there, clone(p))   // not saved yet (Tuttiphon was away)
+      else {   // only what was asked here
+        Object.assign(there, clone({ name: p.name, icon: p.icon, color: p.color, dislikes: p.dislikes,
+          likes: { ...there.likes, welten: p.likes.welten, artists: p.likes.artists } }))
+      }
       changed()
-      await save()
+      if (!await save()) {   // the notice says why
+        if (!findPerson(p.id)) p.id = ''   // refused: the next try makes an id from the name again
+        return
+      }
       S.me = await api('/api/me')
-      if (S.me.own !== p.id) throw new Error(t('The profile could not be created – please choose a different name.'))
+      if (S.me.own !== p.id) {
+        p.id = ''
+        await reloadConfig()
+        throw new Error(t('The profile could not be created – please choose a different name.'))
+      }
       step = 5
       sugg = null
       let list
       try { list = await api(`/api/suggestions?person=${encodeURIComponent(p.id)}`) } catch { list = [] }
+      picks.clear()   // after “Back” there may be others
       list.filter((x) => x.playlist && !x.shared).slice(0, 3).forEach((x) => picks.add(x.key))
       sugg = list
     } catch (e) {
@@ -208,7 +225,7 @@
           <Field label={t('Your color')}>
             <div class="toggles">
               {#each COLORS as c, i (c)}
-                <button type="button" class={['toggle swatch', { on: p.color === c }]} aria-label={t('Color {n}', { n: i + 1 })} style:background={c} onclick={() => (p.color = c)}></button>
+                <button type="button" class={['toggle swatch', { on: p.color === c }]} aria-pressed={p.color === c} aria-label={t('Color {n}', { n: i + 1 })} style:background={c} onclick={() => (p.color = c)}></button>
               {/each}
             </div>
           </Field>
@@ -224,7 +241,7 @@
           {/if}
           <div class="pick g-cards">
             {#each weltenSorted as w (w.id)}
-              <button class={['pickcard', { on: p.likes.welten.includes(w.id) }]} onclick={() => toggleWelt(w.id)}>
+              <button class={['pickcard', { on: p.likes.welten.includes(w.id) }]} aria-pressed={p.likes.welten.includes(w.id)} onclick={() => toggleWelt(w.id)}>
                 <span class="ck"><Icon name="check" size={14} /></span>
                 <Collage artists={info[w.id]?.artists || []} icon={w.icon} title={w.name} />
                 <div class="pbody"><span class="muted small ell">{(info[w.id]?.artists || []).slice(0, 3).map((a) => a[0]).join(', ')}</span></div>
@@ -244,7 +261,7 @@
           <div class="agrid">
             {#each bandList as [name, , id] (name)}
               {const on = $derived(p.likes.artists.includes(name))}
-              <button class={['acard', { on }]} onclick={() => toggleBand(name)}>
+              <button class={['acard', { on }]} aria-pressed={on} onclick={() => toggleBand(name)}>
                 <Avatar {name} {id} size={72} />
                 <div class="nm">{name}</div>
                 {#if on}<span class="acheck"><Icon name="check" size={14} /></span>{/if}
@@ -282,7 +299,7 @@
             <p class="hint mb-4">{t('“Mix” means: it regularly puts itself together anew and stays the same in between – ideal for downloading in your music app. Navidrome reshuffles the others every time they are played.')}</p>
             <div class="pick g-cards">
               {#each offers as x (x.key)}
-                <button class={['pickcard', { on: picks.has(x.key) }]} onclick={() => togglePick(x.key)}>
+                <button class={['pickcard', { on: picks.has(x.key) }]} aria-pressed={picks.has(x.key)} onclick={() => togglePick(x.key)}>
                   <span class="ck"><Icon name="check" size={14} /></span>
                   <div class="grid grid-cols-[72px_minmax(0,1fr)] gap-3 p-3 items-center">
                     <Mosaic covers={x.covers} marks={plEmoji(x.playlist)} />

@@ -13,7 +13,7 @@
   import { fmt } from '../lib/format.js'
   import { t, tn, locale } from '../lib/i18n.svelte.js'
   import { openArtist } from '../lib/artist.js'
-  import { player, playList, toggle } from '../lib/player.svelte.js'
+  import { player, continueWith, toggle } from '../lib/player.svelte.js'
   import { MIXEVERY, reroll } from './playlist/actions.js'
 
   let { id } = $props()
@@ -23,18 +23,27 @@
   let error = $state(null)
   let tracks = $state.raw([])
 
+  let missed = $state(0)   // tries in a row that did not reach Tuttiphon
+
   let seq = 0
+  let alive = true
+  $effect(() => () => { alive = false })
   async function load() {
     const mine = ++seq
     await save()   // save first, otherwise the server still shows the old state (e.g. after "Reshuffle")
     try {
       const r = await api(`/api/playlist?id=${encodeURIComponent(id)}`)
-      if (mine !== seq) return
+      if (mine !== seq || !alive) return
       d = r
       tracks = r.sample
       error = null
+      missed = 0
     } catch (e) {
-      if (mine === seq) error = e.message
+      if (mine !== seq || !alive) return
+      if (e.offline) missed++
+      // a page that is there stays
+      if (!d) error = e.message
+      else if (!e.offline) toast(e.message, { error: true })
     }
   }
   // Reload when the playlist changes (edit, status, reshuffle, undo) or a run has finished
@@ -43,6 +52,12 @@
     if (!sig) return
     void S.done
     untrack(load)
+  })
+  // Tuttiphon was away: load again as soon as it is back
+  $effect(() => {
+    if (!missed || S.offline) return
+    const again = setTimeout(load, 2000 * missed)
+    return () => clearTimeout(again)
   })
 
   const status = $derived(p?.status || 'aktiv')
@@ -101,13 +116,13 @@
             <h2>{p.album ? t('This week’s album') : p.mixtape ? t('This week’s mixtape') : p.episodes ? t('Today’s episodes') : mix ? every.title : t('Sample')}</h2>
             <div class="btns">
               {#if tracks.length}
-                <button class="btn sm primary" onclick={() => (playing ? toggle() : playList(tracks, 0, d.name))}>
+                <button class="btn sm primary" onclick={() => (playing ? toggle() : continueWith(tracks[0], tracks, d.name))}>
                   <Icon name={playing ? 'pause' : 'play'} size={15} />{playing ? t('Pause') : t('Play')}
                 </button>
               {/if}
-              {#if mix && !p.episodes && status === 'aktiv' && own}
+              {#if mix && !p.review && !p.episodes && status === 'aktiv' && own}
                 <button class="btn sm ghost" onclick={() => reroll(p)}><Icon name="dice" size={16} />{t('reshuffle')}</button>
-              {:else if !mix}
+              {:else if !mix && d.count != null}
                 <button class="btn sm ghost" onclick={shuffle}><Icon name="shuffle" size={16} />{t('shuffle again')}</button>
               {/if}
             </div>
@@ -121,25 +136,29 @@
               ? t('The next episode of every series, the one heard last first – tomorrow morning it moves on to what was heard today.')
               : mix
               ? every.about(fmt(d.count))
+              : d.count == null
+              ? t('Only Navidrome can evaluate these rules – there is no preview here.')
               : t('This is how a mix could look – Navidrome reshuffles on every request.')}
           </p>
           <TrackList {tracks} from={d.name} fold={10} />
         </div>
 
         <div class="grid gap-[18px] content-start">
-          <div class="card">
-            <div class="card-head"><h2>{t('Who’s in it?')}</h2></div>
-            <div class="arows">
-              {#each d.topArtists as [name, n, aid] (name)}
-                <div class="arow" role="button" tabindex="0" onclick={() => openArtist(name)} onkeydown={enter(() => openArtist(name))}>
-                  <Avatar {name} id={aid} size={40} />
-                  <div class="ell"><b>{name}</b></div>
-                  <div class="bar"><i style:width="{(n / max) * 100}%"></i></div>
-                  <span class="n">{n}</span>
-                </div>
-              {/each}
+          {#if d.count != null}
+            <div class="card">
+              <div class="card-head"><h2>{t('Who’s in it?')}</h2></div>
+              <div class="arows">
+                {#each d.topArtists as [name, n, aid] (name)}
+                  <div class="arow" role="button" tabindex="0" onclick={() => openArtist(name)} onkeydown={enter(() => openArtist(name))}>
+                    <Avatar {name} id={aid} size={40} />
+                    <div class="ell"><b>{name}</b></div>
+                    <div class="bar"><i style:width="{(n / max) * 100}%"></i></div>
+                    <span class="n">{n}</span>
+                  </div>
+                {/each}
+              </div>
             </div>
-          </div>
+          {/if}
           {#if usage}
             <div class="card">
               <div class="card-head"><h2>{t('Is it listened to?')}</h2></div>

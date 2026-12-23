@@ -6,10 +6,11 @@
   import PageHead from '../components/PageHead.svelte'
   import Section from '../components/Section.svelte'
   import StilSheet from '../components/sheets/StilSheet.svelte'
-  import { S, findStil, changed, snapshot, weltIds } from '../lib/state.svelte.js'
+  import { S, findStil, changed, snapshot } from '../lib/state.svelte.js'
   import { openSheet, closeSheet, confirmDialog, toast } from '../lib/overlay.svelte.js'
   import { openArtist } from '../lib/artist.js'
   import { slug, plural } from '../lib/format.js'
+  import { dropStil } from '../lib/playlist.js'
   import { t, tn } from '../lib/i18n.svelte.js'
   import { GROUP_LABEL, GROUP_TEXT, stilGroups, summary } from '../lib/richtungen.js'
 
@@ -36,12 +37,7 @@
     const n = S.config.playlists.filter((p) => p.stil === s.id && p.status !== 'papierkorb').length
     if (!await confirmDialog(t('Delete “{name}”?', { name: s.name }), n ? tn(n, '{n} playlist uses this vibe – it moves to the trash.', '{n} playlists use this vibe – they move to the trash.') : t('No playlist uses this vibe.'), t('Delete'), true)) return
     snapshot()
-    S.config.playlists.forEach((p) => {
-      if (p.stil !== s.id) return
-      p.status = 'papierkorb'
-      p.stil = '*'
-      if (!weltIds(p).length) p.welt = S.config.welten[0]?.id ?? '*'   // without any music world: all music
-    })
+    S.config.playlists.forEach((p) => dropStil(p, s.id))
     S.config.stile = S.config.stile.filter((x) => x !== s)
     changed()
     closeSheet()
@@ -49,9 +45,9 @@
   }
 
   function addStil() {
-    const name = prompt(t('Name of the new vibe, e.g. “Acoustic covers”:'))
+    const name = prompt(t('Name of the new vibe, e.g. “Acoustic covers”:'))?.trim()
     if (!name) return
-    let id = slug(name)
+    let id = slug(name).slice(0, 40)
     while (findStil(id)) id += '-2'
     snapshot()
     S.config.stile.push({ id, name, icon: 'i:music', group: 'Thema', kind: 'normal', genres: [], artists: [], albums: [], titles: [],   // i18n-ignore: stored group

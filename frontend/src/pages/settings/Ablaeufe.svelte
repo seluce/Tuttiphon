@@ -74,7 +74,7 @@
   </Row>
   {#if (s.dailyMode || 'playlists') !== 'aus'}
     <Row label={t('Time')} hint={t('Runs as long as Tuttiphon is running, on the PC or in the Docker container on the NAS. Anything missed is caught up at the next start.')}>
-      <input class="input w-[120px]" type="time" value={s.dailyAt || '05:30'} onchange={setTime} />
+      <input class="input w-[120px]" type="time" value={s.dailyAt || '05:30'} onchange={setTime} aria-label={t('Time')} />
     </Row>
   {/if}
   <div class="hint">{last ? t('Last run: {date}.', { date: new Date(last + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) }) : t('Has never run so far.')}</div>

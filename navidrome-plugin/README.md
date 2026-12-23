@@ -4,7 +4,8 @@ Passes Navidrome's questions for similar songs and artists to Tuttiphon, which a
 files (its AI sound analysis): Instant Mix, song and artist radio, related artists (`getSimilarSongs2`,
 `getArtistInfo2`) and the OpenSubsonic extension `sonicSimilarity` (`getSonicSimilarTracks`, `findSonicPath`).
 The plugin itself only asks `GET <Tuttiphon>/api/sonic/<similar|artist|album|artists|path>` with the key from its
-settings (`Authorization: Bearer …`) and hands the answer back – the answers are made in `app/sonic.py`. As
+settings (`Authorization: Bearer …`) – for similar songs, an artist or an album with the account that asks (`user`,
+Navidrome 0.65 or later) – and hands the answer back; the answers are made in `app/sonic.py`. As
 Navidrome's scrobbler it passes every play on (`POST /api/sonic/listen`: start, play, the players' reports –
 `app/listen.py`); Navidrome does that only for the users assigned to the plugin (`users` permission).
 

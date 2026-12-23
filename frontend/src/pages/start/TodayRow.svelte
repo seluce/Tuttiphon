@@ -22,7 +22,7 @@
       <div class="min-w-0">
         <b class="ell block">{plName(p)}</b>
         <div class="muted small ell">
-          {st.count != null ? `${plural(st.count, 'song', 'songs')} · ${(st.topArtists || []).slice(0, 3).map((a) => a[0]).join(', ')}` : '…'}
+          {st.count === null ? '–' : st.count !== undefined ? `${plural(st.count, 'song', 'songs')} · ${(st.topArtists || []).slice(0, 3).map((a) => a[0]).join(', ')}` : '…'}
         </div>
       </div>
     </a>

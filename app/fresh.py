@@ -54,7 +54,7 @@ def _fits(cfg, playlist):
     if not (rules.person_of(cfg, playlist) or {}).get("user"):
         return False
     filters = _vibe(cfg, playlist).get("filters") or {}
-    return not (playlist.get("hits") or playlist.get("fav") or playlist.get("notPlayedDays")
+    return not (playlist.get("hits") or playlist.get("fav") or playlist.get("notPlayedDays") or playlist.get("heard")
                 or playlist.get("rules") is not None
                 or any(filters.get(k) for k in ("minRating", "loved", "notPlayedDays")))
 
@@ -251,6 +251,18 @@ def grows(cfg, playlist):
     return playlist.get("weeklyNew") is not False and can_grow(cfg, playlist)
 
 
+def chooses(cfg, playlist, today=None):
+    """Would writing this smart playlist now go by what its account plays: the albums of a new week (albums()) or the bands
+    it likes ("New from the favorite bands")?"""
+    from . import mixer
+    if playlist.get("fav"):
+        return True
+    saved = mixer._load_state().get(playlist.get("id")) or {}
+    return grows(cfg, playlist) and not (
+        saved.get("day") == mixer.period_start("week", today).isoformat() and isinstance(saved.get("fresh"), list)
+        and saved.get("key") == mixer.settings_key(cfg, playlist))
+
+
 def albums(cfg, playlist, ctx, rules_, min_rating):
     """Names of the albums whose songs never played join a smart playlist this week, whatever their stars – about half as
     many songs as it has already, so about every third one. rules_: the playlist's rules without the rating. The ones
@@ -267,11 +279,12 @@ def albums(cfg, playlist, ctx, rules_, min_rating):
     if saved.get("day") != week and _names(saved.get("fresh")):
         past = (past + [_names(saved["fresh"])])[-PAST_WEEKS:]
     from .ml import lib_key
-    memo = (playlist["id"], week, key, lib_key(ctx.lib), json.dumps(rules_, sort_keys=True, default=str), min_rating)
+    plib = mixer.person_lib(cfg, playlist, ctx.lib)
+    memo = (playlist["id"], week, key, lib_key(ctx.lib), lib_key(plib), json.dumps(rules_, sort_keys=True, default=str), min_rating)
     with _lock:
         names = _memo.get(memo)
     if names is None:
-        names = _choose(cfg, playlist, ctx, rules_, min_rating, week, {x for names in past for x in names})
+        names = _choose(cfg, playlist, ctx, plib, rules_, min_rating, week, {x for names in past for x in names})
         with _lock:
             if len(_memo) > 200:
                 _memo.clear()
@@ -285,9 +298,8 @@ def _names(x):
     return [n for n in x if isinstance(n, str) and n] if isinstance(x, list) else []
 
 
-def _choose(cfg, playlist, ctx, rules_, min_rating, week, past):
+def _choose(cfg, playlist, ctx, plib, rules_, min_rating, week, past):
     from . import mixer, rules, taste
-    plib = mixer.person_lib(cfg, playlist, ctx.lib)
     played = heard(cfg, playlist, plib, ctx.today)
     if len(played) < KNOWN_MIN:
         return []
@@ -324,9 +336,10 @@ def _choose(cfg, playlist, ctx, rules_, min_rating, week, past):
     return sorted(out)
 
 
-def rule(names):
+def rule(names, lib=None):
     """The rule for these albums: never played by the playlist's owner – Navidrome checks that itself."""
-    return {"all": [{"is": {"playcount": 0}}, {"any": [{"is": {"album": n}} for n in names]}]}
+    from . import rules
+    return {"all": [{"is": {"playcount": 0}}, {"any": [rules.is_album(lib, n) for n in names]}]}
 
 
 def remember(cfg, playlist, ctx):

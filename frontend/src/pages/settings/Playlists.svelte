@@ -56,7 +56,7 @@
       onchange={(v) => { s.hitsShare = Number(v); changed() }} />
   </Row>
   <Row label={t('Name pattern')} hint={t('{welt} is replaced by the music world, {stil} by the vibe.')}>
-    <input class="input w-[220px]" value={s.namePattern} onchange={setPattern} />
+    <input class="input w-[220px]" value={s.namePattern} onchange={setPattern} aria-label={t('Name pattern')} />
   </Row>
   <Field label={t('Always exclude tracks, e.g. live recordings or karaoke')}>
     <ChipEditor items={s.excludeTitles} />

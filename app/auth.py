@@ -17,11 +17,11 @@ import secrets
 import threading
 import time
 
-from . import localadmin
+from . import events, localadmin
 from .config import apply_changes as config_changes
-from .config import (STATE_DIR, load_config, load_env, load_to_write, pass_key, read_text, save_env, update_config,
-                     user_password, write_atomic)
-from .i18n import _
+from .config import (STATE_DIR, load_config, load_env, load_to_write, pass_key, read_text, recently_deleted, save_env,
+                     update_config, user_password, write_atomic)
+from .i18n import _, _s, said
 from .navidrome import Navidrome, NavidromeError
 
 SESSION_DAYS = 90   # a session ends that many days after Tuttiphon was last used with it
@@ -202,16 +202,16 @@ def end_session(token):
 USERS_FILE = STATE_DIR / "navidrome_users.json"
 
 
-def navidrome_users(force=False):
+def navidrome_users(force=False, quick=False):
     """[{name, admin, fullName}] – cached for 10 minutes (via the admin access). If Navidrome is not reachable or does
     not answer within USERS_WAIT seconds, the last state applies – also across a restart (state/navidrome_users.json), so
-    admins do not suddenly count as users then."""
+    admins do not suddenly count as users then. force: ask now – quick: as briefly as a page may (playlists.quick_api())."""
     if force:
-        return _ask_users()
+        return _ask_users(quick)
     with _ulock:
-        if _users["list"] and time.time() - _users["at"] < 600:
+        if _users["list"] and 0 <= time.time() - _users["at"] < 600:   # in the future: the clock was wrong then
             return _users["list"]
-        if time.time() - _users.get("failed", 0) < 60:
+        if 0 <= time.time() - _users.get("failed", 0) < 60:
             return _users["list"]   # just failed: do not ask again with every request
         _known_users()
         asking = _users.get("asking")
@@ -236,11 +236,11 @@ def _known_users():
             pass
 
 
-def _ask_users():
+def _ask_users(quick=False):
     try:
-        from .playlists import native_api
+        from .playlists import native_api, quick_users
         lst = [{"name": u["userName"], "admin": bool(u.get("isAdmin")), "fullName": u.get("name") or u["userName"]}
-               for u in native_api(load_env()).users()]
+               for u in (quick_users(load_env()) if quick else native_api(load_env()).users())]
     except Exception:   # noqa: BLE001 – Navidrome gone, timeout, restart, broken answer: last state
         with _ulock:
             _users["failed"] = time.time()
@@ -396,11 +396,19 @@ def password_rejected(user):
     return isinstance(entry, dict) and entry.get("ok") is False
 
 
+def noted_accounts():
+    """The accounts (lower case) of which it is known whether their stored password works."""
+    return list(_pw_state())
+
+
 def note_password(user, ok):
     """Remember that the stored password of this account works (True) or that Navidrome rejected it (False);
     ok=None forgets it (a new password was entered and has not been tried yet)."""
     if not user or user == NOTFALL:
         return
+    if ok is not False:
+        from . import stats
+        stats.accepted(user)
     low = user.lower()
     with _pw_lock:
         try:
@@ -413,7 +421,7 @@ def note_password(user, ok):
                 return
             data.pop(low)
             _pw["checking"].pop(low, None)
-        elif old.get("ok") is ok and time.time() - old.get("at", 0) < CHECK_EVERY / 2:
+        elif old.get("ok") is ok and 0 <= time.time() - old.get("at", 0) < CHECK_EVERY / 2:
             return   # nothing new – spare the file
         else:
             data[low] = {"ok": bool(ok), "at": int(time.time())}
@@ -434,7 +442,8 @@ def check_password_soon(user, env=None):
     now = time.time()
     with _pw_lock:
         entry = _pw_state().get(low) if isinstance(_pw_state().get(low), dict) else {}
-        if now - max(entry.get("at", 0), _pw["checking"].get(low, 0)) < CHECK_EVERY:
+        times = (entry.get("at", 0), _pw["checking"].get(low, 0))
+        if any(0 <= now - t < CHECK_EVERY for t in times):   # one in the future: the clock was wrong then
             return
         _pw["checking"][low] = now
 
@@ -479,7 +488,11 @@ def login(username, password, remember=True):
         raise LoginError(_("Tuttiphon is not enabled for this account – please ask the administrator."))
     if remember and canonical.lower() != (env.get("NAV_ADMIN_USER") or "").lower():
         if env.get(pass_key(canonical)) != password:   # for personal stars, statistics and the person's own view
-            save_env({pass_key(canonical): password})
+            try:
+                save_env({pass_key(canonical): password})
+            except (OSError, ValueError) as e:   # an extra: never a reason to refuse a correct sign-in
+                events.say(_s("⚠ The password of {user} could not be stored for statistics and stars: {error}",
+                              user=events.clean(canonical, keep_lines=False), error=said(e)))
     if user_password(load_env(), canonical) == password:   # the stored password has just worked
         note_password(canonical, True)
 
@@ -577,13 +590,28 @@ def apply_changes(cfg, changes, m):
 
 
 PERSON_FIELDS = ("name", "icon", "color", "prefix", "likes", "dislikes", "clean", "push", "tasteExclude", "newEvery")
+RULE_FIELDS = ("rules", "rulesOp", "rulesExtra", "sortRaw")   # the rules of a handmade playlist taken over unchanged
 # playlist fields that only the server or an administrator sets (handmade playlists taken over)
-SERVER_PLAYLIST_FIELDS = ("rules", "rulesExtra", "sortRaw", "takeover", "originalName")
+SERVER_PLAYLIST_FIELDS = (*RULE_FIELDS, "takeover", "originalName")
 PUBLIC_PERSON_FIELDS = ("id", "name", "icon", "color", "prefix", "family")
 USER_SETTINGS = ("autoApply", "namePattern", "allName", "limit", "minDuration", "allMinRating", "seasonRest",
                  "familyEdit")
 # what one account may create at most – every playlist is computed for everyone's pages and every run
 MAX_USER_PLAYLISTS = 200
+# … and what all of it (person, playlists, hidden suggestions) may take up in config.json, in characters – fields
+# Tuttiphon does not know included: everyone's every request copies the configuration
+MAX_USER_SIZE = 2_000_000
+
+
+def keep_known_rules(playlist, cfg, m=None):
+    """What a user sends for a new playlist or for the preview: the fields only the server sets go. The rules of a
+    taken-over playlist come back if a stored one this account may see has exactly the same – then it is a copy of it
+    (“Duplicate”, “Copy for me”) or that playlist itself. Changes `playlist`."""
+    known = next((p for p in cfg["playlists"] if p.get("rules") is not None and visible_playlist(p, cfg, m)
+                  and all(p.get(k) == playlist.get(k) for k in RULE_FIELDS)), {})
+    for k in SERVER_PLAYLIST_FIELDS:
+        playlist.pop(k, None)
+    playlist.update({k: known[k] for k in (*RULE_FIELDS, "originalName") if k in known})
 
 
 def merge_user_changes(current_cfg, incoming, m):
@@ -619,7 +647,9 @@ def merge_user_changes(current_cfg, incoming, m):
     m = {**m, "own": own}
     mine = editable_persons(out, m)
     cur_pl = {p["id"]: p for p in out["playlists"]}
-    inc_list = incoming.get("playlists") if isinstance(incoming.get("playlists"), list) else []
+    inc_list = incoming.get("playlists")
+    if not isinstance(inc_list, list):   # missing: unchanged
+        inc_list = out["playlists"]
     inc_pl = {p["id"]: p for p in inc_list if isinstance(p, dict) and p.get("id")}
     result = []
     for p in out["playlists"]:   # existing ones in their order
@@ -637,18 +667,24 @@ def merge_user_changes(current_cfg, incoming, m):
             result.append(new)
         else:
             result.append(p)   # giving it away to someone else's person is not possible
-    for pid, new in inc_pl.items():   # new ones
+    before_deletion = {}
+    for pid, new in inc_pl.items():   # new ones – or brought back by “Undo”
         if pid not in cur_pl and new.get("person") in mine:
-            for k in SERVER_PLAYLIST_FIELDS:   # only the server creates takeovers of handmade playlists (administrator)
-                new.pop(k, None)
+            keep_known_rules(new, current_cfg, m)   # only the server creates takeovers of handmade playlists (administrator)
+            old = recently_deleted(pid)
+            if old and old.get("person") in mine:   # (its person, not the one sent: the rules of others stay theirs)
+                before_deletion[pid] = old
+                new.update({k: old[k] for k in SERVER_PLAYLIST_FIELDS if k in old})
             result.append(new)
     family = family_id(out)
     persons = {p["id"] for p in out["personen"]}
     for p in result:   # “What everyone likes”: the family's only, its members are people (not the family itself)
         if p.get("person") in mine and isinstance(p.get("together"), list):
             # a user only adds or removes themselves – other people's taste and 1-star songs only with their consent
-            others = [x for x in ((cur_pl.get(p["id"]) or {}).get("together") or []) if x != own]
-            p["together"] = others + ([own] if own and own in p["together"] else [])
+            # (in the stored order: another one would put the mix together anew, mixer.settings_key())
+            known = (cur_pl.get(p["id"]) or before_deletion.get(p["id"]) or {}).get("together") or []
+            joins = bool(own) and own in p["together"]
+            p["together"] = [x for x in known if x != own or joins] + ([own] if joins and own not in known else [])
             p["together"] = [x for x in p["together"] if x in persons and x != family] if p.get("person") == family else []
             if len(p["together"]) < 2:
                 p.pop("together")
@@ -663,10 +699,17 @@ def merge_user_changes(current_cfg, incoming, m):
         raise ValueError(_("You can have at most {n} playlists – please delete some you no longer listen to (also from "
                            "the trash).", n=MAX_USER_PLAYLISTS))
     out["playlists"] = result
+
+    def size(cfg):   # what this account may change
+        return len(json.dumps([[p for p in cfg["personen"] if p["id"] in mine],
+                               [p for p in cfg["playlists"] if p.get("person") in mine],
+                               (cfg.get("accounts") or {}).get(user)], ensure_ascii=False))
     acc = out.setdefault("accounts", {}).setdefault(user, {})
     for k in ("dismissed", "ignored"):
         if isinstance(incoming.get(k), list):
             acc[k] = [x for x in incoming[k] if isinstance(x, str)][-500:]
     from .config import stamp_dismissed
     stamp_dismissed(acc, acc.get("dismissedAt"))
+    if size(out) > max(MAX_USER_SIZE, size(current_cfg)):   # as above: less than before always works
+        raise ValueError(_("Request too large"))
     return out

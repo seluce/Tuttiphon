@@ -12,8 +12,8 @@
   import { toast, confirmDialog } from '../../lib/overlay.svelte.js'
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
-  import { fmt } from '../../lib/format.js'
-  import { t } from '../../lib/i18n.svelte.js'
+  import { fmt, plural } from '../../lib/format.js'
+  import { t, tn } from '../../lib/i18n.svelte.js'
   import { pwOk, starAccounts, getsStars, toggleStars } from '../personen/shared.js'
 
   const DEFAULTS = [10000, 100000, 300000, 600000, 850000]
@@ -94,7 +94,7 @@
     {:else}
       <div class="sbars">
         {#each per as n, k (k)}
-          <div class="sbar" title={t('{k} stars: {n} songs · {pct}%', { k, n: fmt(n), pct: Math.round(n / total * 100) })}>
+          <div class="sbar" title={t('{stars}: {songs} · {pct}%', { stars: plural(k, 'star', 'stars'), songs: plural(n, 'song', 'songs'), pct: Math.round(n / total * 100) })}>
             <span class="k">{k ? '★'.repeat(k) : t('no stars')}</span>
             <div class="tr"><i style:width="{Math.max(1.5, n / max * 100)}%"></i></div>
             <span class="n">{Math.round(n / total * 100)} %</span>
@@ -104,7 +104,7 @@
       <p class="hint mt-2">{hist.notFound
         ? t('This is how {n} songs with a known Deezer rank are distributed; {missing} were not found on Deezer.', { n: fmt(ranked), missing: fmt(hist.notFound) })
         : t('This is how {n} songs with a known Deezer rank are distributed.', { n: fmt(ranked) })}{#if hist.listenbrainz}
-        {' '}{t('{n} of them were rated by their ListenBrainz listeners.', { n: fmt(hist.listenbrainz) })}{/if}</p>
+        {' '}{tn(hist.listenbrainz, '{n} of them was rated by its ListenBrainz listeners.', '{n} of them were rated by their ListenBrainz listeners.')}{/if}</p>
     {/if}
   </div>
   <div class="btns">

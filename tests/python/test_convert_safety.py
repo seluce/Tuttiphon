@@ -3,19 +3,26 @@ test: a FLAC with zeros in the middle, a cut-off WAV, a FLAC with decoding error
 converts nothing; ALAC → AAC never loses the song; an interrupted move to the archive is finished in the next run; the
 archive must lie outside the music folder; tags from WAV/AIFF arrive in AAC; the front cover is embedded into Opus and
 cover.jpg is only written for a folder with one album; two originals with the same name are left alone; existing
-archive folders keep their permissions. Needs ffmpeg and mutagen."""
+archive folders keep their permissions; no room in the archive converts nothing; before an original is deleted its copy
+is on the disk; canceling, a failed rename, links and long names leave nothing behind and nobody without the song; an
+ffmpeg that hangs is ended; an .m4a with ReplayGain is still told apart as ALAC or AAC.
+Tags and covers: test_convert_tags.py. Needs ffmpeg and mutagen."""
 from tests.python import env  # noqa: F401  (before app.*)
 
 import base64
+import contextlib
 import errno
+import fcntl
 import os
 import shutil
+import signal
 import subprocess
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from app import config, opus
+from app import config, lautstaerke, opus
 from tests.python.factory import base_config
 
 HAVE = bool(shutil.which("ffmpeg")) and opus.mp4_available()
@@ -50,8 +57,8 @@ def tree(root):
     return sorted(str(p.relative_to(root)) for p in Path(root).rglob("*") if p.is_file())
 
 
-@unittest.skipUnless(HAVE, "ffmpeg and mutagen are missing")
-class SafetyTest(unittest.TestCase):
+class ConvertCase(unittest.TestCase):
+    """A music folder and an archive of its own for every test."""
     def setUp(self):
         self.music = env.MUSIC / "Sicher"
         self.archive = env.ROOT / "archiv-sicher"
@@ -66,15 +73,31 @@ class SafetyTest(unittest.TestCase):
             self.addCleanup(p.stop)
         self.log = []
 
-    def run_opus(self, **op):
+    def run_opus(self, stop=None, track=None, files=None, **op):
         cfg = base_config()
         cfg["settings"]["opus"] = {"enabled": True, "formats": ["flac", "wav", "aiff", "alac"], "minAgeMinutes": 0,
                                    "owner": None, **op}
-        return opus.run(cfg, log=self.log.append)
+        self.log.clear()
+        res = opus.run(cfg, log=self.log.append, stop=stop, track=track, files=files)
+        return {"converted": res["converted"], "errors": res["errors"]}
 
     def text(self):
         return "\n".join(self.log)
 
+
+GAIN = {"REPLAYGAIN_TRACK_GAIN": "-6.00 dB", "REPLAYGAIN_TRACK_PEAK": "0.900000"}
+OK, FAILED = {"converted": 1, "errors": 0}, {"converted": 0, "errors": 1}
+
+
+def other_volume():
+    """As if the archive were on another volume (in Docker: a mount of its own): neither renaming nor a second name."""
+    def refused(a, b):
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+    return mock.patch.multiple("app.opus.os", rename=refused, link=refused)
+
+
+@unittest.skipUnless(HAVE, "ffmpeg and mutagen are missing")
+class SafetyTest(ConvertCase):
     # ------------------------------------------------------------ incomplete or damaged originals (H1)
 
     def test_flac_with_zeros_in_the_middle_keeps_the_original(self):
@@ -191,7 +214,261 @@ class SafetyTest(unittest.TestCase):
         self.assertEqual(os.stat(old / "Album").st_mode & 0o777, 0o755)   # created now
         self.assertEqual(tree(self.archive), ["Band/Album/01.flac", "Band/Neu/02.flac"])
 
+    def test_no_room_in_the_archive_converts_nothing(self):
+        src = tone(self.dir / "01.flac", 1)
+        size = src.stat().st_size
+        usage = shutil.disk_usage(self.archive)
+        for free in (0, size, size + opus._Room.RESERVE - 1):
+            with mock.patch("app.opus.shutil.disk_usage", return_value=usage._replace(free=free)):
+                self.assertEqual(self.run_opus(original="archive"), FAILED, self.log)
+            self.assertEqual(tree(self.music), ["Band/Album/01.flac"])   # no Opus twin next to the FLAC
+            self.assertEqual(sum("Not enough space in the archive" in line for line in self.log), 1, self.log)
+        with mock.patch("app.opus.shutil.disk_usage", return_value=usage._replace(free=0)):
+            self.assertEqual(self.run_opus(original="delete"), OK)   # without the archive it needs no room there
+
+    def test_room_counts_the_songs_on_their_way(self):
+        room = opus._Room(self.archive)
+        usage = shutil.disk_usage(self.archive)
+        with mock.patch("app.opus.shutil.disk_usage", return_value=usage._replace(free=room.RESERVE + 100)):
+            self.assertTrue(room.take(60))
+            self.assertFalse(room.take(60))   # the first one is still being copied
+            self.assertTrue(room.take(40))
+            room.give(60)
+            self.assertTrue(room.take(60))
+        with mock.patch("app.opus.shutil.disk_usage", return_value=usage._replace(total=0, free=0)):
+            self.assertTrue(room.take(60))   # a share that does not say how much is free
+
+    def test_a_full_archive_is_tried_once(self):   # a quota does not show in the free space
+        for n in (1, 2, 3):
+            tone(self.dir / f"{n}.flac", 1)
+
+        def full(src, near, tag):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        with other_volume(), mock.patch("app.opus.temp_copy", side_effect=full):
+            self.assertEqual(self.run_opus(original="archive"), {"converted": 0, "errors": 3})
+        self.assertEqual(tree(self.music), [f"Band/Album/{n}.flac" for n in (1, 2, 3)])   # no song twice
+        self.assertEqual(self.run_opus(original="archive"), {"converted": 3, "errors": 0}, self.log)
+
+    # ------------------------------------------------------------ on the disk before the original goes
+
+    def test_copies_are_on_the_disk_before_the_original_is_deleted(self):
+        archived = self.archive / "Band" / "Album" / "01.flac"
+        for mode, codec_name in (("archive", "opus"), ("delete", "opus"), ("archive", "aac"), ("delete", "aac")):
+            for d in (self.music, self.archive):
+                env.clear_dir(d) if d.exists() else None
+            src = tone(self.dir / "01.flac", 1)
+            new = src.with_suffix(".opus" if codec_name == "opus" else ".m4a")
+            synced, missing = set(), []
+            real_fsync, real_unlink = os.fsync, Path.unlink
+
+            def fsync(fd):
+                synced.add(os.fstat(fd).st_ino)
+                return real_fsync(fd)
+
+            def unlink(path, missing_ok=False):
+                if path == src:
+                    missing.append([p.name for p in (new, archived)[:2 if mode == "archive" else 1]
+                                    if p.stat().st_ino not in synced])
+                return real_unlink(path, missing_ok=missing_ok)
+            with self.subTest(mode=mode, codec=codec_name), other_volume(), \
+                    mock.patch("os.fsync", fsync), mock.patch.object(Path, "unlink", unlink):
+                self.assertEqual(self.run_opus(original=mode, codec=codec_name), OK, self.log)
+                self.assertEqual(missing, [[]])   # the original deleted once, nothing only in memory then
+
+    def test_a_share_that_only_flushes_files_opened_for_writing(self):   # SMB: with an older Linux an error, else no effect
+        tone(self.dir / "01.flac", 1)
+        real, flushed = os.fsync, []
+
+        def fsync(fd):
+            if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY:
+                raise PermissionError(errno.EACCES, "Permission denied")
+            flushed.append(fd)
+            return real(fd)
+        with other_volume(), mock.patch("os.fsync", fsync):
+            self.assertEqual(self.run_opus(original="archive"), OK, self.log)
+        self.assertEqual(len(flushed), 2)   # the new file and the copy in the archive
+
+    def test_a_second_name_in_the_archive_is_on_the_disk_before_the_original_is_replaced(self):
+        src = tone(self.dir / "01.m4a", 1, args=("-c:a", "alac"))
+        steps, real_fsync, real_replace = [], os.fsync, os.replace
+
+        def fsync(fd):
+            steps.append(os.fstat(fd).st_ino)
+            return real_fsync(fd)
+
+        def replace(a, b):
+            steps.append(str(b))
+            return real_replace(a, b)
+        with mock.patch("os.fsync", fsync), mock.patch("app.opus.os.replace", replace):
+            self.assertEqual(self.run_opus(codec="aac", original="archive"), OK, self.log)
+        folder = (self.archive / "Band" / "Album").stat().st_ino
+        self.assertIn(folder, steps[:steps.index(str(src))])
+
+    def test_a_copy_that_does_not_reach_the_disk_keeps_the_original(self):
+        src = tone(self.dir / "01.flac", 1)
+        real = os.fsync
+
+        def fsync(fd):   # as NFS reports a full disk: only when the data is really written
+            if os.fstat(fd).st_size == src.stat().st_size:
+                raise OSError(errno.EIO, "Input/output error")
+            return real(fd)
+        with other_volume(), mock.patch("os.fsync", fsync):
+            self.assertEqual(self.run_opus(original="archive"), FAILED, self.log)
+        self.assertEqual(tree(self.music), ["Band/Album/01.flac"])
+        self.assertEqual(tree(self.archive), [])
+        with mock.patch("os.fsync", side_effect=OSError(errno.EIO, "Input/output error")):   # the new file itself
+            self.assertEqual(self.run_opus(original="delete"), FAILED, self.log)
+        self.assertEqual(tree(self.music), ["Band/Album/01.flac"])
+        with mock.patch("os.fsync", side_effect=OSError(errno.EINVAL, "Invalid argument")):   # a share that cannot do it
+            self.assertEqual(self.run_opus(original="delete"), OK, self.log)
+
     # ------------------------------------------------------------ interrupted or failing moves (M1, M2)
+
+    def test_a_failed_rename_leaves_no_temporary_file(self):
+        tone(self.dir / "01.flac", 1)
+        with mock.patch("app.opus.os.replace", side_effect=PermissionError(errno.EACCES, "Permission denied")):
+            self.assertEqual(self.run_opus(original="archive"), FAILED, self.log)
+        self.assertEqual(tree(self.music), ["Band/Album/01.flac"])
+
+    def test_the_new_file_can_be_read_by_everyone(self):
+        """Navidrome may run as another user: also when the permissions cannot be set after renaming (NAS share), or
+        the run was interrupted right there."""
+        new = tone(self.dir / "01.flac", 1).with_suffix(".opus")
+        real = os.chmod
+
+        def refused(path, mode, **more):
+            if Path(path) == new:
+                raise PermissionError(errno.EPERM, "Operation not permitted")
+            return real(path, mode, **more)
+        with mock.patch("app.opus.os.chmod", refused):
+            self.assertEqual(self.run_opus(original="keep"), OK, self.log)
+        self.assertEqual(new.stat().st_mode & 0o777, 0o644)
+        for before, after in ((0o600, 0o644), (0o664, 0o664)):   # left by an interrupted run; set by someone
+            tone(self.dir / "01.flac", 1)
+            os.chmod(new, before)
+            self.assertEqual(self.run_opus(original="delete"), OK, self.log)
+            self.assertEqual(new.stat().st_mode & 0o777, after)
+
+    def test_a_link_to_another_song_is_converted_before_it(self):
+        for mode, jobs in (("archive", 1), ("delete", 3)):
+            with self.subTest(mode=mode):
+                shutil.rmtree(self.music, ignore_errors=True)
+                tone(self.dir / "01.flac", 1)
+                (self.music / "Best").mkdir()
+                (self.music / "Best" / "01.flac").symlink_to("../Band/Album/01.flac")   # comes after Band/ in the list
+                self.assertEqual(self.run_opus(original=mode, jobs=jobs), {"converted": 2, "errors": 0}, self.log)
+                self.assertEqual(sorted(str(p.relative_to(self.music)) for p in self.music.rglob("*.*")),
+                                 ["Band/Album/01.opus", "Best/01.opus"])   # no link that leads nowhere
+                for p in self.music.rglob("*.opus"):
+                    self.assertEqual(codec(p), "opus")
+
+    def test_canceling_says_nothing_about_the_file(self):
+        src = tone(self.dir / "01.flac", 1)
+        self.assertEqual(self.run_opus(original="keep"), OK, self.log)
+        for running, existing in ((1, True), (1, False), (2, False)):   # checking the existing file; converting; checking
+            if not existing:
+                src.with_suffix(".opus").unlink(missing_ok=True)
+            before, stop, seen = tree(self.music), threading.Event(), []
+
+            def track(proc, start):   # like TaskRunner.cancel() while the n-th program is running
+                seen.append(proc) if start else None
+                if start and len(seen) == running:
+                    stop.set()
+                    os.killpg(proc.pid, signal.SIGTERM)
+            with self.subTest(running=running, existing=existing):
+                self.assertEqual(self.run_opus(original="delete", stop=stop, track=track), {"converted": 0, "errors": 0})
+                self.assertEqual(len(seen), running)
+                self.assertNotIn("✕", self.text())
+                self.assertEqual(tree(self.music), before)
+        self.assertEqual(self.run_opus(original="delete"), OK, self.log)
+
+    def test_a_check_ended_from_outside_does_not_blame_the_file(self):
+        tone(self.dir / "01.flac", 1)
+        self.assertEqual(self.run_opus(original="keep"), OK, self.log)
+        res = self.run_opus(original="delete", track=lambda proc, start: os.killpg(proc.pid, signal.SIGKILL) if start else None)
+        self.assertEqual(res, FAILED)
+        self.assertIn("ended from outside", self.text())
+        self.assertNotIn("delete it", self.text())
+        self.assertEqual(tree(self.music), ["Band/Album/01.flac", "Band/Album/01.opus"])
+
+    def test_an_ffmpeg_that_hangs_is_ended(self):
+        tone(self.dir / "01.flac", 0.2)
+        programs = env.ROOT / "ffmpeg-hangs"
+        programs.mkdir()
+        self.addCleanup(shutil.rmtree, programs, True)
+        (programs / "ffmpeg").write_text("#!/bin/sh\nsleep 8\n")   # the shell and its child: the whole group has to go
+        (programs / "ffmpeg").chmod(0o755)
+        seen = []
+        with mock.patch.dict(os.environ, PATH=f"{programs}:{os.environ['PATH']}"), mock.patch("app.opus.ENCODE_LIMIT", 0):
+            res = self.run_opus(original="delete", track=lambda proc, start: seen.append((proc, start)))
+        self.assertEqual(res, FAILED, self.log)
+        self.assertIn("the conversion took too long – the original stays", self.text())
+        self.assertEqual(tree(self.music), ["Band/Album/01.flac"])   # no .part
+        self.assertEqual([start for _p, start in seen], [True, False])
+        self.assertEqual(seen[0][0].returncode, -signal.SIGKILL)
+        self.assertEqual(self.run_opus(original="delete"), OK, self.log)   # the next run tries it again
+
+    def test_a_long_recording_may_take_as_long_as_it_plays(self):
+        tone(self.dir / "01.flac", 20)
+        with mock.patch("app.opus.ENCODE_LIMIT", 0):
+            self.assertEqual(self.run_opus(original="delete"), OK, self.log)
+
+    def test_a_damaged_length_does_not_become_the_limit(self):
+        src = tone(self.dir / "01.flac", 1, args=("-ar", "8000", "-c:a", "flac"))
+        data = bytearray(src.read_bytes())
+        data[21] |= 0x0F   # STREAMINFO: the number of samples (36 bits) – all set: 99 days
+        data[22:26] = b"\xff" * 4
+        src.write_bytes(bytes(data))
+        self.assertGreater(opus.declared_length(src), 99 * 86400)
+        seen = []
+        res = self.run_opus(original="delete", track=lambda proc, start: seen.append(proc))
+        self.assertEqual(res, FAILED, self.log)
+        self.assertIn("length does not match", self.text())
+        self.assertTrue(all(proc.returncode is not None for proc in seen))   # no ffmpeg keeps running on its own
+        self.assertEqual(tree(self.music), ["Band/Album/01.flac"])
+
+    def test_long_names(self):
+        """A name of up to 255 bytes is allowed – the temporary files must not be longer than that."""
+        name = "ü" * 123 + "a"   # 247 bytes
+        self.assertEqual(self.run_opus(original="archive", files=[tone(self.dir / f"{name}.flac", 1)]), OK, self.log)
+        self.assertEqual(tree(self.music), [f"Band/Album/{name}.opus"])
+        self.assertEqual(tree(self.archive), [f"Band/Album/{name}.flac"])
+
+    # ------------------------------------------------------------ more than two channels
+
+    def test_surround_arrangements(self):
+        for layout, channels in (("5.1(side)", 6), ("5.0(side)", 5), ("2.1", 6), ("4.0", 6), ("5.1", 6), ("quad", 4)):
+            tone(self.dir / f"{layout}.wav", args=("-c:a", "pcm_s16le"),
+                 source=f"anoisesrc=d=0.5:r=48000,aformat=channel_layouts={layout}")
+            with self.subTest(layout=layout):
+                self.assertEqual(self.run_opus(original="delete"), OK, self.log)
+                out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=channels", "-of", "csv=p=0",
+                                      str(self.dir / f"{layout}.opus")], capture_output=True, text=True).stdout
+                self.assertEqual(int(out), channels)
+        for source in ("sine=d=0.5", "sine=d=0.5,aformat=channel_layouts=stereo"):
+            self.assertEqual(opus._opus_layout(tone(self.dir / "x.flac", source=source)), [])   # as before
+
+    def test_original_and_new_file_never_lie_there_together_while_copying(self):
+        """Navidrome may scan at any time: it would take the new file for another song, without plays and stars."""
+        src = tone(self.dir / "01.flac", 1)
+        real, seen = opus.temp_copy, []
+
+        def slow(*args):
+            seen.append(tree(self.music))
+            return real(*args)
+        with other_volume(), mock.patch("app.opus.temp_copy", slow):
+            self.assertEqual(self.run_opus(original="archive"), OK, self.log)
+        self.assertEqual([[p for p in t if not p.endswith(".part")] for t in seen], [["Band/Album/01.flac"]])
+        self.assertEqual((tree(self.music), tree(self.archive)), (["Band/Album/01.opus"], ["Band/Album/01.flac"]))
+        # the new file does not get its place: the original stays, and the archive has no copy of it
+        src.with_suffix(".opus").unlink()
+        shutil.rmtree(self.archive / "Band")
+        tone(src, 1)
+        for volume in (other_volume, contextlib.nullcontext):
+            with volume(), mock.patch("app.opus._place", side_effect=PermissionError(errno.EACCES, "Permission denied")):
+                self.assertEqual(self.run_opus(original="archive"), FAILED, self.log)
+            self.assertEqual((tree(self.music), tree(self.archive)), (["Band/Album/01.flac"], []))
+            self.assertNotIn("created", self.text())
 
     def test_alac_to_aac_never_loses_the_song(self):
         src = tone(self.dir / "05 Lied.m4a", args=("-c:a", "alac"), meta={"title": "Lied", "artist": "Band"})
@@ -217,20 +494,16 @@ class SafetyTest(unittest.TestCase):
         original = src.read_bytes()
         real_unlink = Path.unlink
 
-        def cross_device(a, b):
-            raise OSError(errno.EXDEV, "Invalid cross-device link")
-
         def locked(path, missing_ok=False):
             if path == src:
                 raise PermissionError(errno.EACCES, "Permission denied")
             return real_unlink(path, missing_ok=missing_ok)
-        with mock.patch("app.opus.os.rename", side_effect=cross_device), mock.patch.object(Path, "unlink", locked), \
+        with other_volume(), mock.patch.object(Path, "unlink", locked), \
                 mock.patch("app.opus.time.sleep"):
             res = self.run_opus(original="archive")
         self.assertEqual(res["errors"], 1, self.log)
         self.assertEqual(tree(self.music), ["Band/Album/06 Lied.flac", "Band/Album/06 Lied.opus"])
         self.assertEqual(tree(self.archive), ["Band/Album/06 Lied.flac"])   # copied, but the original stayed
-        self.log.clear()
         res = self.run_opus(original="archive")   # next run: the copy in the archive is identical – only remove here
         self.assertEqual((res["converted"], res["errors"]), (1, 0), self.log)
         self.assertEqual(tree(self.music), ["Band/Album/06 Lied.opus"])
@@ -309,7 +582,6 @@ class SafetyTest(unittest.TestCase):
         (self.archive / "Band" / "Album").mkdir(parents=True)
         (self.archive / "Song.flac").rename(self.archive / "Band" / "Album" / "Song.flac")
         tone(self.dir / "Song.opus", seconds=3, args=("-c:a", "libopus"))
-        self.log.clear()
         res = self.run_opus(original="archive")
         self.assertEqual(res["errors"], 1, self.log)
         self.assertIn("belongs to another original (Song.flac in the archive)", self.text())
@@ -321,6 +593,28 @@ class SafetyTest(unittest.TestCase):
         res = self.run_opus(original="delete")
         self.assertEqual(res["errors"], 1, self.log)
         self.assertTrue((self.dir / "Song.flac").exists())
+
+    # ------------------------------------------------------------ .m4a with ReplayGain (the loudness step writes them)
+
+    def test_alac_with_loudness_values_is_converted(self):
+        for target in ("opus", "aac"):
+            with self.subTest(target):
+                src = tone(self.dir / f"{target}.m4a", args=("-c:a", "alac"))
+                lautstaerke.write_tags(src, GAIN)
+                self.assertEqual(self.run_opus(codec=target, files=[src]), OK, self.log)   # folder watch
+                src = tone(self.dir / f"{target} 2.m4a", args=("-c:a", "alac"))
+                lautstaerke.write_tags(src, GAIN)
+                self.assertEqual(self.run_opus(codec=target), OK, self.log)
+                self.assertEqual(self.run_opus(codec=target), {"converted": 0, "errors": 0}, self.log)   # AAC: not again
+        self.assertEqual(tree(self.music), [f"Band/Album/{n}" for n in ("aac 2.m4a", "aac.m4a", "opus 2.opus", "opus.opus")])
+
+    def test_finished_aac_with_loudness_values_is_recognized(self):
+        src = tone(self.dir / "Song.flac")
+        self.assertEqual(self.run_opus(codec="aac", original="keep"), OK, self.log)
+        lautstaerke.write_tags(self.dir / "Song.m4a", GAIN)
+        self.assertTrue(src.exists())   # as if deleting it had failed
+        self.assertEqual(self.run_opus(codec="aac", original="delete"), OK, self.log)
+        self.assertEqual(tree(self.music), ["Band/Album/Song.m4a"])
 
 
 if __name__ == "__main__":

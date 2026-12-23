@@ -65,6 +65,16 @@ class FamilyPlaysTest(unittest.TestCase):
         self.assertEqual([sid for _t, sid in listen.family_moments(since)], ["m1", "m2", "m3", "m4"])
         self.assertEqual({r["id"] for r in listen.family_events(DAY, DAY) if r["k"] == "play"}, {"m1", "m3", "m4"})
 
+    def test_plays_with_the_time_the_song_ended(self):
+        """An app that says when a song starts and when it is over, without reports in between."""
+        t = T0
+        for sid in ["m1", "m2", "m3", "own1", "m3"]:                          # m3 again, later and on its own
+            listen.record("Jonas", "start", sid, position=0, duration=200, cfg=self.cfg, now=t)
+            listen.record("Jonas", "play", sid, t=t + 201, duration=200, cfg=self.cfg, now=t + 201)
+            t += 201
+        self.assertEqual(listen.summary("Jonas", DAY, DAY)[1], {"own1": 1, "m3": 1})
+        self.assertEqual(listen.family_summary(DAY, DAY)[1], {"m1": 1, "m2": 1, "m3": 1})
+
     def test_another_order_stays_the_person_s(self):
         self.play("Jonas", ["m3", "m1", "m5", "m2"])                          # shuffled, an album of the same music
         self.play("Jonas", ["m1", "m2", "x"], start=3000)                     # only two in a row

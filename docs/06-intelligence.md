@@ -18,13 +18,13 @@ mixes use the results and how mixes learn from listening, in [04-playlists.md](0
 | Sound similarity | `app/similar.py` | – (computed from `state/sound_vectors.json`) | mixes, radio, mixes from examples, “More like this”, artist window, classification |
 | Sound map | `app/soundmap.py` | `state/sound_map.json` | warm-up after the start and after runs, page “Sound map” |
 | Similar bands and tags | `app/bandinfo.py`, `app/lastfm.py` | `state/bands.json`, `state/lastfm.json` | step `analyse` |
-| Merging features, classification, radio, “You’re still missing” | `app/classify.py` | – (computed from the files above) | step `analyse`, home page “To review”, Settings → Intelligence |
+| Merging features, classification, radio, “You might still be missing” | `app/classify.py` | – (computed from the files above) | step `analyse`, home page “To review”, Settings → Intelligence |
 | Scene catalog | `app/scenes.py` | `app/scenes.json` (shipped with the program) | music worlds, classification, suggestions |
 | Taste per account | `app/taste.py` | – (plays from Navidrome and `state/plays/`, `state/feedback/`, `state/deezer.json`) | suggestions, mixes, profile, welcome assistant, music world page |
 | Statistics | `app/stats.py` | – (live from Navidrome) | Statistics page |
 | Recap | `app/rueckblick.py` | `state/plays/<account>/` | server start, daily, when viewed |
 | Mixes learn | `app/feedback.py` | `state/mix_history.json`, `state/feedback/` | step `playlists` – described in [04-playlists.md](04-playlists.md#mixes-that-learn-appfeedbackpy) |
-| Lyrics search, kid-safe mode | `app/liedtext.py` | `state/liedtexte.db` | step `scan`, first search, Settings → Lyrics |
+| Lyrics search, kid-safe mode | `app/liedtext.py` | `state/liedtexte.db`, `state/kidsafe.json` | step `scan`, first search, Settings → Lyrics |
 | Automatic music worlds | `app/autowelten.py`, `app/scenes.json` | – (computed from the song list, band tags, AI, lyrics language) | server start, after saving, steps `scan` and `analyse` |
 | Check library | `app/pflege.py` | – (computed from the song list) | Settings → Check library |
 | Same recording twice (audio fingerprints) | `app/fingerprint.py` | `state/fingerprints.json`, `state/fingerprint_matches.json` | step `analyse` (last part), night analysis; shown in Settings → Check library |
@@ -156,7 +156,8 @@ e.g. after a reload, `rules.RELEASED` – are dropped with the next new entry), 
 ([Statistics](#statistics)). Everything that evaluates moods or sound filters reads through this function;
 `rules.apply_sound()` additionally remembers per sound filter which songs fit (up to 64 filters).
 `audio.features()` reads `state/audio.json` only once even when several requests ask at the same time (a lock with a
-second check of the file's time and size).
+second check of the file's time and size). If the file cannot be read for a moment, what is in memory stays, and it is read
+again after 10 seconds at the earliest (`config.READ_AGAIN`) – `ml.py`, `similar.py` and `soundmap.py` do the same.
 
 ### Moods
 
@@ -650,7 +651,7 @@ keep one centroid.
 ### Sound map (`app/soundmap.py`)
 
 The page “Sound map” (`#/karte`, linked from Discover) shows every song with a vector as a dot – what sounds alike
-lies close together, the colour is the song's music world. Projecting 23,000 songs at once (UMAP, t-SNE over all songs)
+lies close together, the color is the song's music world. Projecting 23,000 songs at once (UMAP, t-SNE over all songs)
 is out of reach with the standard library; the map is therefore built in three steps over a few areas:
 
 1. **Areas:** spherical k-means in the centered space – one area per 230 songs (`SONGS_PER_AREA`), 8 … 100. A new map
@@ -668,10 +669,12 @@ is out of reach with the standard library; the map is therefore built in three s
 Coordinates are whole numbers 0 … 10,000 (`SCALE`, the same factor for both axes). **Staying in place:** a later map
 starts from the last one – its area centres in their order (new areas where the songs are farthest from all centres),
 its layout as the t-SNE start (250 steps, no exaggeration) – and is then turned, mirrored, moved and scaled onto the
-old layout (2D Procrustes). Songs analysed after the map was built are placed with the stored centres and layout
+old layout (2D Procrustes). Songs analyzed after the map was built are placed with the stored centres and layout
 without a new map (`current()`, stored again); a new map once the songs with a vector grew by 10 %
 (`REBUILD_GROWTH`). `prepare()` builds in the background, one at a time – called by the warm-up after the start and
-after runs, and by `GET /api/soundmap`, which answers “preparing” until the first map is there.
+after runs, and by `GET /api/soundmap`, which answers “preparing” until the first map is there. A map that cannot be
+saved (disk full) is shown from memory; the server log says so once, and saving is tried again after 10 minutes
+(`RETRY`), as is a drawing that failed. A stored map that cannot be read for a moment is not drawn anew.
 
 Measured on 22,975 songs: a new map 30 s, a later one 10 s (on a busy machine); between the two the songs moved by a
 median of 313 and 90 % by at most 641 of 10,000. `GET /api/soundmap` 0.2 s once the song list is loaded, 1.5 MB as
@@ -691,7 +694,7 @@ OpenSubsonic extension `sonicSimilarity` follow the sound of the own files.
 
 **What may come** (`_pool()`, cached per song list, configuration, worlds and person; the configuration's part of the
 key, `_cfg_key()`, covers worlds, vibes, settings and per person the id, the family flag, kid-safe mode, child profile
-and dislikes): Navidrome does not say who asks, so “All” as for the family – minimum rating 0, without the separate
+and dislikes): “All” for the one asking or listening (below), otherwise as for the family – minimum rating 0, without the separate
 worlds, without its dislikes, without live recordings and the like (`excludeTitles`, `minDuration`), kid-safe as soon
 as any person is a child profile or has kid-safe mode on – the family's own kid-safe mode (the default for its
 playlists) for the family's answers and on a guess, where the one asking may be the family's shared device; only a
@@ -707,13 +710,21 @@ Christmas song to Christmas songs. The similarities never rise along such an ans
 songs in a row were skipped, the vibe no longer comes first (enough of Christmas); children's music stays children's
 music. Similar songs, artist and album radio; a path only lets the vibes in.
 
+**For the one asking** (`_who()`, `_listener()`): from version 0.65 on Navidrome names the account that asks for similar
+songs, an artist or an album radio (`user` of the question; the plugin's `users` permission) – the answer is for its
+person, sure and live, whoever else is playing. If no person has this account, or it is blocked, it is the family's
+answer – never that of someone who happens to be playing. The `sonicSimilarity` questions (Symfonium's smart queue by sonic
+analysis) and Navidrome 0.64 come without a name; then it is the one listening:
+
 **For the one listening** (`_who()`): the live plays (`app/listen.py`) tell who is playing what. `listen.listener()`
 looks at the day files of all accounts and gives the account, whether it is sure, and whether it is **live** – sure,
 or the only account playing anything right now:
 
 - **sure:** the latest event of exactly one account is the song asked about (for the artist radio a song of the band,
   for an album one of the album) and it is still on – “playing”, “starting” or “paused”; “stopped” and “expired”
-  (the player went quiet without saying so) are over;
+  (the player went quiet without saying so) are over. A play does not say who is listening (`_latest()`): it often comes
+  in the same second as “stopped” or the start of the next song, and from offline phones days later. It only counts as the
+  latest event when no start or report came within the minute before it – from an app that reports nothing but plays;
 - **a guess:** otherwise the one account that played one of these songs in the last 15 minutes (`LISTENER_SONG`), or –
   if none did – the one account whose last event is at most 10 minutes old and still on (`LISTENER_ACTIVE`).
   Accounts whose plays are not kept (no person, blocked) count as playing too (`listen._active`, memory only), so
@@ -750,7 +761,8 @@ radio:
   taste is computed in the background and kept an hour (`_taste_of()`); the first answer goes without;
 - when live, for similar songs also variety between bands (`_variety()`): Symfonium's smart queue asks about every new
   song and takes the most similar – mostly of the same band. From the account's songs of the last hour in order
-  (`listen.sequence()`, the song asked about at the end): after `RUN_MAX` = 2 songs of one band in a row its songs
+  (`listen.sequence()`: every song from its start or first report, its play or “stopped” afterwards does not
+  count again; the song asked about at the end): after `RUN_MAX` = 2 songs of one band in a row its songs
   count only a fifth (`RUN_FACTOR`), so other bands come first; a band heard n times in the last hour counts
   `HOUR_FACTOR`^(n − 1) (0.85);
 - when live, for similar songs the queue **learns in the moment** (`_steer()`): `listen.moment()` reads the account's
@@ -811,7 +823,7 @@ unclear, and `null` when it was unclear and there is no family (“for everyone�
 
 | Question | How |
 |---|---|
-| Similar songs (`similar`) | every song by closeness to its sound (`_closest()`, all vectors at once with `similar.batch()`) within what may come – a song the AI has not analysed yet takes the mean sound of its album, otherwise of its band (`_sound()`); too few or no sound at all: the radio of the band (`classify.radio_artists()`) ordered by `classify.rank_like()` fills up, its similarity always below the last real one |
+| Similar songs (`similar`) | every song by closeness to its sound (`_closest()`, all vectors at once with `similar.batch()`) within what may come – a song the AI has not analyzed yet takes the mean sound of its album, otherwise of its band (`_sound()`); too few or no sound at all: the radio of the band (`classify.radio_artists()`) ordered by `classify.rank_like()` fills up, its similarity always below the last real one |
 | Artist radio (`artist`) | every song by closeness to the band's mean sound (`Index.centroid()`), + 0.1 for bands of its radio (`RADIO_BONUS` – only for the order); the band itself up to a third of the songs; without vectors the radio's bands, shuffled by the day, similarity falling from 0.5 |
 | Album (`album`) | closeness to the mean sound of the album's songs (without vectors on the album: of its band), not from the album itself; without any sound like the artist radio of its band, without the album |
 | Similar bands (`artists`) | `classify.radio_artists()` (similar bands and sound) – only bands with songs that may come for this band (separate worlds only for a band of them), never the band itself, with Navidrome's artist id |
@@ -831,9 +843,13 @@ every recording once (`_Seen`: the same title without “(…)”/“[…]” �
 about the same length, ± 4 s), never the song asked for; similarity clamped to 0–1. An answer of similar songs, artist
 or album radio short of `count` (few bands, little sound) is filled up by `_fill()` from the answer's own candidates –
 the songs that may come for the one listening (view, kid-safe mode and dislikes respected), without the limit per
-band, every recording once, each score at most the one before it (never rising). Otherwise Navidrome would fill up with
-its own picks, which know none of that. Answers are remembered per song
-list, configuration and sound vectors (256 for similar songs).
+band, every recording once, each score at most the one before it (never rising). If those are not enough – a band the band
+knowledge does not know, without a genre and not analyzed yet – `_top_up()` adds other songs that may come (`_kin()` first:
+children's music for a children's song), ordered by `classify.rank_like()`, a few per band, with the lowest score (0.01):
+only when the person the answer is for is kid-safe, a child profile or has dislikes (`_guarded()`). Otherwise the answer
+stays short: Navidrome's other agents may know the band. Navidrome fills up what is missing with its own picks, which know none of that – therefore also up to 500 songs
+(`MAX_SONGS`), the most it asks for; a path and similar bands at most 200 (`MAX_COUNT`). Answers for the family are
+remembered per song list, configuration and sound vectors (256 for similar songs).
 A band is found by Navidrome's artist id or name among all artists and album artists of a song (Navidrome also asks
 for an artist who only takes part); it counts as the main artist of most of those songs (`_artist_songs()`).
 Measured on the development PC with a made-up library of 25,000 songs: the first answer after the song list changed
@@ -887,14 +903,19 @@ band (`ids`), otherwise `""`. Bands the library is still missing link to their p
 its version and the project page, as ListenBrainz and MusicBrainz ask. `_get()` retries twice on HTTP 429/500/502/503/
 504 and on network errors; 404 means “nothing there”. Deezer answers its quota (error code 4) with a pause of 5 s; error
 code 800 means “no data”. A source that fails `GIVE_UP` (5) times in a row is left out for the rest of the run (“⚠
-Deezer does not answer – left out for this run: …”).
+Deezer does not answer – left out for this run: …”), in a run with a time limit already after one failure that took
+`HANGS` (60) seconds – otherwise a source that never answers would use up the time of the other one.
 
 ### Cache and run
 
 `state/bands.json` holds per band `{"t", "src", "mbid", "dz", "tags", "listenbrainz", "deezer"}` and `lastRun`. `src`
 names the sources that answered. An entry is due again after 30 days (`TTL`), and as soon as a source turned on is
 missing from `src` – a source turned on later or one that failed last time; the data of a source that fails stays until
-it answers again. It is saved every 100 bands and at the end.
+it answers again. Until the 30 days are over only the missing source is asked, and the entry keeps its `t`. Bands no
+source has answered for yet come first, so with one source gone for days every run still gets further. If the remembered
+Deezer ID yields no similar bands, the band is searched by name once more – Deezer may have merged the entry with
+another. It is saved every 100 bands and at the end; if that fails (disk full), no further band is asked about, and the
+step ends with a warning. Bands no source answered about count as left for the next run.
 
 The `analyse` step passes all album artists of the library (`rules.artist_stats()`, without “Various Artists”), first
 the bands without a music world, then by song count in descending order – the folder watch only the bands of the new
@@ -980,7 +1001,7 @@ Medieval rock & folk, Classical …). `members(scene)` = typical bands that exis
 until the song list, band knowledge, AI or lyrics index change.
 
 **New worlds** (`candidates()`, `sync()`): A scene becomes a music world if it is not yet linked to any world,
-is not in `dismissed`, at most half of its bands are already in another world (decade worlds do not count here –
+is not in `dismissed`, fewer than half of its bands are already in another world (decade worlds do not count here –
 they overlap with everything) and it yields enough –
 from 4 bands and 60 songs, decade worlds from 5 bands and 80 songs, or from 2 bands and 20 songs if an account with a
 taste profile listens to these bands at least 5% of the time. `sync()` creates it (`new_welt()`, `auto` = today) – at
@@ -1080,14 +1101,19 @@ and these tags together reach a count of at least 40, the vibe is suggested
 (Settings → Intelligence, the first 20; reason “Tags: …”). If the band has no tags, the function
 takes the AI's music styles instead (strength × 100 as the count; reason “Sound: …”).
 
-### Radio and “You’re still missing”
+### Radio and “You might still be missing”
 
 - `radio_artists()` (for radio mixes): seed bands count 10, every similar band in the library with a similarity ≥ 0.12
   its similarity value, and with sound vectors every band that sounds like a seed band (centroid cosine ≥ 0.4) 0.8 ×
   the cosine in addition. If there are no similar bands, the cosine similarity of the vectors from `_vectors()`
   (genres and – with AI – sound styles; > 0.45, half weight) is added for the bands not yet in the list.
-- `missing_artists()` (Discover → “Similar bands you are still missing”, `GET /api/missing`): similar bands (the first 30 per seed band,
-  similarity ≥ 0.2) that are not in the library, by summed similarity. Seed bands are the person's favorite bands
+- What counts as in the library is the same for the radio, the band window, Discover and the bands without a music world
+  (`suggestions()`) (`_band_names()`, once per song list): the name in any case, otherwise the same parts of the name (`artist_parts()`: without accents, punctuation and
+  leading article) – “Guns N' Roses” is “Guns N’ Roses”, “Offspring” is “The Offspring”; the library's spelling is used. The radio
+  takes bands songs are listed under (album artists, on compilations the performer), the band window guests as well.
+- `missing_artists()` (Discover → “You might still be missing”, for users “You might also like – not in your library yet”, `GET /api/missing`): similar bands (the first 30 per seed band,
+  similarity ≥ 0.2) that are not in the library – not even as part of a longer credit (`in_library()`) –, by summed
+  similarity. The band window (`artist_profile()`) leaves out the same ones. Seed bands are the person's favorite bands
   and their most played bands; without either, the twelve bands with the most songs.
 
 ## Taste per account (`app/taste.py`)
@@ -1104,8 +1130,8 @@ stored password (otherwise Tuttiphon does not know the account's plays, favorite
 | 1 star by hand (`feedback.manual_dislikes`) | −3 (dislike) |
 | skipped in mixes (`feedback.factors`) | factor on the weight |
 
-A family mix heard on a person's own account (recognized by its order, `listen._runs()` –
-[04](04-playlists.md#mixes-that-learn-appfeedbackpy)) counts for the family, not the person: `taste.recent_plays()`
+A family mix heard on a person's own account (recognized by its order in the live plays of the Navidrome plugin,
+`listen._runs()` – [04](04-playlists.md#mixes-that-learn-appfeedbackpy)) counts for the family, not the person: `taste.recent_plays()`
 takes its plays off the person's recent plays and play counts and adds them to the family's (`listen.family_shift()`).
 
 Stars set by the Deezer rating (`state/deezer.json`, `u[account]`) only say something about popularity and
@@ -1204,7 +1230,7 @@ the length of their usual morning round and the sound of their mornings
 
 | Step | How |
 |---|---|
-| Moments | Navidrome keeps per account and song only the last play (`played`, UTC). Two sources together, each moment once (song + minute): the account's song list right now (the last play of every song – the clock works from the first day on) and `state/plays/<account>/moments.json`, which every recap snapshot extends with the last play of the songs with new plays (`listenclock.record()`), so a song played again later doesn't erase its earlier moment. With the Navidrome plugin also every play as it happens (`listen.moments()`: a start within the first 15 s of the song or a scrobble, a start and the scrobble of the same song within 10 minutes once) – exact, also several plays of a song a day. A family mix heard on a person's own account is the family's moment (`listen.family_moments()`), not the person's – also not again from Navidrome's `played`. Local time (TZ of the container), the last 42 days (`DAYS`) |
+| Moments | Navidrome keeps per account and song only the last play (`played`, UTC). Two sources together, each moment once (song + minute): the account's song list right now (the last play of every song – the clock works from the first day on) and `state/plays/<account>/moments.json`, which every recap snapshot extends with the last play of the songs with new plays (`listenclock.record()`), so a song played again later doesn't erase its earlier moment. With the Navidrome plugin also every play as it happens (`listen.moments()`: a start within the first 15 s of the song or a scrobble, a start and its scrobble once, also when that carries the time the song ended, as from Navidrome's web player: within 10 minutes or the length of the song plus a minute, `listen.play_until()`) – exact, also several plays of a song a day. A family mix heard on a person's own account is the family's moment (`listen.family_moments()`), not the person's – also not again from Navidrome's `played`. Local time (TZ of the container), the last 42 days (`DAYS`) |
 | Sessions (`sessions()`) | moments less than 20 minutes apart belong together; a session lasts from its first to its last play plus 3.5 minutes |
 | Morning (`morning()`) | a session of at least two songs starting from 05:00 to 09:59; the habit is there with at least 6 such mornings spread over at least 3 calendar weeks. Usual time = median of the first morning session per day (rounded to 5 minutes), usual length = median of the longest morning session per day (15–60 minutes), “weekdays” when at least 80 % of the mornings are Monday to Friday |
 | Sound of the mornings (`morning_taste()`) | the morning songs (weight 1 + ln(1 + plays)) as liked songs for `soundtaste.compute()` – prototypes of the morning sound, scores 0–1 per song; None without sound vectors or with too few morning songs with one |
@@ -1222,11 +1248,11 @@ reference data (two personal accounts, 25,000 songs) the habit shows from the pl
 
 | Part | How |
 |---|---|
-| Sources | `.lrc`, otherwise `.txt` next to the music file (one directory listing per folder) – without timestamps and header lines such as `[ar: …]` (`plain()`); plus lyrics embedded in the file, which `library.real_paths()` reads along from Navidrome's own API (`embedded_text()`) |
-| Updating | `update(lib)`: only new and changed entries (modification time of the file or fingerprint of the embedded text), what has disappeared is dropped. If a folder or file is momentarily unreadable (NAS), the previous entry stays; only what is really missing is forgotten. Only real files up to 512 KB in the music folder, no symlinks. The very first indexing starts in the background (`update_soon()`); with about 18,000 lyrics it takes a few minutes; after that in the `scan` step. The database runs in WAL mode (searches keep reading while indexing runs); creating the tables happens under a lock |
+| Sources | `.lrc`, otherwise `.txt` next to the music file (one directory listing per folder) – without timestamps and header lines such as `[ar: …]` (`plain()`), in UTF-8, UTF-16 with a byte order mark or otherwise the Windows code page (`_decoded()`); plus lyrics embedded in the file, which `library.real_paths()` reads along from Navidrome's own API (`embedded_text()`) |
+| Updating | `update(lib)`: only new and changed entries (modification time of the file or fingerprint of the embedded text), what has disappeared is dropped. If a folder or file is momentarily unreadable or a folder is not there (music folder or a part of it not mounted), or Navidrome lists no songs or no path for one, the previous entry stays; only lyrics missing in an existing folder and songs no longer in the library are forgotten. Only real files up to 512 KB in the music folder, no symlinks. The very first indexing starts in the background (`update_soon()`) – with the first search, or right after the start when someone has kid-safe mode on (e.g. after restoring a backup, `web._rude_songs()`; also when it was interrupted, `liedtext.complete()`, or the index was damaged, `liedtext.damaged()`); with about 18,000 lyrics it takes a few minutes; after that in the `scan` step. The database runs in WAL mode (searches keep reading while indexing runs); creating the tables happens under a lock |
 | Search | `search(q)`: all words must occur, the last one also as a prefix; only from two words or one word with at least five letters. Ranking by `bm25`, literal matches first; per song the line with the most words |
-| Explicit lyrics | `rude()`: one word from `STRONG` (sexual terms, harsh swear words, insults – in all eight languages of the interface) or at least two from `MILD` (such as “Scheiß…”, “shit”, “merde”, “mierda”) – each at the start of a word, so “Marsch” does not count; an entry ending in `!` only as a whole word (Dutch “kut” – not “Kutsche”). Every list is checked on every text, so no entry may begin an ordinary word of another language. The result is stored per song in the index (`files.rude`, language in `files.lang`); when the word lists or the language detection change (`MARKS`, kept as `PRAGMA user_version`), the next `update()` marks every song again from the stored text (`_remark()`) |
-| Kid-safe mode | `derb(allow)`: all explicit songs except the allowed ones (`settings.kinderschutz.allow`), cached until the next change of the index; if the database is briefly locked, the last result applies. `rules.clean_rules()` removes them from the playlists of people with `clean` – together with songs marked as “explicit” in the file ([04](04-playlists.md#playlists-from-listening)) |
+| Explicit lyrics | `rude()`: one word from `STRONG` (sexual terms, harsh swear words, insults – in all eight languages of the interface) or at least two from `MILD` (such as “Scheiß…”, “shit”, “merde”, “mierda”) – each at the start of a word, so “Marsch” does not count; an entry ending in `!` only as a whole word (Dutch “kut” – not “Kutsche”). The entries are regular expressions in which `!` means the end of the word: inflections and prefixes (“verfickt”, “wkurw…”) count too. Spellings with asterisks (“f**k”, “sh#t”) are compared with the plain words in `STARRED` and `STARRED_MILD` (`_starred()`). These lists are checked on every text, so no entry may match an ordinary word of another language. Words that are rude in one language only are in `STRONG_IN` and `MILD_IN` (French “pute”, Italian “troia”) and count where a good part of the text is in it; `NOT_IN` names the ordinary words among the others (Dutch “huren”, Swedish “fick”, the “pussy cat” of the nursery rhymes, “Dominique, nique, nique”) – `_setting()` decides. “Schwanz” and “dick” alone never count. The result is stored per song in the index (`files.rude`, language in `files.lang`); when the word lists or the language detection change (`MARKS`, kept as `PRAGMA user_version`), the next `update()` marks every song again from the stored text (`_remark()`); the new version is kept once `update()` got to its end |
+| Kid-safe mode | `derb(allow)`: all explicit songs except the allowed ones (`settings.kinderschutz.allow`), cached until the next change of the index; if the database is briefly locked, the last result applies. As long as the index is not complete – damaged, not there after restoring a backup, stopped in the middle –, the songs known before count as well (`_keep()`: from memory and `blocked` in `kidsafe.json`). An allowed song that gets a new ID stays allowed (`follow_allowed()`): the permission moves to the song with the same title and band on the same album, otherwise only to the single one that is new. `rules.clean_rules()` removes them from the playlists of people with `clean` – together with songs marked as “explicit” in the file ([04](04-playlists.md#playlists-from-listening)) |
 
 Limits: The detection knows only words, not context – a song about a “Hure” (whore) in a ballad counts
 just like rap. It does not check songs without lyrics. Individual songs can be allowed under Settings → Lyrics.
@@ -1237,7 +1263,7 @@ just like rap. It does not check songs without lyrics. Individual songs can be a
 
 | Check | Rule |
 |---|---|
-| Duplicate in the same album | same title (lowercase, without punctuation), same disc and same length (±3 s) at least twice; the detail names the formats, e.g. “FLAC and OPUS” |
+| Duplicate in the same album | same title (lowercase, without punctuation, in every script; `_norm()`), same disc and same length (±3 s) at least twice; the detail names the formats, e.g. “FLAC and OPUS” |
 | Same song on several albums | same main band, same title without edition suffixes such as “(Remastered 2011)” or “(Single Version)” – “(Playback)”, “(Live)” and remixes remain separate songs –, same length in 5 s steps, on more than one album |
 | Albums without a cover | Navidrome knows no image (`album_meta`) |
 | Albums with gaps | track numbers per disc (1–999, larger ones are usually a year), from 3 present ones; missing numbers up to the highest, at most as many as are present |
@@ -1332,21 +1358,31 @@ Without a password there are no personal statistics for the account (error messa
 personal statistics need one.”) and no recap. The Deezer stars need the same passwords ([05-maintenance.md](05-maintenance.md#accounts-for-the-stars)),
 as do mixes that select by their person's plays and stars (`mixer.person_lib()`, without a password the
 shared list). The family's account gets its password when it is set up (`POST /api/family`), so its statistics, recap
-and mixes work like any account's. The library cache itself is neutral (admin account, average ratings – nobody's view,
+and mixes work like any account's. The library cache itself is neutral (average ratings, no favorites, no plays – nobody's view,
 [04](04-playlists.md#library-cache-applibrarypy)), so `songs_for()` loads every account's own list and keeps it in memory. After
 10 minutes it asks Navidrome whether something happened in the account – newest play, number of favorites and newest one,
 number of songs and newest rating per star level (`_marks()`: seven small requests, about a second) – and reads the
 list again only if so, at the latest after 6 hours (`FULL_AGE`). The one thing this misses until then: plays an app
-delivers later with a time before the newest play. A Navidrome that does not answer these requests as expected gets the
-list read every 10 minutes. `stats.look()` asks the same for the prepared pages while the app is in use: stars and
-favorites renew them right away, plays at most once an hour. The scheduler releases a list nobody has needed for 6 hours, and all but the 8 used
-last (`stats.purge()`, every minute). It lies as an overlay on the
-shared list (`stats.overlay()`) – only songs with different stars, favorites or plays get their own
+delivers later with a time before the newest play. A list noted with a time in the future (the clock was wrong then)
+counts as out of date at once. A Navidrome that does not answer these requests as expected gets the
+list read every 10 minutes. If the list cannot be read right now, `songs_for()` raises `NotRead` – with `old_ok=True` (the
+pages, the taste and the mixes) the one in memory serves instead: a page waits at most 15 s for a small question
+(`navidrome.QUICK`), then no page asks again for a minute or until Navidrome has answered anything
+(`navidrome.silent()`) – for all accounts. A run waits 60 s (`PATIENT`, `navidrome.in_a_run()`) and asks itself even if a
+page has just given up. What was computed without an account's list, because it was not in memory either, is computed
+again once Navidrome answers (`stats.revision()`). A password Navidrome refuses is not tried again for 5 minutes
+(`stats.REFUSED_AGE`; a run asks once itself) – the pages need the list for every playlist, and Navidrome limits sign-ins –,
+unless another one is stored or Navidrome accepts it again (`stats.accepted()`). The counter snapshots of the recap and the Deezer stars never work
+with an old list. `stats.look()` asks the same for the
+prepared pages while the app is in use: stars and favorites renew them right away, plays at most once an hour. The
+scheduler releases a list nobody has needed for 6 hours, and all but the 8 used last after 30 minutes (`stats.purge()`, every
+minute; with more people the pages would otherwise read the lists again with every visit). It
+lies as an overlay on the shared list (`stats.overlay()`) – only songs with different stars, favorites or plays get their own
 entry. If the account sees the same songs in the same order as the shared list (the normal case), the list also
 shares the shared list's account-independent caches (`rules.Library.share_with()`): the evaluated rules of music
 worlds, vibes and exclusions, the value index, the sound features and the sound index are computed once, not once per
 account – only rules on stars, favorites and plays (and “in the last n days”) are evaluated per account. Per account
-that is about 10–20 MB (measured with 25,000 songs, 30 % of them with other values) and under a second to set up.
+that is about 10–20 MB (measured with 25,000 songs, 30 % of them rated or played) and under a second to set up.
 
 ### What is computed
 
@@ -1359,7 +1395,7 @@ that is about 10–20 MB (measured with 25,000 songs, 30 % of them with other va
 | `recent` | the 20 most recently played songs |
 | `welten` | per music world: plays, songs, never played (without person, rating and length filters) |
 | `decades`, `genres` | plays per decade (from 1950) and the 10 most frequent genres |
-| `forgotten` | “Forgotten favorites”: favorites or played songs with ≥ 4 stars, not played for over 90 days (or never); favorites first, count and 12 examples |
+| `forgotten` | “Forgotten favorites”: favorites or played songs with ≥ 4 stars, not played for over 90 days (or never); favorites first, count and 12 examples. “Create as playlist” makes a smart playlist by the same rule (`minRating` 4, `heard`, `notPlayedDays` 90, [Playlist entry](04-playlists.md#playlist-entry)); as in every playlist, separate worlds, disliked bands and live versions stay out |
 | `neverPlayed` | songs without a play |
 
 Users only get the statistics and recap of their own person and of the family (`_own_person()`).
@@ -1374,20 +1410,24 @@ per day**. From this come “Played this week” on the home page and the recap 
 `snapshot(user, songs)` compares the current counters with the last state:
 
 - The very first time, only the state is remembered (`since`); counting starts from then on.
-- After that, every increment goes into the file of the **listening day**: time of the snapshot minus 6 hours. An
-  increment detected at 05:30 thus belongs to the previous day.
+- After that, every increment goes into the file of the **listening day**: the middle between the previous and this
+  snapshot, minus 4 hours (`DAY_SHIFT`: what is played until 04:00 counts for the day before). An increment detected at
+  05:30 thus belongs to the previous day, also when the snapshot before it was taken in the evening. If the previous
+  snapshot is more than a year ago or in the future, the clock was wrong then or is now: the time these songs were played
+  last (`played`) minus 6 hours counts.
 - Songs whose counter rises from 0 go into `first.json` with this day (“newly discovered”).
-- Then the new state is remembered. If a counter drops, no negative entry is created. A song missing from the list (its
-  folder was not mounted while Navidrome scanned) keeps its last counter – otherwise all of its plays would count as new
-  once it is back.
+- Then the new state is remembered. It is written completely before a play is counted (`baseline.next.json`) and takes
+  effect last, with a rename – a full disk doesn't count the same plays again with every attempt. If a counter drops, no
+  negative entry is created. A song missing from the list (its folder was not mounted while Navidrome scanned) keeps its
+  last counter – otherwise all of its plays would count as new once it is back.
 
 Snapshots are taken:
 
 | When | Code |
 |---|---|
-| at server start, for all accounts | `serve()` → `snapshot_all()` |
+| at server start (once Navidrome is connected), for all accounts | `start_schedule()` → `snapshot_all()` |
 | once a day from `settings.dailyAt` (also with `dailyMode: "aus"`), for all accounts | `daily_loop()` → `_plays_snapshot_daily()` |
-| when the recap is requested, if the account's last snapshot is older than 30 minutes | `api_rueckblick()` |
+| when the recap is requested, if the account's last snapshot is older than 30 minutes and Navidrome answers | `api_rueckblick()` |
 
 `snapshot_all()` takes the account of every person (one person per account) and skips accounts without a
 password. With `TUTTIPHON_NO_SCHEDULER=1` the first two are dropped. A PC instance leaves the daily
@@ -1423,16 +1463,20 @@ bands and songs, 8 albums, the strongest day, plays per weekday (`weekdays`, Mon
 hour of the day, `listenclock.year_hours()`): the moments of the listening clock only reach back 120 days, so
 `snapshot_all()` adds the finished days of every account once a day to `hours-<YYYY>.json`
 (`listenclock.keep_hours()` – after the first time only the days since the last one counted; accounts without a
-password with the plugin's plays only); the recap adds today and the days not counted yet from the moments.
+password with the plugin's plays only; if the song list of an account with a password cannot be read just now, its last
+30 days wait for the next time); the recap adds today and the days not counted yet from the moments.
 
 ### Limits
 
-- The listening day results from the time of the snapshot minus 6 hours, not from the actual time of the
-  play. Someone who listens in the afternoon and opens the recap in the evening sees the plays on the same day; without a request
-  they are only counted at the next snapshot – with the daily one at 05:30, i.e. for the previous day.
+- The listening day results from the times of the two snapshots around the play (their middle minus 4 hours), not from
+  the actual time of the play. Someone who listens in the afternoon and opens the recap in the evening sees the plays on
+  the same day; without a request they are only counted at the next snapshot – with the daily one at 05:30, i.e. for the
+  previous day.
 - Counting only starts with an account's first snapshot; earlier plays are missing from the recap (the statistics
   include them).
-- If Tuttiphon does not run for several days, all plays of that time fall on one day.
+- If Tuttiphon does not run for several days, all plays of that time fall on one day in the middle of it.
+- Songs that have left the library since still count in the number of plays, the timeline, the strongest day and the
+  weekdays, but not in listening hours, songs, bands and the lists.
 
 ## Settings `settings.analysis`
 

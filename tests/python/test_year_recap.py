@@ -52,6 +52,50 @@ class HoursTest(unittest.TestCase):
         self.assertEqual(sum(json.loads(path.read_text())["hours"]), 3)
 
 
+class DailyRunTest(unittest.TestCase):
+    """The daily snapshot of all accounts (rueckblick.snapshot_all) and the hours of the year."""
+    DAY = dt.datetime.now().replace(minute=0, second=0, microsecond=0) - dt.timedelta(days=1)   # yesterday
+
+    def setUp(self):
+        shutil.rmtree(rueckblick._dir(USER), ignore_errors=True)
+        self.addCleanup(shutil.rmtree, rueckblick._dir(USER), ignore_errors=True)
+        self.cfg = base_config()
+        self.cfg["personen"] = [{**self.cfg["personen"][1], "user": USER}]
+
+    @staticmethod
+    def played(sid, at, plays=1):
+        return song(sid, plays=plays, played=at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    def daily(self, songs_for, password):
+        with mock.patch("app.stats.songs_for", songs_for), \
+                mock.patch.object(rueckblick, "user_password", lambda env, user: password):
+            rueckblick.snapshot_all(self.cfg, Library([]))
+
+    @staticmethod
+    def away(user, base):
+        raise ValueError("Navidrome not reachable")
+
+    def test_a_day_waits_for_the_song_list_while_navidrome_is_away(self):
+        morning, evening = self.DAY.replace(hour=8), self.DAY.replace(hour=20)
+        rueckblick.snapshot(USER, [], morning - dt.timedelta(days=1))
+        songs = [self.played("m", morning)]
+        rueckblick.snapshot(USER, songs, self.DAY.replace(hour=12))         # the recap was opened at noon
+        songs += [self.played(f"e{k}", evening + dt.timedelta(minutes=4 * k)) for k in range(7)]
+        self.daily(self.away, "secret")
+        self.daily(lambda user, base: Library(songs), "secret")            # an hour later it is back
+        days, hours = listenclock._hours_kept(USER, self.DAY.year)
+        self.assertEqual((days, hours[8], hours[20]), ({self.DAY.date().isoformat()}, 1, 7))
+
+    def test_a_list_that_never_comes_does_not_hold_up_the_hours_for_good(self):
+        """The stored password is no longer right: the plays from the plugin still count before they are removed."""
+        old, new = self.DAY.replace(hour=8) - dt.timedelta(days=40), self.DAY.replace(hour=9)
+        listenclock.record(USER, [self.played("a", old), self.played("b", new)], {"a", "b"})
+        self.daily(self.away, "outdated")
+        self.assertEqual(listenclock._hours_kept(USER, old.year)[0], {old.date().isoformat()})
+        self.daily(self.away, None)                                         # no password: nothing to wait for
+        self.assertIn(new.date().isoformat(), listenclock._hours_kept(USER, new.year)[0])
+
+
 class WeekdaysTest(unittest.TestCase):
     def setUp(self):
         folder = rueckblick._dir(USER)
@@ -71,6 +115,15 @@ class WeekdaysTest(unittest.TestCase):
             got = web._recap(cfg, self.lib, [], person, "jahr", 2025)
         self.assertEqual((len(got["hours"]), got["person"]), (24, "x"))
         self.assertNotIn("hours", web._recap(cfg, self.lib, [], person, "woche", None))
+
+    def test_plays_of_songs_that_left_the_library(self):
+        (rueckblick._dir(USER) / "2025-10-21.json").write_text(json.dumps({"gone": 40, "s1": 1}))
+        out = rueckblick.summary(base_config(), self.lib, USER, "jahr", 2025)
+        self.assertEqual(out["totals"]["plays"], 46)                       # as in the timeline
+        self.assertEqual(sum(x["n"] for x in out["series"]), 46)
+        self.assertEqual((out["busiest"]["plays"], out["totals"]["songs"], out["topSongs"][0]["plays"]), (41, 1, 6))
+        out = rueckblick.summary(base_config(), Library([]), USER, "jahr", 2025)
+        self.assertEqual((out["totals"]["plays"], out["topArtists"], out["topSongs"]), (46, [], []))
 
 
 class YearMessageTest(unittest.TestCase):

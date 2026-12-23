@@ -89,7 +89,7 @@ Every song is listened to – locally, at night, gently on a few cores:
   radio, "sounds like these bands", and to sort new bands into the right music world. The **sound journey** in the
   song window leads from one song to another in 25 steps, each a little more like the destination. A **mix from
   examples** sounds like the songs you pick – and not like the ones you rule out – and renews itself.
-- **Sound map**: the whole library on one surface, every song a dot in the colour of its music world – what sounds
+- **Sound map**: the whole library on one surface, every song a dot in the color of its music world – what sounds
   alike lies close together. Tap a dot to listen, find a band or song, light up what you listen to, or draw a line
   around an area and keep it as a mix that renews itself every week.
 - **Navidrome plugin**: with it, Navidrome asks Tuttiphon – Instant Mix, song and artist radio, "similar songs" and
@@ -121,7 +121,7 @@ guides walk through each task right on the page.
 
 ## Housekeeping
 
-- **Update everything** in one go – convert, lyrics, understand music, write playlists, scan, rate – or let the
+- **Update everything** in one go – convert, lyrics, covers, understand music, write playlists, scan, rate – or let the
   **folder watch** do it whenever new music lands (e.g. from Lidarr).
 - **Check library**: the same recording stored twice (found by **audio fingerprints**, across formats and albums),
   duplicates in an album, albums without a cover or with gaps, very short files, songs without a genre.

@@ -150,7 +150,7 @@ def suggestions(cfg, lib, ctx=None, min_songs=3):
     """Bands without a music world -> [{artist, welt, score, why, songs}] (best world per band), sorted by certainty."""
     ctx = ctx or rules.BuildContext(lib)
     vecs, count = _vectors(lib)
-    present = {a.lower(): a for a in count}
+    present = _band_names(lib)[1]
     members = {w["id"]: set(rules.welt_artists(w, ctx)) for w in cfg["welten"]}
     assigned = set().union(*members.values()) if members else set()
     excluded = {a for w in cfg["welten"] for a in w.get("excludedArtists", [])}
@@ -174,8 +174,7 @@ def suggestions(cfg, lib, ctx=None, min_songs=3):
     for artist, n in count.items():
         if artist in assigned or artist in excluded or n < min_songs or artist in ("Various Artists", ""):
             continue
-        sim = [(present.get(s.lower()), m) for s, m in (bandinfo.artist(artist) or {}).get("similar", [])]
-        sim = [(s, m) for s, m in sim if s]
+        sim = [(s, m) for s, m in _similar_here(artist, present).items() if s != artist and s in count]
         mine = cents.get(artist)
         mine = mine[0] if mine and mine[1] >= 3 else None   # the band's sound: from 3 analyzed songs
         best = None
@@ -277,10 +276,10 @@ def new_artists(lib, days=NEW_DAYS, today=None):
 
 
 def auto_assign(cfg, lib, threshold=0.7, log=print, dry_run=False, new_only=False):
-    """Add confident matches straight to the music world (cfg – inside update_config). -> list of assignments; once
-    the configuration is saved, remember() them. Each band at most once: whoever removes an automatically classified
-    band again does not get it back. new_only: only bands that are new in the library (Lidarr) – older ones stay
-    suggestions under "to review"."""
+    """Add confident matches straight to the music world (in cfg, a copy: this takes a while). -> list of assignments;
+    assign() them to the current configuration and, once that is saved, remember() them. Each band at most once: whoever
+    removes an automatically classified band again does not get it back. new_only: only bands that are new in the library
+    (Lidarr) – older ones stay suggestions under "to review"."""
     done = auto_log(write=not dry_run)
     fresh = new_artists(lib) if new_only else None
     made = []
@@ -294,6 +293,17 @@ def auto_assign(cfg, lib, threshold=0.7, log=print, dry_run=False, new_only=Fals
             w.setdefault("artists", []).append(s["artist"])
         made.append(s)
         log(f"  ✓ {s['artist']} → {w['name']} ({int(s['score'] * 100)} %, {s['why']})")
+    return made
+
+
+def assign(cfg, found):
+    """Take assignments of auto_assign() over into the current configuration (inside update_config) -> those that still
+    fit: the music world is there, and nobody has put the band into one – or taken it out – in the meantime."""
+    taken = {a for w in cfg["welten"] for k in ("artists", "excludedArtists") for a in w.get(k) or []}
+    worlds = {w["id"]: w for w in cfg["welten"]}
+    made = [s for s in found if s["welt"] in worlds and s["artist"] not in taken]
+    for s in made:
+        worlds[s["welt"]].setdefault("artists", []).append(s["artist"])
     return made
 
 
@@ -340,27 +350,24 @@ def stil_suggestions(cfg, lib, limit=40):
 def radio_artists(seeds, lib, limit=25, min_match=0.12):
     """Seed bands + similar bands that are in the library (sorted by similarity): the similar bands of the band knowledge and – with
     the AI's sound vectors – bands that sound like the seed band (centroid ≥ RADIO_SOUND_MIN, 0.8 × similarity: a
-    band that is similar by both counts most)."""
-    present = {a.lower(): a for a in rules.artist_stats(lib.songs)[0]}
+    band that is similar by both counts most). In the library's own spelling; not who is only a guest there."""
+    present = _band_names(lib)[1]
     score = Counter()
     for seed in seeds:
-        real = present.get(seed.lower(), seed)
+        real = _in_our_spelling(seed, present) or seed
         score[real] += 10
-        for name, m in (bandinfo.artist(real) or {}).get("similar", []):
-            hit = present.get(name.lower())
-            if hit and m >= min_match:
-                score[hit] += m
+        score.update({a: m for a, m in _similar_here(real, present).items() if m >= min_match})
     by_knowledge = len(score)
     idx = similar.index(lib)
     if idx:
         for seed in seeds:
-            for a, x in idx.similar_artists(present.get(seed.lower(), seed), k=limit):
+            for a, x in idx.similar_artists(_in_our_spelling(seed, present) or seed, k=limit):
                 if x >= RADIO_SOUND_MIN:
                     score[a] += 0.8 * x
     if by_knowledge <= len(seeds):   # without similar bands: genre similarity in addition
         vecs, _ = _vectors(lib)
         for seed in seeds:
-            sv = vecs.get(present.get(seed.lower(), seed), {})
+            sv = vecs.get(_in_our_spelling(seed, present) or seed, {})
             for a, v in vecs.items():
                 if a not in score:
                     s = _cos(sv, v)
@@ -379,7 +386,7 @@ _ARTICLE = re.compile(r"^(?:the|die|der|le|la|les|el|los|las|il|gli|het|de)\s+")
 def artist_parts(name):
     """Comparable parts of an artist credit: "Simone Sommerland, Karsten Glück & die Kita-Frösche" →
     ["simone sommerland", "karsten gluck", "kita frosche"] – lower case, without diacritics and punctuation,
-    without a leading article ("the", "die", "les", "il" … – _ARTICLE)."""
+    without a leading article ("the", "die", "les", "il" … – _ARTICLE). A name of nothing but signs ("!!!") stays whole."""
     s = unicodedata.normalize("NFKD", (name or "").casefold())
     s = "".join(c for c in s if not unicodedata.combining(c))
     parts = []
@@ -387,7 +394,49 @@ def artist_parts(name):
         part = _ARTICLE.sub("", " ".join(re.sub(r"[\W_]+", " ", part).split()))
         if part:
             parts.append(part)
-    return parts
+    whole = " ".join(s.split())
+    return parts or ([whole] if whole else [])
+
+
+def _band_names(lib):
+    """The bands of the library -> (all with songs of their own or as a guest, only those songs are listed under – the
+    album artists, the performer on a compilation –, library_artist_parts()). The first two: every spelling, its lower
+    case and (as a tuple) its artist_parts() -> the spelling with the most songs. Worked out once per song list."""
+    shared = lib._shared
+    if shared.band_names is None:
+        everyone, listed = Counter(), Counter()
+        for s in lib.songs:
+            own = {a["name"] for a in s.get("albumArtists") or [] if a.get("name")}
+            main = lib._main_artist(s)
+            everyone.update(own | {a["name"] for a in s.get("artists") or [] if a.get("name")} or {main})
+            listed.update(own | {main})
+        shared.band_names = (_by_spelling(everyone), _by_spelling(listed), library_artist_parts(lib))
+    return shared.band_names
+
+
+def _by_spelling(count):
+    names = sorted((n for n in count if n and n.strip() and n != "Various Artists"), key=lambda n: (-count[n], n))
+    out = {n: n for n in names}
+    for n in names:
+        out.setdefault(n.lower(), n)
+        out.setdefault(tuple(artist_parts(n)), n)
+    return out
+
+
+def _in_our_spelling(name, names):
+    """The library's spelling of a band – “Guns N' Roses” is there as “Guns N’ Roses”, “Offspring” as “The Offspring” – or
+    None. names: one of the first two of _band_names()."""
+    return names.get(name) or names.get(name.lower()) or names.get(tuple(artist_parts(name)))
+
+
+def _similar_here(artist, names):
+    """The similar bands of a band (band knowledge) that are in the library -> {library's spelling: similarity} – the highest
+    where one source writes a band differently than another. names: as for _in_our_spelling()."""
+    out = {}
+    for name, m in (bandinfo.artist(artist) or {}).get("similar", []):
+        if hit := _in_our_spelling(name, names):
+            out[hit] = max(out.get(hit, 0), m)
+    return out
 
 
 def library_artist_parts(lib):
@@ -412,7 +461,7 @@ def in_library(name, known):
 def missing_artists(seeds, lib, limit=24):
     """Similar bands the library is still missing (by frequency over all seed bands) – with their MusicBrainz ID ("mbid",
     may be empty) for the link to ListenBrainz."""
-    known = library_artist_parts(lib)
+    known = _band_names(lib)[2]
     score, because = Counter(), defaultdict(list)
     for seed in seeds:
         for name, m in (bandinfo.artist(seed) or {}).get("similar", [])[:30]:
@@ -424,13 +473,18 @@ def missing_artists(seeds, lib, limit=24):
 
 
 def artist_profile(name, lib):
-    """For the artist panel: tags, similar bands (present; missing with their MusicBrainz ID), sound profile."""
+    """For the artist panel: tags, similar bands (present in the library's spelling, also a guest; missing with their
+    MusicBrainz ID – by the same measure as missing_artists()), sound profile."""
     known = bandinfo.artist(name)
     a = known or {}
-    present = {x.lower(): x for x in rules.artist_stats(lib.songs)[0]}
-    sim_here, sim_missing = [], []
+    present, _listed, parts = _band_names(lib)
+    sim_here, sim_missing = {}, []
     for s, m in a.get("similar", [])[:40]:
-        (sim_here if s.lower() in present else sim_missing).append([present.get(s.lower(), s), m])
+        hit = _in_our_spelling(s, present)
+        if hit and hit != name:
+            sim_here.setdefault(hit, m)   # the strongest first
+        elif not hit and not in_library(s, parts):   # only part of a longer credit: neither here nor missing
+            sim_missing.append([s, m])
     feats = song_features(lib)
     mine = [feats[i] for i, s in enumerate(lib.songs) if lib._main_artist(s) == name and i in feats]
     idx = similar.index(lib)
@@ -444,7 +498,7 @@ def artist_profile(name, lib):
                 "valence": med("valence"), "moods": [m for m, c in Counter(x for f in mine for x in audio.moods(f)).most_common(3)
                                                      if c >= max(2, len(mine) // 4)],
                 "styles": [ml.style_label(k) for k, x in ml.artist_styles(lib).get(name, {}).items() if x >= 0.4][:4]}
-    return {"tags": [t for t, c in a.get("tags", []) if t not in NOISE][:8], "similar": sim_here[:12],
+    return {"tags": [t for t, c in a.get("tags", []) if t not in NOISE][:8], "similar": [[s, m] for s, m in sim_here.items()][:12],
             "missing": [[s, m, bandinfo.mbid(s)] for s, m in sim_missing[:10]], "sound": prof, "known": known is not None, "soundsLike": sounds_like}
 
 

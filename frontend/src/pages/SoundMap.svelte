@@ -1,13 +1,13 @@
 <!--
   Sound map (#/karte, linked from Discover): every song of the library by sound – what sounds alike lies close
-  together, the colours are the music worlds (soundmap.py on the server). A dot opens the song sheet; the search
+  together, the colors are the music worlds (soundmap.py on the server). A dot opens the song sheet; the search
   zooms onto a band or a song; “What I listen to” lights up the songs your own person played; “Mark an area” draws
   a line around songs and keeps them as a mix from examples (/api/soundmap/area → lib/song.js keepExamples).
 -->
 <script module>
   // the map of the last visit – shown at once, the fresh one replaces it
   let cache = null
-  let heardCache = null   // { person, ids: Set }
+  let heardCache = null   // { person, ids: Set, at: when it was asked for }
 </script>
 
 <script>
@@ -23,9 +23,11 @@
   import { toast } from '../lib/overlay.svelte.js'
   import { openSong, keepExamples } from '../lib/song.js'
   import { palette, lightTheme } from '../lib/soundmap.js'
+  import { searchable } from '../lib/format.js'
   import { t, tn } from '../lib/i18n.svelte.js'
 
   const POLL = 5000   // while the first map is being drawn: ask again after this long
+  const HEARD_FOR = 5 * 60000   // what was played is asked for again after this long
 
   let data = $state.raw(cache)
   let error = $state(null)
@@ -73,7 +75,7 @@
   })
 
   // ------------------------------------------------------------------ search: bands and songs on the map
-  const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const names = $derived(ready ? { bands: ready.bands.map(searchable), titles: ready.points.title.map(searchable) } : null)   // as the search compares them
   const bandSongs = $derived.by(() => {
     if (!ready) return []
     const out = ready.bands.map(() => [])
@@ -81,15 +83,15 @@
     return out
   })
   const found = $derived.by(() => {
-    const s = norm(q.trim())
+    const s = searchable(q.trim())
     if (!ready || s.length < 2) return []
     const bands = []
-    ready.bands.forEach((name, b) => { if (norm(name).includes(s)) bands.push({ kind: 'band', b, name, n: bandSongs[b].length }) })
-    bands.sort((a, c) => (norm(a.name).startsWith(s) ? 0 : 1) - (norm(c.name).startsWith(s) ? 0 : 1) || c.n - a.n)
+    ready.bands.forEach((name, b) => { if (names.bands[b].includes(s)) bands.push({ kind: 'band', b, name, n: bandSongs[b].length }) })
+    bands.sort((a, c) => (names.bands[a.b].startsWith(s) ? 0 : 1) - (names.bands[c.b].startsWith(s) ? 0 : 1) || c.n - a.n)
     const songs = []
     const titles = ready.points.title
     for (let i = 0; i < titles.length && songs.length < 6; i++) {
-      if (norm(titles[i]).includes(s)) songs.push({ kind: 'song', i, name: titles[i], band: ready.bands[ready.points.band[i]] })
+      if (names.titles[i].includes(s)) songs.push({ kind: 'song', i, name: titles[i], band: ready.bands[ready.points.band[i]] })
     }
     return [...bands.slice(0, 4), ...songs]
   })
@@ -128,11 +130,11 @@
   async function toggleHeard() {
     if (heardOn) { heardOn = false; return }
     const P = ready.points
-    if (!heardCache || heardCache.person !== mine?.id) {
+    if (!heardCache || heardCache.person !== mine?.id || Date.now() - heardCache.at > HEARD_FOR) {
       heardLoading = true
       try {
         const r = await api('/api/soundmap/heard')
-        heardCache = { person: mine?.id, ids: new Set(r.ids || []) }
+        heardCache = { person: mine?.id, ids: new Set(r.ids || []), at: Date.now() }
       } catch (e) {
         toast(e.message, { error: true })
         return
@@ -189,17 +191,17 @@
 
 <div class="page">
   <PageHead title={t('Sound map')} eyebrow={t('Discover')}
-    sub={t('Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.')} />
+    sub={t('Every song of the library by sound – what sounds alike lies close together, the colors are the music worlds. Tap a dot to listen.')} />
 
   {#if error}
     <Empty icon="alert" title={t('The sound map could not be loaded')} text={error} />
   {:else if !data}
     <Loading text={t('Loading the sound map …')} />
   {:else if data.state === 'none'}
-    <Empty icon="waves" title={t('No sound map yet')} text={t('The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.')} />
+    <Empty icon="waves" title={t('No sound map yet')} text={t('The sound map comes from the AI sound analysis – it appears as soon as songs are analyzed.')} />
   {:else if data.state === 'few'}
     <Empty icon="waves" title={t('No sound map yet')}
-      text={t('The sound map appears once {needed} songs are analysed – {count} so far.', { needed: data.needed, count: data.analysed })} />
+      text={t('The sound map appears once {needed} songs are analyzed – {count} so far.', { needed: data.needed, count: data.analysed })} />
   {:else if data.state === 'preparing'}
     <Loading text={t('The sound map is being drawn – the first time takes about a minute.')} />
   {:else if ready}

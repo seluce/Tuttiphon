@@ -12,6 +12,8 @@ export default {
   'Tuttiphon keeps its current settings. You find everything under Settings – and this assistant under Settings → General.': 'Tuttiphon behält seine aktuellen Einstellungen. Alles findest du unter Einstellungen – und diesen Assistenten unter Einstellungen → Allgemein.',
   'Everything is under Settings whenever you need it.': 'Alles findest du jederzeit unter Einstellungen.',
   'Setup saved – the first run is starting.': 'Einrichtung gespeichert – der erste Lauf startet.',
+  'Setup saved – but the first run could not start. Start it later with “Update everything”.':
+    'Einrichtung gespeichert – der erste Lauf konnte aber nicht starten. Starte ihn später mit „Alles aktualisieren“.',
   'Setup saved ✓': 'Einrichtung gespeichert ✓',
 
   // setup/StepNavidrome.svelte
@@ -20,6 +22,7 @@ export default {
   'Connected – Navidrome {version}': 'Verbunden – Navidrome {version}',
   'Tuttiphon cannot reach Navidrome yet: {error}': 'Tuttiphon erreicht Navidrome noch nicht: {error}',
   'Tuttiphon cannot reach Navidrome yet.': 'Tuttiphon erreicht Navidrome noch nicht.',
+  '“{user}” is not an administrator in Navidrome – Tuttiphon needs an admin account for scans, playlists and their owners.': 'Das Konto „{user}“ ist in Navidrome kein Administrator – Tuttiphon braucht ein Admin-Konto für Scans, Playlists und deren Besitzer.',
   'The connection is set in docker-compose.yaml – it can only be changed there.': 'Die Verbindung steht in der docker-compose.yaml – ändern lässt sie sich nur dort.',
   'Change connection': 'Verbindung ändern',
   'Without a working connection Tuttiphon can neither read your library nor write playlists – so the next steps only make sense once it works. Can’t get it to work right now? Skip the setup and connect later under Settings → Navidrome.': 'Ohne funktionierende Verbindung kann Tuttiphon weder deine Bibliothek lesen noch Playlists schreiben – die nächsten Schritte ergeben erst Sinn, wenn sie steht. Klappt es gerade nicht? Überspring die Einrichtung und verbinde später unter Einstellungen → Navidrome.',
@@ -35,9 +38,9 @@ export default {
   'And the original?': 'Und das Original?',
   'Move to the archive': 'Ins Archiv verschieben',
   'The original goes to the archive folder, in the same folder structure. The safest choice – you can always get it back.': 'Das Original kommt in den Archivordner, in derselben Ordnerstruktur. Die sicherste Wahl – du kannst es jederzeit zurückholen.',
-  'The original stays next to the new file. Both are then in your library, and it needs the most space.': 'Das Original bleibt neben der neuen Datei. Dann sind beide in deiner Bibliothek, und es braucht am meisten Platz.',
+  'The original stays next to the new file. Both are then in your library, and it needs the most space. If you delete the originals later, their plays and stars are gone.': 'Das Original bleibt neben der neuen Datei. Dann sind beide in deiner Bibliothek, und es braucht am meisten Platz. Löschst du die Originale später, sind ihre Wiedergaben und Sterne weg.',
   'The original is gone for good. Only if you have a backup of your music.': 'Das Original ist endgültig weg. Nur, wenn du eine Sicherung deiner Musik hast.',
-  'The folder does not exist yet – Tuttiphon creates it with the first conversion if it may write there. You can choose another folder under Settings → Storage locations.': 'Den Ordner gibt es noch nicht – Tuttiphon legt ihn bei der ersten Umwandlung an, wenn es dort schreiben darf. Einen anderen Ordner wählst du unter Einstellungen → Speicherorte.',
+  'The folder does not exist yet – without it nothing is converted. Create it or choose another one under Settings → Storage locations. In the Docker container you set it as a volume in docker-compose.yaml.': 'Den Ordner gibt es noch nicht – ohne ihn wird nichts umgewandelt. Leg ihn an oder wähle unter Einstellungen → Speicherorte einen anderen. Im Docker-Container legst du ihn in docker-compose.yaml als Volume fest.',
   'Tuttiphon may not write to this folder, so the originals cannot be moved there. Fix the permissions or choose another folder under Settings → Storage locations.': 'Tuttiphon darf in diesen Ordner nicht schreiben, die Originale können also nicht dorthin. Passe die Rechte an oder wähle unter Einstellungen → Speicherorte einen anderen Ordner.',
   'Deleted originals cannot be restored – the backup of Tuttiphon contains only its own data, not your music.': 'Gelöschte Originale lassen sich nicht wiederherstellen – die Sicherung von Tuttiphon enthält nur seine eigenen Daten, nicht deine Musik.',
 
@@ -52,7 +55,7 @@ export default {
   'Also recognizes mood, vocals or instrumental, instruments, themes, key and music style.': 'Erkennt zusätzlich Stimmung, Gesang oder instrumental, Instrumente, Themen, Tonart und Musikstil.',
   'The AI sound analysis is not installed here – it is part of the Docker image. The measurement works without it.': 'Die KI-Klanganalyse ist hier nicht installiert – sie gehört zum Docker-Image. Die Messung funktioniert auch ohne sie.',
   'AI sound analysis: {reason} The measurement works without it.': 'KI-Klanganalyse: {reason} Die Messung funktioniert auch ohne sie.',
-  'Finds the same recording stored twice – also as another format, in another folder or on another album. About 3 KB per song.': 'Findet Aufnahmen, die doppelt da sind – auch als anderes Format, in einem anderen Ordner oder auf einem anderen Album. Etwa 3 KB pro Song.',
+  'Finds the same recording stored twice in the same album or folder – also as another format. About 3 KB per song.': 'Findet Aufnahmen, die im selben Album oder Ordner doppelt da sind – auch als anderes Format. Etwa 3 KB pro Song.',
   'At night Tuttiphon works through whatever is still open, without a time limit. On a NAS the first pass of a large library takes several nights – after that only new songs are left. The nightly Deezer refresh and the weekly cover search also run in this window.': 'Nachts arbeitet Tuttiphon ohne Zeitlimit ab, was noch offen ist. Auf einem NAS dauert der erste Durchgang einer großen Bibliothek mehrere Nächte – danach sind nur noch neue Songs dran. In diesem Zeitfenster laufen auch das nächtliche Deezer-Auffrischen und die wöchentliche Cover-Suche.',
   'Start and end must not be the same.': 'Anfang und Ende dürfen nicht gleich sein.',
 

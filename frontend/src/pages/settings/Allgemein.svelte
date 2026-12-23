@@ -121,7 +121,7 @@
             <div>
               <b>{v.unreleased ? t('Not released yet') : v.version}</b>
               <!-- levels (parallel to items): 1 = a sub-point of the point above it -->
-              <ul class="list-disc pl-5 mt-1 grid gap-0.5 small text-text-2">{#each v.items as item, i (i)}<li class={v.levels?.[i] === 1 ? 'ml-5 list-[circle]' : ''}>{item}</li>{/each}</ul>
+              <ul class="list-disc pl-5 mt-1 grid gap-0.5 small text-text-2">{#each v.items as item, i (i)}<li class={v.levels?.[i] === 1 ? 'ml-5 list-[circle]' : ''}>{#each item.split('**') as part, k (k)}{#if k % 2}<b>{part}</b>{:else}{part.replaceAll('`', '')}{/if}{/each}</li>{/each}</ul>
             </div>
           {/each}
         </div>

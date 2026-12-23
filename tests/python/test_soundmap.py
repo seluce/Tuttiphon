@@ -6,14 +6,17 @@ The vectors are made up like in test_similar: four scenes with their own directi
 noise per song. No Essentia needed."""
 from tests.python import env  # noqa: F401  (before app.*)
 
+import errno
 import json
 import math
 import random
 import statistics
+import threading
+import time
 import unittest
 from unittest import mock
 
-from app import auth, similar, soundmap, web
+from app import auth, config, similar, soundmap, web
 from app.navidrome import NavidromeError
 from app.rules import Library
 from tests.python.factory import base_config, song
@@ -50,7 +53,8 @@ def write_vectors(ids):
 def reset():
     reset_vectors()
     soundmap.STATE_FILE.unlink(missing_ok=True)
-    soundmap._mem.update(stamp=None, map=None)
+    soundmap._mem.update(stamp=None, map=None, pause=0.0)
+    soundmap._job.update(thread=None, again=0.0)
 
 
 def centre(points):
@@ -144,6 +148,86 @@ class MapTest(Base):
         self.assertEqual(set(soundmap.current()), set(self.ids))
         self.assertFalse(soundmap.prepare())                                 # not due again
 
+    def drawn(self):
+        """prepare(), and wait for the drawing it may have started."""
+        soundmap.prepare()
+        thread = soundmap._job["thread"]
+        if thread:
+            thread.join(60)
+
+    def test_a_map_that_cannot_be_saved_is_drawn_once_and_shown(self):
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(soundmap, "_build", wraps=soundmap._build) as build, \
+                mock.patch.object(soundmap.events, "say") as say:
+            with mock.patch.object(soundmap, "write_atomic", side_effect=full):
+                for _ in range(3):                                           # the open page asks again
+                    self.drawn()
+                    self.assertEqual(set(soundmap.current()), set(self.ids))
+                soundmap._job["again"] -= soundmap.RETRY                     # ten minutes later: still full
+                self.drawn()
+            self.assertEqual((build.call_count, say.call_count, soundmap.state()), (1, 1, "ready"))
+            self.assertFalse(soundmap.STATE_FILE.exists())
+            soundmap._job["again"] -= soundmap.RETRY
+            self.drawn()                                                     # room again: saved, not drawn again
+            self.assertEqual((build.call_count, say.call_count), (1, 1))
+        self.assertEqual(set(json.loads(soundmap.STATE_FILE.read_text())["songs"]), set(self.ids))
+
+    def test_a_drawing_that_fails_is_not_started_again_at_once(self):
+        with mock.patch.object(soundmap, "_build", side_effect=ValueError("broken")) as build, \
+                mock.patch.object(soundmap.events, "say") as say:
+            for _ in range(3):
+                self.drawn()
+            self.assertEqual((build.call_count, say.call_count), (1, 1))
+            soundmap._job["again"] -= soundmap.RETRY
+            self.drawn()
+            self.assertEqual((build.call_count, say.call_count), (2, 1))
+        soundmap._job["again"] -= soundmap.RETRY
+        self.drawn()
+        self.assertEqual((soundmap.state(), soundmap._job["again"]), ("ready", 0.0))
+
+    def test_a_map_that_cannot_be_read_for_a_moment_is_not_drawn_anew(self):
+        self.drawn()
+        known, stored = soundmap.current(), soundmap.STATE_FILE.read_text()
+        failing = OSError(errno.EMFILE, "Too many open files")
+        for text, in_memory in (("its file changed", known), ("right after a start", None)):
+            with self.subTest(text), mock.patch.object(soundmap, "_build", wraps=soundmap._build) as build:
+                soundmap._mem.update(stamp=None, map=soundmap._mem["map"] if in_memory else None, pause=0.0)
+                with mock.patch.object(soundmap, "read_text", side_effect=failing) as read:
+                    for _ in range(2):                                       # the open page asks again
+                        self.drawn()
+                        self.assertEqual(soundmap.current(), in_memory)
+                    self.assertEqual(read.call_count, 1)                     # each try takes a second
+                later = time.monotonic() + config.READ_AGAIN + 1
+                with mock.patch.object(soundmap.time, "monotonic", return_value=later):
+                    self.drawn()
+                    self.assertEqual({s: list(xy) for s, xy in soundmap.current().items()}, {s: list(xy) for s, xy in known.items()})
+                self.assertEqual((build.call_count, soundmap.STATE_FILE.read_text()), (0, stored))
+
+    def test_a_page_does_not_put_its_older_map_over_a_new_one(self):
+        """The page places songs that are new on the map while the new map is saved."""
+        old = {**soundmap._build(), "built": "2026-12-01T10:00:00", "count": 100}   # the songs grew: due
+        old["songs"] = dict(list(old["songs"].items())[:100])
+        soundmap._save(old)
+        placing, saved, place = threading.Event(), threading.Event(), soundmap._place
+
+        def slow(sids, *a):
+            if threading.current_thread() is page:
+                placing.set()
+                saved.wait(60)
+            return place(sids, *a)
+        got = {}
+        page = threading.Thread(target=lambda: got.update(soundmap.current()))
+        with mock.patch.object(soundmap, "_place", slow):
+            page.start()
+            self.assertTrue(placing.wait(60))
+            self.drawn()
+            saved.set()
+            page.join(60)
+        stored = json.loads(soundmap.STATE_FILE.read_text())
+        self.assertNotEqual(stored["built"], old["built"])
+        self.assertFalse(soundmap._due(soundmap._load()))
+        self.assertEqual({sid: list(xy) for sid, xy in got.items()}, stored["songs"])
+
 
 class PartsTest(Base):
     def test_a_marked_part_is_split_by_sound(self):
@@ -207,8 +291,9 @@ class EndpointTest(Base):
         auth.set_current(ADMIN)                                              # no person of their own
         self.assertEqual(web.api_soundmap_heard(), {"ids": None})
         auth.set_current(JONAS)
-        with mock.patch.object(web.stats, "songs_for", side_effect=NavidromeError("offline")):
-            self.assertEqual(web.api_soundmap_heard(), {"ids": None})
+        for error in (NavidromeError("offline"), ValueError("No password is stored for “Jonas”")):   # not “nothing played”
+            with mock.patch.object(web.stats, "songs_for", side_effect=error), self.assertRaises(type(error)):
+                web.api_soundmap_heard()
 
     def test_a_part_of_the_map_as_examples(self):
         auth.set_current(JONAS)

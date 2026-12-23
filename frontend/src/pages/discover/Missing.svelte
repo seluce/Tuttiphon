@@ -10,20 +10,33 @@
   const admin = isAdmin()
   const FIRST = 6   // this many first, the rest on request
   let d = $state.raw(null)
+  let error = $state(null)
   let all = $state(false)
   const owner = defaultOwner()?.id   // your own person (administrators without one: the family's)
-  api(`/api/missing${owner ? `?person=${encodeURIComponent(owner)}` : ''}`).then((r) => (d = r)).catch(() => {})
+  function load() {
+    error = null
+    api(`/api/missing${owner ? `?person=${encodeURIComponent(owner)}` : ''}`).then((r) => (d = r)).catch((e) => (error = e.message))
+  }
+  load()
 </script>
 
-{#if d && !d.sources}
+{#if error}
+  <!-- not just the heading: it could not be loaded -->
+  <div class="card flex items-center gap-3 flex-wrap">
+    <span class="muted small flex-1 min-w-[12rem]">{error}</span>
+    <button class="btn sm" onclick={load}><Icon name="refresh" size={15} />{t('Try again')}</button>
+  </div>
+{:else if !d}
+  <div class="skel h-[120px]"></div>
+{:else if !d.sources}
   <!-- as before: a card that looks like a note -->
   <div class="card note px-3.5 py-3 rounded-small bg-surface-2">
     {t('With ListenBrainz or Deezer, Tuttiphon shows bands here that resemble your favorites but are not in the library yet.')}
     {#if admin}<a class="link" href="#/einstellungen/intel">{t('Turn on →')}</a>{:else}{t('The administrator sets this up.')}{/if}
   </div>
-{:else if d && !d.missing.length}
+{:else if !d.missing.length}
   <p class="muted small">{t('No data yet – it is created during the next run of “Understand music”.')}</p>
-{:else if d}
+{:else}
   <div class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2.5">
     {#each all ? d.missing : d.missing.slice(0, FIRST) as m}
       <a class="grid grid-cols-[32px_minmax(0,1fr)_auto] gap-2.5 items-center px-3 py-2.5 rounded-card bg-surface border border-line no-underline hover:border-line-2"

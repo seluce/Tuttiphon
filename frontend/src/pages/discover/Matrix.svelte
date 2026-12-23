@@ -31,12 +31,14 @@
   }
 </script>
 
+<!-- A count of null: everyone has other songs there (favorites). -->
 {#snippet cell(w, s)}
-  {const n = $derived(m.counts[`${w}|${s}`] ?? 0)}
+  {const known = $derived(m.counts[`${w}|${s}`])}
+  {const n = $derived(known === undefined ? 0 : known)}
   {const on = $derived(exists(w, s))}
   <td>
-    <button class={['cell', { active: on, zero: !on && !n }]} title={plural(n, 'song', 'songs')} onclick={() => n && open(w, s)}
-      style:--heat="{n ? Math.round(8 + 62 * Math.log10(n + 1) / Math.log10(max + 1)) : 0}%">{n ? fmt(n) : '·'}</button>
+    <button class={['cell', { active: on, zero: !on && n === 0 }]} title={n === null ? null : plural(n, 'song', 'songs')} onclick={() => n !== 0 && open(w, s)}
+      style:--heat="{n ? Math.round(8 + 62 * Math.log10(n + 1) / Math.log10(max + 1)) : 0}%">{n === 0 ? '·' : fmt(n)}</button>
   </td>
 {/snippet}
 

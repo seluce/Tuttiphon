@@ -25,7 +25,7 @@
   import { api } from '../lib/api.js'
   import { accept } from '../lib/discover.js'
   import { START_SECTIONS } from '../lib/settings-info.js'
-  import { cache, loadHome, loadInbox } from './start/cache.svelte.js'
+  import { cache, loadHome, loadInbox, loadSuggestions, dropSuggestion, weekAfterError } from './start/cache.svelte.js'
   import { t, locale } from '../lib/i18n.svelte.js'
 
   const BLOCKS = ['heute', 'todo', 'woche', 'neu', 'playlists', 'karten', 'verlauf']   // i18n-ignore: section ids
@@ -38,23 +38,31 @@
   const mixes = $derived(active.filter((p) => p.type === 'mix'))
   const ideas = $derived((cache.sg || []).filter((x) => x.playlist?.type === 'mix' && !S.config.dismissed.includes(x.key)).slice(0, 3))
 
-  /* --- Loading: when opened and after every run */
-  let woche = $state(null)   // { d } or { error } – your own person's week (without one: whoever listens the most)
+  /* --- Loading: when opened, after every run, on a new day and as soon as Tuttiphon is back */
+  const day = $derived(S.now.toDateString())
+  let woche = $state(null)   // { d, who } or { error } – your own person's week (without one: whoever listens the most)
   const weekOwner = $derived(statsOwner()?.id)   // the status (whose plays count) may arrive after the page
+  let weekSeq = 0
   function loadWoche(owner) {
+    const mine = ++weekSeq   // only the answer for the person asked for last
     api(`/api/rueckblick?kind=woche${owner ? `&person=${encodeURIComponent(owner)}` : ''}`)
-      .then((d) => (woche = { d })).catch((e) => (woche = { error: e.message }))
+      .then((d) => { if (mine === weekSeq) woche = { d, who: owner } })
+      .catch((e) => { if (mine === weekSeq) woche = weekAfterError(woche, owner, e) })
   }
+  let opened = false
   $effect(() => {
-    S.done
+    S.done; day
+    if (S.offline && opened) return
+    opened = true
     untrack(() => {
       loadHome()
       loadInbox()
     })
   })
   $effect(() => {
-    S.done
+    S.done; day
     const owner = weekOwner
+    if (S.offline && untrack(() => woche)) return
     untrack(() => { if (order.includes('woche')) loadWoche(owner) })
   })
   loadHistory()
@@ -66,12 +74,12 @@
   $effect(() => {
     if (order.includes('heute') && !mixes.length && !sgFresh && !sgLoading) {   // i18n-ignore: section id
       sgLoading = true
-      api('/api/suggestions').then((d) => { cache.sg = d; sgFresh = true }).catch(() => {}).finally(() => (sgLoading = false))
+      untrack(loadSuggestions).then(() => (sgFresh = true)).catch(() => {}).finally(() => (sgLoading = false))
     }
   })
   function acceptIdea(x) {
     accept(x)
-    cache.sg = cache.sg.filter((y) => y !== x)
+    dropSuggestion(x)
   }
 
   let logOpen = $state(false)

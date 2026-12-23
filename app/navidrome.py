@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import http.client
 import json
+import re
 import secrets
 import sys
 import threading
@@ -17,7 +18,11 @@ from .i18n import _, _s
 
 CLIENT = "tuttiphon"
 RETRY_PAUSE = 0.5   # seconds × attempt before a call that only reads is sent again
+NO_SUCH_DATA = 70   # Subsonic error code: not there – or in a library this account does not have
 SCAN_AWAY = 40      # so often in a row (3 s apart) Navidrome may not answer while a scan is waited for: it is restarting
+PATIENT = 60        # seconds an answer may take – a run needs it, and a busy Navidrome is slow …
+QUICK = 15          # … while a page shows what is known instead of waiting for the small questions it asks
+AWAY_RETRY = 60     # seconds: Navidrome did not answer – the pages do not ask again before this (silent())
 
 
 # Song fields Tuttiphon uses (rules, preview, statistics, mixes, maintenance). Everything else in the Subsonic answer
@@ -87,6 +92,43 @@ def _is_away(e):
     return not isinstance(e, urllib.error.HTTPError) or e.code in (502, 503, 504)
 
 
+_silence = {"at": 0.0, "waited": 0}   # the last question nobody answered, and for how many seconds – 0 with the next answer
+_local = threading.local()
+
+
+def in_a_run():
+    """This thread is a run (tasks.TaskRunner): it waits PATIENT seconds where a page waits QUICK (patience())."""
+    _local.run = True
+
+
+def patience():
+    return PATIENT if getattr(_local, "run", False) else QUICK
+
+
+def silent(wait):
+    """An error (in the language of who asks now) if Navidrome did not answer within the last AWAY_RETRY seconds, or
+    None – then ask. Only if it was given at least `wait` seconds: a run asks itself when a page lost its patience."""
+    if _silence["waited"] < wait or not 0 <= time.time() - _silence["at"] < AWAY_RETRY:
+        return None
+    return NavidromeError(_("Navidrome cannot be reached right now – please try again later."), away=True)
+
+
+def note_silence(wait, error):
+    """Remember for silent() that a question failed – if nobody answered it (NavidromeError.away)."""
+    if getattr(error, "away", False):
+        _silence.update(at=time.time(), waited=wait)
+
+
+def ask_again():
+    """The address or the sign-in is a new one: what silent() knows is about the old one."""
+    _silence["waited"] = 0
+
+
+def answering():
+    """Has Navidrome answered (anything) since the last question it left without an answer?"""
+    return not _silence["waited"]
+
+
 def _check_url(url):
     if not url:
         raise NavidromeError(_("Navidrome address missing – Settings → Navidrome"))
@@ -100,17 +142,49 @@ def _read_only(call):
         raise NavidromeError(_("Test server: Navidrome is only read here – {call} was not sent", call=call))
 
 
+class _NotSentOn(urllib.request.HTTPRedirectHandler):
+    """A request with a body is not passed on to another address: urllib would turn it into a GET without the body – the
+    page there answers that, and what was sent is lost. The redirect is an HTTPError instead (redirect_target())."""
+
+    def redirect_request(self, *_a):
+        return None
+
+
+STRAIGHT = urllib.request.build_opener(_NotSentOn)
+
+
+def redirect_target(e):
+    """Where an answer of STRAIGHT leads to (without what follows "?") – None if it is no redirect."""
+    to = e.headers.get("Location") if isinstance(e, urllib.error.HTTPError) and 300 <= e.code < 400 and e.headers else None
+    return re.split(r"[?#]", urllib.parse.urljoin(e.filename, to))[0] if to else None
+
+
+def _elsewhere(url, path=""):
+    """The error when not Navidrome but `url` answered a request for `path`: Navidrome itself at another address (the
+    proxy leads from http to https), or a page in front of it."""
+    if path and url.endswith(path):
+        return NavidromeError(_("Navidrome’s address redirects to {url} – please enter that address under Settings → "
+                                "Navidrome.", url=url[:-len(path)]))
+    return NavidromeError(_("Not Navidrome but another page answers at {url}, e.g. the sign-in page of a proxy – Tuttiphon "
+                            "needs direct access to Navidrome.", url=url))
+
+
 def _fetch(req, timeout, again):
     """-> (headers, body). again: a call that only reads – after a dropped connection, half an answer or a proxy in front
     whose Navidrome is just starting it is sent again (twice at most). Not when nobody answers at all: the interface
     should say so quickly. Every way it can fail is a URLError (HTTPError included)."""
+    ask = STRAIGHT.open if getattr(req, "data", None) is not None else urllib.request.urlopen
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.headers, resp.read()
+            with ask(req, timeout=timeout) as resp:
+                got = resp.headers, resp.read()
+            _silence["waited"] = 0
+            return got
         except (OSError, http.client.HTTPException) as e:   # URLError is an OSError, too
             if isinstance(e, http.client.InvalidURL):   # its message contains the whole address with the sign-in
                 raise urllib.error.URLError("invalid address") from None   # i18n-ignore – like the reasons of the system
+            if isinstance(e, urllib.error.HTTPError):
+                e.close()   # status and headers are enough
             reason = getattr(e, "reason", None) or e
             hiccup = (e.code in (502, 503, 504) if isinstance(e, urllib.error.HTTPError)
                       else isinstance(reason, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError,
@@ -149,6 +223,8 @@ class Navidrome:
         try:
             data = json.loads(_fetch(req, timeout, again=endpoint.startswith(("get", "search", "ping")))[1].decode("utf-8"))
         except urllib.error.URLError as e:
+            if redirect_target(e):
+                raise _elsewhere(redirect_target(e), f"/rest/{endpoint}")
             raise NavidromeError(_("Navidrome not reachable ({url}): {reason}", url=self.url,
                                    reason=e.reason if hasattr(e, "reason") else e), away=_is_away(e))
         except ValueError:
@@ -267,8 +343,9 @@ class NativeApi:
     Navidrome limits logins (HTTP 429). Therefore: reuse one session per user (native_session),
     log in again once when the token has expired, wait briefly on 429."""
 
-    def __init__(self, url, user, password, patient=True):
-        """patient=False: do not wait when Navidrome limits logins right now (account_session)."""
+    def __init__(self, url, user, password, patient=True, timeout=PATIENT):
+        """patient=False: do not wait when Navidrome limits logins right now (account_session). timeout: seconds the
+        sign-in may take – like the timeout of the questions below."""
         _check_url(url)
         if not user or not password:
             raise NavidromeError(_("Navidrome admin access missing – Settings → Navidrome"))
@@ -276,14 +353,18 @@ class NativeApi:
         self._user, self._password = user, password
         self.token = None
         self._patient = patient
-        self._login()
+        self._login(timeout)
         self._patient = True
 
-    def _login(self):
-        body = self._raw("POST", "/auth/login", {"username": self._user, "password": self._password}, auth=False)
-        self.token = body["token"]
+    def _login(self, timeout=PATIENT):
+        body = self._raw("POST", "/auth/login", {"username": self._user, "password": self._password}, auth=False,
+                         timeout=timeout)
+        self.token = body.get("token") if isinstance(body, dict) else None
+        if not self.token:
+            raise _elsewhere(self.url + "/auth/login")
 
-    def _raw(self, method, path, body=None, auth=True, data=None, content_type="application/json", total=False):
+    def _raw(self, method, path, body=None, auth=True, data=None, content_type="application/json", total=False,
+             timeout=PATIENT):
         """total: answer (data, how many entries there are altogether – Navidrome says so for every list, or None)."""
         if method != "GET" and path != "/auth/login":
             _read_only(f"{method} {path.split('?')[0]}")
@@ -294,20 +375,25 @@ class NativeApi:
         for attempt in range(4):
             req = urllib.request.Request(self.url + path, data=payload, method=method, headers=headers)
             try:
-                got, raw = _fetch(req, 60, again=method == "GET")
+                got, raw = _fetch(req, timeout, again=method == "GET")
                 fresh = got.get("X-ND-Authorization")
                 if auth and fresh:   # Navidrome extends the token with every answer
                     self.token = fresh.replace("Bearer ", "")
                 if got.get("Content-Encoding") == "gzip":
                     raw = gzip.decompress(raw)
-                raw = raw.decode("utf-8")
                 count = got.get("X-Total-Count")
-                answer = json.loads(raw) if raw.strip() else {}
+                try:
+                    raw = raw.decode("utf-8")
+                    answer = json.loads(raw) if raw.strip() else {}
+                except ValueError:
+                    raise _elsewhere(self.url + path.split("?")[0]) from None
                 return (answer, int(count) if str(count or "").isdigit() else None) if total else answer
             except urllib.error.HTTPError as e:
                 if e.code == 429 and attempt < 3 and self._patient:
                     time.sleep(int(e.headers.get("Retry-After") or 0) or 5 * (attempt + 1))
                     continue
+                if redirect_target(e):
+                    raise _elsewhere(redirect_target(e), path)
                 raise NavidromeError(_("Navidrome API {method} {path}: HTTP {code}", method=method, path=path, code=e.code),
                                      code=e.code, away=_is_away(e))
             except urllib.error.URLError as e:
@@ -320,18 +406,18 @@ class NativeApi:
         except NavidromeError as e:
             if "HTTP 401" not in str(e):
                 raise
-            self._login()   # token expired -> log in again once
+            self._login(kw.get("timeout", PATIENT))   # token expired -> log in again once
             return self._raw(method, path, body, **kw)
 
-    def newest(self, sort, **filters):
+    def newest(self, sort, timeout=PATIENT, **filters):
         """-> (the first song in descending order of `sort`, number of songs) as this account sees them – with
         filters like starred="true". Tiny compared with the song list: enough to notice that something changed."""
         query = urllib.parse.urlencode({"_start": 0, "_end": 1, "_sort": sort, "_order": "DESC", **filters})
-        rows, count = self._request("GET", f"/api/song?{query}", total=True)
+        rows, count = self._request("GET", f"/api/song?{query}", total=True, timeout=timeout)
         return (rows[0] if rows else None), count
 
-    def users(self):
-        return self._request("GET", "/api/user")
+    def users(self, timeout=PATIENT):
+        return self._request("GET", "/api/user", timeout=timeout)
 
     def create_user(self, user_name, name, password):
         """A new Navidrome account (not an administrator; it gets every library). -> its id. An account name that
@@ -340,8 +426,8 @@ class NativeApi:
                                                   "isAdmin": False})
         return (got or {}).get("id")
 
-    def playlists(self):
-        return self._request("GET", "/api/playlist?_start=0&_end=5000&_sort=name&_order=ASC")
+    def playlists(self, timeout=PATIENT):
+        return self._request("GET", "/api/playlist?_start=0&_end=5000&_sort=name&_order=ASC", timeout=timeout)
 
     def playlist_count(self, playlist_id):
         """Song count of a playlist as Navidrome stored it (for mixes/.m3u). Navidrome evaluates smart playlists fresh only
@@ -376,9 +462,10 @@ _sessions_lock = threading.Lock()
 _signing_in = {}   # key -> [lock, (when, error) of the last failed sign-in]
 
 
-def native_session(url, user, password):
+def native_session(url, user, password, timeout=None):
     """Reusable session (avoids Navidrome's login limit). Signing in holds up only those who want the same session –
-    and when it fails, they get its error instead of trying one after the other."""
+    and when it fails, they get its error instead of trying one after the other. timeout: seconds to wait at most, also
+    for the sign-in of another request (None: PATIENT for one's own, as long as it takes for the other one)."""
     key = (url, user, hashlib.sha256((password or "").encode()).hexdigest())
     asked = time.monotonic()
     with _sessions_lock:
@@ -386,14 +473,16 @@ def native_session(url, user, password):
         if sess is not None:
             return sess
         mine = _signing_in.setdefault(key, [threading.Lock(), None])
-    with mine[0]:
+    if not mine[0].acquire(timeout=-1 if timeout is None else timeout):
+        raise NavidromeError(_("Navidrome not reachable: {reason}", reason="timed out"), away=True)
+    try:
         with _sessions_lock:
             sess = _sessions.get(key)
         if sess is None:
             if mine[1] and mine[1][0] >= asked:
                 raise mine[1][1]
             try:
-                sess = NativeApi(url, user, password)
+                sess = NativeApi(url, user, password, timeout=timeout or PATIENT)
             except NavidromeError as e:
                 mine[1] = (time.monotonic(), e)
                 raise
@@ -401,16 +490,18 @@ def native_session(url, user, password):
                 _sessions[key] = sess
                 _signing_in.pop(key, None)
         return sess
+    finally:
+        mine[0].release()
 
 
-def account_session(url, user, password):
+def account_session(url, user, password, timeout=PATIENT):
     """native_session() for a person's account – without holding up others meanwhile, and without waiting when Navidrome
     limits logins right now (NavidromeError: what it is for works without it, too)."""
     key = (url, user, hashlib.sha256((password or "").encode()).hexdigest())
     with _sessions_lock:
         sess = _sessions.get(key)
     if sess is None:
-        sess = NativeApi(url, user, password, patient=False)
+        sess = NativeApi(url, user, password, patient=False, timeout=timeout)
         with _sessions_lock:
             sess = _sessions.setdefault(key, sess)
     return sess

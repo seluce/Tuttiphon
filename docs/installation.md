@@ -18,8 +18,9 @@ Tuttiphon does: [Features](features.md). Operation in depth (Docker image, updat
   writes the playlist files (`00_SmartPlaylists/`), lyrics, converted files and covers there.
 - **Docker** with Compose on **x86-64 (amd64) only** – there is no image for ARM, because the AI analysis exists for
   x86-64 only.
-- **Memory**: about 130–300 MB in normal use (more with a large library and many accounts), up to about 1.6 GB while
-  the AI listens at night – the template allows 2 GB.
+- **Memory**: about 450–700 MB in normal use with 25,000 songs, AI results and four accounts, up to about 1.8 GB while
+  the AI listens at night – the template allows 2 GB. A larger library needs more (the server alone about 1.5–2 GB with
+  100,000 songs): raise `mem_limit`, e.g. to `3g` from about 50,000 songs and `4g` for 100,000.
 
 ## Installation
 

@@ -40,6 +40,8 @@
  "unknown format": "onbekend formaat",
  "values not readable after writing": "waarden niet leesbaar na het schrijven",
  "length has changed": "lengte is veranderd",
+ "other tags would change": "andere tags zouden veranderen",
+ "the file was replaced meanwhile": "het bestand is intussen vervangen",
  "the file has a second name (hard link) – left unchanged": "het bestand heeft een tweede naam (hardlink) – ongewijzigd gelaten",
  "Loudness: {n} song has a second name (hard link, e.g. a download that is still being shared) – it gets its values once the link is gone.": "Volume: {n} nummer heeft een tweede naam (hardlink, bijv. een download die nog wordt gedeeld) – het krijgt zijn waarden zodra de link weg is.",
  "Loudness: {n} songs have a second name (hard link, e.g. a download that is still being shared) – they get their values once the link is gone.": "Volume: {n} nummers hebben een tweede naam (hardlink, bijv. een download die nog wordt gedeeld) – ze krijgen hun waarden zodra de link weg is.",
@@ -129,5 +131,6 @@
  "the analysis process keeps crashing (not enough memory?) – the next run carries on": "het analyseproces crasht steeds (te weinig geheugen?) – de volgende run gaat verder",
  "the program was ended from outside (not enough memory?)": "het programma is van buitenaf beëindigd (te weinig geheugen?)",
  "the results could not be saved ({error}) – the next run carries on": "de resultaten konden niet worden opgeslagen ({error}) – de volgende run gaat verder",
- "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} nummers achter elkaar niet leesbaar ({error}) – de volgende run gaat verder"
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "{n} nummers achter elkaar niet leesbaar ({error}) – de volgende run gaat verder",
+ "⚠ The sound map cannot be saved: {error}": "⚠ De klankkaart kan niet worden opgeslagen: {error}"
 }

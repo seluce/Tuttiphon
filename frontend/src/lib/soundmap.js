@@ -1,7 +1,7 @@
-// Sound map (pages/SoundMap.svelte): colours of the music worlds, finding the dot under the finger, the drawn line
+// Sound map (pages/SoundMap.svelte): colors of the music worlds, finding the dot under the finger, the drawn line
 // around a part of the map. Map units 0 … scale (the server's soundmap.SCALE).
 
-/** n distinct colours – the music worlds in their order (hue in steps of the golden angle, two lightnesses). */
+/** n distinct colors – the music worlds in their order (hue in steps of the golden angle, two lightnesses). */
 export function palette(n, light) {
   return Array.from({ length: n }, (_, i) => {
     const hue = Math.round((i * 137.508 + 12) % 360)

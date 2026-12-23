@@ -25,7 +25,7 @@
 <Row full label={t('How closely to listen?')} hint={t('The more of a song Tuttiphon hears, the more reliably it recognizes tempo and mood – especially with songs that start quiet and end loud. In return, the first pass takes longer.')}>
   <div class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
     {#each DEPTHS as [id, label, what, time, acc] (id)}
-      <button type="button" class={['depth', cur === id && 'on']} onclick={() => { an.depth = id; onchange() }}>
+      <button type="button" class={['depth', cur === id && 'on']} aria-pressed={cur === id} onclick={() => { an.depth = id; onchange() }}>
         <b>{label}</b>
         <span class="tiny">{what}</span>
         <span class="tiny muted">{t('whole library: {time}', { time })}</span>

@@ -330,7 +330,7 @@
   .hero.grad { background: radial-gradient(1200px 400px at 0% 0%, rgba(139, 92, 246, .45), transparent 60%), radial-gradient(900px 400px at 100% 0%, rgba(236, 72, 153, .35), transparent 55%), var(--surface); }
   .hero-row { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
   .hero-art { width: 210px; flex-shrink: 0; box-shadow: var(--shadow); border-radius: var(--radius-card); }
-  .hero-text { flex: 1; min-width: 260px; display: grid; gap: 10px; }
+  .hero-text { flex: 1; min-width: 260px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .hero-text h1 { font-size: clamp(1.8rem, 3.6vw, 3rem); }
   .hero-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--text-2); font-size: .92rem; align-items: center; text-shadow: 0 1px 12px color-mix(in srgb, var(--surface) 60%, transparent); }
   .hero .eyebrow { color: var(--text-2); opacity: .9; }
@@ -419,7 +419,7 @@
   .acard .rm { position: absolute; top: 4px; right: 8px; opacity: 0; transition: opacity .15s; }
   .acard:hover .rm { opacity: 1; }
   @media (hover: none) { .acard .rm { opacity: 1; } }   /* touch: no hover – the × stays visible */
-  .acard .tag { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); font-size: .66rem; padding: 1px 7px; }
+  .acard .tag { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); font-size: .66rem; padding: 1px 7px; color: #fff; background: rgba(10, 10, 18, .72); }   /* on a photo */
   .acard.add .av { border: 2px dashed var(--line-2); background: transparent; color: var(--muted); }
   .acard.ghost { opacity: .55; }
   .acard.on { background: var(--accent-soft); }

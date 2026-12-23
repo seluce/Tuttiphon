@@ -71,6 +71,13 @@
         return
       }
       error = data.error || (res.status === 429 ? t('Too many failed attempts – please try again in a few minutes.') : t('Signing in did not work.'))
+      if (res.status === 409) {   // set up meanwhile – in another tab, or only the answer got lost: the sign-in with that password
+        firstStart = false
+        code = password2 = ''
+        adminOnly = await fetch('/api/login').then((r) => r.json()).then((d) => d.navidrome === false).catch(() => false)
+        await tick()
+        pwInput?.select()
+      }
     } catch {
       error = t('Tuttiphon cannot be reached right now. Please try again shortly.')
     }

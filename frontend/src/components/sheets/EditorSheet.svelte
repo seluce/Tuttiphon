@@ -26,19 +26,27 @@
   import MixFields from '../MixFields.svelte'
   import Switch from '../Switch.svelte'
   import SoundPicker from '../SoundPicker.svelte'
-  import { narrowsLibrary } from '../../lib/sound.svelte.js'
   import { S, findPerson, outOfAll, weltIds, changed, snapshot, findStil, findWelt, soundOf, mixWording,
     creatablePersons, defaultOwner, myPerson, isFamily, isAdmin } from '../../lib/state.svelte.js'
   import { toast, confirmDialog } from '../../lib/overlay.svelte.js'
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
-  import { fmt, plural, clone, uid, today, debounce } from '../../lib/format.js'
+  import { fmt, plural, clone, uid, today, debounce, maxSongs } from '../../lib/format.js'
   import { SORTS, AUSWAHL, stilOptions, openEditor } from '../../lib/editor.js'
-  import { ownerOrder, fixTogether } from '../../lib/playlist.js'
+  import { ownerOrder, everythingOk, fixTogether } from '../../lib/playlist.js'
+  import { withOthers } from '../../lib/sync.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
 
   let { p0, isNew = false, onSaved = null } = $props()
 
+  /** the bands to add and leave out as lists – without any the fields are missing in S.config */
+  function bandLists(q) {
+    if (!q.rules) {
+      q.addArtists ??= []
+      q.excludeArtists ??= []
+    }
+    return q
+  }
   function start(x) {
     const q = clone(x || {})
     q.id ??= uid('playlist')
@@ -47,13 +55,17 @@
     if (!may.some((o) => o.id === q.person)) q.person = (may.find((o) => o.id === defaultOwner()?.id) || may[0])?.id
     q.welt ??= '*'
     q.stil ??= '*'
-    if (!q.rules) {
-      q.addArtists ??= []
-      q.excludeArtists ??= []
-    }
-    return q
+    return bandLists(q)
   }
   const p = $state(untrack(() => start(p0)))
+  const opened = untrack(() => (isNew ? null : S.config.playlists.find((x) => x.id === p.id)))
+  /** the playlist as it was when the editor opened (null: a new one) – p may already carry a change (suggestion, builder) */
+  const before = opened ? bandLists(clone(opened)) : null
+  /** the copy with what others changed in this playlist while the editor was open */
+  function current() {
+    const now = before && S.config.playlists.find((x) => x.id === p.id)
+    return now ? withOthers($state.snapshot(p), before, clone(now)) : $state.snapshot(p)
+  }
   const raw = !!p.rules
   // own sound filter with instruments or themes (from the search): editable here
   const withInstr = !!p.sound?.instruments?.length
@@ -65,6 +77,7 @@
     else delete p.sound
   }
   const startName = p.name || ''
+  const skipDays = [...new Set([7, 14, 30, p.notPlayedDays || 7])].sort((a, b) => a - b)   // with its own value (“Forgotten favorites”: 90)
   const foldOpen = !raw && !!(p.addArtists.length || p.excludeArtists.length)
 
   // a mix from examples: sounds like these songs, but not like those – “not like” only next to songs it sounds like.
@@ -87,17 +100,13 @@
   const mix = $derived(p.type === 'mix')
   const rv = $derived(p.hits ? 'hits' : p.minRating != null ? String(p.minRating) : '')
   const info = $derived(S.library?.weltInfo || {})
-  // Favorite bands, recap, family mix and the morning from the listening clock choose on their own – “All × Everything”
-  // is right there; so is a mix whose own sound filter requires instruments or themes (e.g. “calm piano music”)
+  // Favorite bands, recap and family mix choose on their own – with settings of their own instead of music world or type
   const special = $derived(p.fav ? 'fav' : p.review ? 'review' : p.together ? 'together' : null)
-  /** “All × Everything” allowed for this kind of playlist (radio, from examples, the formats above …)? */
-  const everythingOk = () => !!(p.rules || p.fav || p.review || p.together || p.radio || p.daytime || p.unheard || p.album || p.mixtape || p.episodes || p.examples
-    || narrowsLibrary(p.sound) || (p.type === 'mix' && p.mix?.flavor === 'geschmack'))
-  const isInvalid = () => !everythingOk() && weltIds(p).length === 0 && (p.stil || '*') === '*'
+  const isInvalid = () => !everythingOk(p) && weltIds(p).length === 0 && (p.stil || '*') === '*'
   const invalid = $derived(isInvalid())
   // “Everything” as the vibe: with a music world – or where “All × Everything” is allowed (otherwise the list would
   // show the first vibe for a playlist that has none)
-  const withEverything = $derived(ids.length > 0 || everythingOk())
+  const withEverything = $derived(ids.length > 0 || everythingOk(p))
   // “What everyone likes” belongs to the family – its members are the other people
   const togetherOptions = $derived(S.config.personen.filter((x) => !x.family))
   /** For whom: the people you may create playlists for – “What everyone likes” stays with the family */
@@ -186,8 +195,8 @@
       return
     }
     if (!r.mapping) { toast(t('There is no matching music world for this yet – create it under “Music worlds” first.'), { error: true }); return }
-    if (!await confirmDialog(t('Switch to the builder'), t('New: {describe} – {n} songs. The playlist stays the same in Navidrome.', { describe: r.mapping.describe, n: fmt(r.mapping.count) }), t('Switch over'))) return
-    const q = $state.snapshot(p)
+    if (!await confirmDialog(t('Switch to the builder'), t('New: {describe} – {songs}. The playlist stays the same in Navidrome.', { describe: r.mapping.describe, songs: plural(r.mapping.count, 'song', 'songs') }), t('Switch over'))) return
+    const q = current()   // the editor opens anew and compares with the playlist as it is then
     delete q.rules; delete q.rulesOp; delete q.sortRaw; delete q.originalName
     Object.assign(q, { welt: r.mapping.welt, stil: r.mapping.stil })
     if (r.mapping.minRating != null) q.minRating = r.mapping.minRating
@@ -207,13 +216,13 @@
     }
     saved = true
     const then = onSaved   // props can no longer be read after closeSheet()
-    const out = fixTogether($state.snapshot(p))
+    const idx = isNew ? -1 : S.config.playlists.findIndex((x) => x.id === p.id)
+    const out = fixTogether(current())
     for (const k of ['addArtists', 'excludeArtists']) if (Array.isArray(out[k]) && !out[k].length) delete out[k]
     if (out.type !== 'mix') delete out.mix
     else { delete out.sort; delete out.limit; delete out.notPlayedDays; delete out.weeklyNew }
     snapshot()
-    const idx = S.config.playlists.findIndex((x) => x.id === out.id)
-    if (idx >= 0 && !isNew) S.config.playlists[idx] = out
+    if (idx >= 0) S.config.playlists[idx] = out
     else {
       Object.assign(out, { status: 'aktiv', created: today() })
       out.source ??= 'eigene'
@@ -248,6 +257,7 @@
     <div class="err-t col-span-2">{prev.error}</div>
   {:else if prev?.res}
     {const res = $derived(prev.res)}
+    {const bands = $derived(plural(res.artistCount, 'band', 'bands'))}
     <Mosaic covers={res.covers} />
     <div class="grid gap-1.5 min-w-0">
       <h2 class="ell">{p.name || res.name}</h2>
@@ -259,12 +269,14 @@
           : p.episodes
           ? tn(res.pool, 'Today: the next episode of {n} series', 'Today: the next episode of each of {n} series')
           : res.mix
-          ? t('{when}: {n} of {pool} matching songs · {bands} bands · {renew}', { when: mixWording(p)[0], n: fmt(res.count), pool: fmt(res.pool), bands: fmt(res.artistCount), renew: mixWording(p)[1] })
+          ? t('{when}: {n} of {pool} matching songs · {bands} · {renew}', { when: mixWording(p)[0], n: fmt(res.count), pool: fmt(res.pool), bands, renew: mixWording(p)[1] })
+          : res.count == null
+          ? t('Only Navidrome can evaluate these rules – there is no preview here.')
           : res.limit && res.count > res.limit
-            ? t('{n} matching songs by {artists} bands · Navidrome shuffles {limit} of them on every load', { n: fmt(res.count), artists: fmt(res.artistCount), limit: res.limit })
-            : t('{n} matching songs by {artists} bands', { n: fmt(res.count), artists: fmt(res.artistCount) })}
+            ? t('{n} matching songs by {bands} · Navidrome shuffles {limit} of them on every load', { n: fmt(res.count), bands, limit: res.limit })
+            : tn(res.count, '{n} matching song by {bands}', '{n} matching songs by {bands}', { bands })}
       </div>
-      {#if !p.album && !p.mixtape && !p.episodes && (res.mix ? res.pool : res.count) < 15}
+      {#if res.few}
         <div class="warn-t small">{t('Rather few – maybe a lower selection or more music worlds?')}</div>
       {/if}
       <div class="flex gap-2.5 items-center min-w-0">
@@ -285,7 +297,7 @@
     <Field label={t('For whom?')}>
       <div class="seg">
         {#each owners as x (x.id)}
-          <button type="button" class={{ on: p.person === x.id }} onclick={() => (p.person = x.id)}>
+          <button type="button" class={{ on: p.person === x.id }} aria-pressed={p.person === x.id} onclick={() => (p.person = x.id)}>
             <Glyph value={x.icon} size={15} class="mr-1.5" />{x.name}
           </button>
         {/each}
@@ -328,31 +340,37 @@
     <div class="note">{t('Next episode: for every audio play series this account listened to in the last 3 months, the episode that comes next – the rest of the one begun, otherwise the next one never heard. New every day; the series heard last come first.')}</div>
   {:else if raw}
     <div class="note">
-      {t('This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.')}
-      <div class="mt-2.5"><button class="btn sm" onclick={convertRaw}><Icon name="wand" size={16} />{t('Switch to the builder …')}</button></div>
+      {#if isAdmin()}
+        {t('This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.')}
+        <div class="mt-2.5"><button class="btn sm" onclick={convertRaw}><Icon name="wand" size={16} />{t('Switch to the builder …')}</button></div>
+      {:else}
+        {t('This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – an administrator can switch it to the builder, then everything can be set.')}
+      {/if}
     </div>
   {:else}
     {#if special === 'together'}
       <Field label={t('What everyone likes – whose taste counts?')}>
         <div class="toggles">
           {#each togetherOptions as x (x.id)}
-            <button type="button" class={['toggle', { on: p.together.includes(x.id) }]} onclick={() => toggleTogether(x.id)}>
+            <button type="button" class={['toggle', { on: p.together.includes(x.id) }]} aria-pressed={p.together.includes(x.id)}
+              disabled={!isAdmin() && x.id !== myPerson()?.id} onclick={() => toggleTogether(x.id)}>
               <Glyph value={x.icon} size={15} class="mr-1.5" />{x.name}
             </button>
           {/each}
         </div>
         <div class="hint">{t('Songs everyone likes come up more often. Everyone’s dislikes count.')}</div>
+        {#if !isAdmin()}<div class="hint">{t('Everyone switches only themselves on or off – an administrator can do it for everyone.')}</div>{/if}
       </Field>
-    {:else}
+    {:else if !p.unheard && !p.daytime}<!-- these two are always a mix, the notes below explain them -->
       <TypeField {p} onchange={() => {}} />
     {/if}
     {#if withInstr}<SoundPicker value={p.sound?.instruments || []} onchange={(ids) => setSound('instruments', ids)} />{/if}
     {#if withThemes}<SoundPicker kind="themes" value={p.sound?.themes || []} onchange={(ids) => setSound('themes', ids)} />{/if}
     <Field label={t('Music world – who plays? You can pick several.')}>
       <div class="toggles">
-        <button type="button" class={['toggle', { on: !ids.length }]} onclick={() => (p.welt = '*')}><Glyph value="globe" size={15} class="mr-1.5" />{t('All')}</button>
+        <button type="button" class={['toggle', { on: !ids.length }]} aria-pressed={!ids.length} onclick={() => (p.welt = '*')}><Glyph value="globe" size={15} class="mr-1.5" />{t('All')}</button>
         {#each S.config.welten as w (w.id)}
-          <button type="button" class={['toggle', { on: ids.includes(w.id) }]} onclick={() => toggle(w.id)}>
+          <button type="button" class={['toggle', { on: ids.includes(w.id) }]} aria-pressed={ids.includes(w.id)} onclick={() => toggle(w.id)}>
             <Glyph value={w.icon} size={15} class="mr-1.5" />{w.name}
             {#if info[w.id]}<span class="n">{fmt(info[w.id].songs)}</span>{/if}
           </button>
@@ -378,7 +396,7 @@
       <div class="frow">
         {@render auswahl()}
         <label class="f">{t('Skip recently played')}
-          <Select options={[['', t('no')], ['7', t('last {n} days', { n: 7 })], ['14', t('last {n} days', { n: 14 })], ['30', t('last {n} days', { n: 30 })]]} value={p.notPlayedDays || ''}
+          <Select options={[['', t('no')], ...skipDays.map((n) => [String(n), t('last {n} days', { n })])]} value={p.notPlayedDays || ''}
             onchange={(v) => set('notPlayedDays', v ? Number(v) : null)} />
         </label>
       </div>
@@ -388,11 +406,15 @@
   {#if !mix && special !== 'review'}
     <div class="frow">
       <label class="f">{t('Order')}
-        <Select options={SORTS} value={p.sort || 'random'} onchange={(v) => set('sort', v === 'random' ? null : v)} />
+        {#if p.sortRaw}
+          <Select options={[['', t('As taken over')], ...SORTS]} value={p.sort || ''} onchange={(v) => set('sort', v)} />
+        {:else}
+          <Select options={SORTS} value={p.sort || 'random'} onchange={(v) => set('sort', v === 'random' ? null : v)} />
+        {/if}
       </label>
       <label class="f">{t('Max. songs')}
         <input class="input" type="number" min="10" max="5000" step="10" value={p.limit || ''} placeholder={S.config.settings.limit}
-          onchange={(e) => set('limit', e.currentTarget.value ? Number(e.currentTarget.value) : null)} />
+          onchange={(e) => set('limit', maxSongs(e.currentTarget))} />
       </label>
     </div>
     {#if prev?.res?.canGrow}

@@ -1,5 +1,5 @@
 <!--
-  The surface of the sound map: every song a dot in the colour of its music world. Move with the mouse or a finger,
+  The surface of the sound map: every song a dot in the color of its music world. Move with the mouse or a finger,
   zoom with the wheel, two fingers or the buttons. A tap on a dot: onpick(i); the mouse shows the song under it.
   lasso: a line drawn around songs marks them – onlasso([indices]) (the line stays until the next one).
   bright: flags per dot (Uint8Array) – the others are drawn faint; ring: one dot with a ring (a song from the search);
@@ -24,7 +24,7 @@
 
   const xs = $derived(points.x), ys = $derived(points.y)
   const grid = $derived(buckets(points.x, points.y, scale))
-  // dots per colour, drawn group by group (fewer changes of the colour)
+  // dots per color, drawn group by group (fewer changes of the color)
   const groups = $derived.by(() => {
     const by = new Map()
     points.world.forEach((g, i) => { if (!by.has(g)) by.set(g, []); by.get(g).push(i) })
@@ -230,7 +230,7 @@
     return () => { canvas.removeEventListener('wheel', wheel); ro.disconnect(); cancelAnimationFrame(frame) }
   })
 
-  // a new state from the page (faint dots, ring, line, colours): draw again
+  // a new state from the page (faint dots, ring, line, colors): draw again
   $effect(() => {
     void bright; void ring; void line; void colors; void groups
     request()

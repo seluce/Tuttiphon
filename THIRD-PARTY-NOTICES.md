@@ -11,9 +11,8 @@ longer carry the license comments.
 
 | Component | License |
 |---|---|
-| [Svelte](https://svelte.dev/) | MIT |
+| [Svelte](https://svelte.dev/) (`svelte`) | MIT |
 | [Lucide](https://lucide.dev/) icons (`@lucide/svelte`) | ISC |
-| [clsx](https://github.com/lukeed/clsx) | MIT |
 | [Inter](https://rsms.me/inter/) font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 |
 | [Tailwind CSS](https://tailwindcss.com/) – its base styles are part of the built CSS | MIT (text below) |
 
@@ -25,6 +24,8 @@ longer carry the license comments.
 | [FFmpeg](https://ffmpeg.org/) (`ffmpeg`, `ffprobe`; Debian build) | LGPL-2.1-or-later / GPL-2.0-or-later |
 | [Chromaprint](https://acoustid.org/chromaprint) (`fpcalc`) | LGPL-2.1-or-later |
 | DejaVu fonts (`fonts-dejavu-core`) | Bitstream Vera Fonts license, DejaVu changes in the public domain |
+| WenQuanYi Micro Hei font (`fonts-wqy-microhei`) | Apache-2.0 OR GPL-3.0-or-later with font exception |
+| Loma font (`fonts-tlwg-loma-ttf`) | GPL-2.0-or-later with font exception |
 | curl, tzdata | curl license (MIT style), public domain |
 | [Pillow](https://python-pillow.org/) 13.0.0 | MIT-CMU (HPND) |
 | [mutagen](https://github.com/quodlibet/mutagen) 1.48.1 | GPL-2.0-or-later |
@@ -32,6 +33,9 @@ longer carry the license comments.
 | [NumPy](https://numpy.org/) 2.5.5 | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
 | [Essentia](https://essentia.upf.edu/) (`essentia-tensorflow` 2.1b6.dev1389) | AGPL-3.0-only |
 | [TensorFlow](https://www.tensorflow.org/) (inside `essentia-tensorflow`) | Apache-2.0 |
+| [PyYAML](https://pyyaml.org/), [six](https://github.com/benjaminp/six) (installed along with `essentia-tensorflow`) | MIT |
+| [cffi](https://cffi.readthedocs.io/) (installed along with cryptography) | MIT-0 |
+| [pycparser](https://github.com/eliben/pycparser) (installed along with cffi) | BSD-3-Clause |
 | Essentia AI models in `/app/models` | CC BY-NC-SA 4.0 (see below) |
 
 The full license texts are in the image: for Debian packages in `/usr/share/doc/<package>/copyright`, for Python

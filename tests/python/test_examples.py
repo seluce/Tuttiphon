@@ -8,6 +8,8 @@ import unittest
 from unittest import mock
 
 from app import classify, config, mixer, rules, sonic, suggest
+from app.rules import Library
+from tests.python.factory import song
 from tests.python.test_similar import reset, vector, write_vectors
 from tests.python.test_sonic import BANDS, config as sonic_config, library
 
@@ -68,6 +70,16 @@ class ExamplesTest(unittest.TestCase):
         got = sonic.examples(self.lib, self.all, {"like": [moved]})
         self.assertEqual(self.scenes(got), {"folk"})
         self.assertEqual(sonic.examples(self.lib, self.all, {"like": [{**moved, "title": "Gibt es nicht"}]}), {})
+
+    def test_a_song_gone_is_not_replaced_by_its_live_version(self):
+        songs = [song("live", title="Song (Live in Berlin)", artist="Harfe"), song("mix", title="Song - Club Mix", artist="Harfe"),
+                 song("other", title="Song", artist="Dudel"), song("studio", title="song", artist="Harfe")]
+
+        def found(title, songs):
+            return songs[sonic.example_song(Library(songs), {"id": "old", "title": title, "artist": "Harfe"})]["id"]
+        self.assertEqual(found("Song", songs), "studio")
+        self.assertEqual(found("Song - Club Mix", songs), "mix")
+        self.assertEqual(found("Song", songs[:3]), "live")   # the plain one is gone: another version
 
     def test_without_any_sound_the_band_and_similar_bands(self):
         write_vectors({})

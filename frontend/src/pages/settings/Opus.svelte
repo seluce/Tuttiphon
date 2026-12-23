@@ -23,7 +23,8 @@
 
   let info = $state.raw(null)
   let error = $state('')
-  const loadInfo = (refresh = false) => api(`/api/opus/info${refresh ? '?refresh=1' : ''}`).then((d) => { info = d; error = '' }).catch((e) => { error = e.message })
+  const loadInfo = (refresh = false) => api(`/api/opus/info${refresh ? '?refresh=1' : ''}`).then((d) => { info = d; error = '' })
+    .catch((e) => { if (info) toast(e.message, { error: true }); else error = e.message })   // what is there stays
   loadInfo()
 
   const fmts = $derived(op.formats ?? ['flac'])
@@ -71,9 +72,9 @@
         <div class="note err-t">{t('For AAC, this computer lacks a package that carries the tags over. The Docker image includes everything.')}</div>
       {/if}
       <div class="member-row">
-        <Icon name={info.pending ? 'music' : 'check'} size={18} class={info.pending ? 'warn-t' : 'ok-t'} />
+        <Icon name={info.error ? 'alert' : info.pending ? 'music' : 'check'} size={18} class={info.error || info.pending ? 'warn-t' : 'ok-t'} />
         <div class="flex-1 min-w-0">
-          <b>{info.pending ? t('Files to convert: {n}', { n: fmt(info.pending) }) : t('Nothing to convert')}</b>
+          <b class="wrap-anywhere">{info.error ? info.error : info.pending ? t('Files to convert: {n}', { n: fmt(info.pending) }) : t('Nothing to convert')}</b>
           {#if info.sample?.length}<div class="tiny muted ell">{info.sample.slice(0, 3).join(' · ')}</div>{/if}
         </div>
         <button class="btn sm ghost" onclick={() => loadInfo(true)}><Icon name="refresh" size={14} />{t('count again')}</button>
@@ -88,7 +89,7 @@
   <Row label={t('Which formats?')} hint={t('Lossless only – .m4a only if it contains ALAC.')}>
     <div class="toggles">
       {#each FORMATS as [id, label] (id)}
-        <button class={['toggle', fmts.includes(id) && 'on']} onclick={() => toggleFormat(id)}>{label}</button>
+        <button class={['toggle', fmts.includes(id) && 'on']} aria-pressed={fmts.includes(id)} onclick={() => toggleFormat(id)}>{label}</button>
       {/each}
     </div>
   </Row>
@@ -121,7 +122,7 @@
         <NumInput obj={op} key="jobs" min={1} max={8} placeholder="1" width={90} />
       </Row>
       <Row label={t('Owner of new files')} hint={t('Empty = the user Tuttiphon runs as (user: in docker-compose.yaml). Otherwise UID:GID as in Lidarr – only works with sufficient rights.')}>
-        <input class="input w-[120px]" value={op.owner || ''} placeholder="1000:1000" onchange={setOwner} />
+        <input class="input w-[120px]" value={op.owner || ''} placeholder="1000:1000" onchange={setOwner} aria-label={t('Owner of new files')} />
       </Row>
     </div>
   </details>

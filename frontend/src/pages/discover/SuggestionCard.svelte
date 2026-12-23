@@ -29,8 +29,9 @@
     onaccepted()
   }
   function customize() {
+    const accepted = onaccepted
     openEditor({ ...clone(s.playlist), id: uid(s.name), source: 'vorschlag' },
-      { isNew: true, onSaved: (p) => go(`#/playlist/${encodeURIComponent(p.id)}`) })
+      { isNew: true, onSaved: (p) => { accepted(); go(`#/playlist/${encodeURIComponent(p.id)}`) } })
   }
   /** New music world from a scene – including a mix playlist for it: the family's, without a family yours. */
   function acceptScene() {

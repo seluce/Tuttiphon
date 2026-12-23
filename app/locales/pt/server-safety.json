@@ -27,8 +27,8 @@
  "⚠ Recap: {file} was damaged – set aside as {name}.": "⚠ Resumo: {file} estava danificado – posto de parte como {name}.",
  "⚠ Mixes learn: {file} was damaged – set aside as {name}.": "⚠ Os mixes aprendem: {file} estava danificado – posto de parte como {name}.",
  "⚠ {file} was damaged – set aside as {name}.": "⚠ {file} estava danificado – posto de parte como {name}.",
- "⚠ New music ({n} file): tried several times without success – the regular runs catch up.": "⚠ Música nova ({n} ficheiro): várias tentativas sem sucesso – as execuções regulares recuperam.",
- "⚠ New music ({n} files): tried several times without success – the regular runs catch up.": "⚠ Música nova ({n} ficheiros): várias tentativas sem sucesso – as execuções regulares recuperam.",
+ "⚠ New music ({n} file): tried for a week without success – “Update everything” catches up.": "⚠ Música nova ({n} ficheiro): uma semana de tentativas sem sucesso – «Atualizar tudo» recupera.",
+ "⚠ New music ({n} files): tried for a week without success – “Update everything” catches up.": "⚠ Música nova ({n} ficheiros): uma semana de tentativas sem sucesso – «Atualizar tudo» recupera.",
  "The music folder is empty – it is probably not mounted right now.": "A pasta de música está vazia – provavelmente não está montada neste momento.",
  "⚠ In the background: {error} – trying again later.": "⚠ Em segundo plano: {error} – nova tentativa mais tarde."
 }

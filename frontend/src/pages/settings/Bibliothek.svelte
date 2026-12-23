@@ -9,10 +9,11 @@
   import { S, runTask } from '../../lib/state.svelte.js'
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
+  import { toast } from '../../lib/overlay.svelte.js'
   import { openArtist } from '../../lib/artist.js'
   import { openSong } from '../../lib/song.js'
   import { fmt, mmss } from '../../lib/format.js'
-  import { t } from '../../lib/i18n.svelte.js'
+  import { t, tn } from '../../lib/i18n.svelte.js'
 
   S.config.settings.covers ??= { enabled: true }
   const cv = S.config.settings.covers
@@ -28,8 +29,13 @@
   let data = $state.raw(null)
   let error = $state('')
   const load = () => {
+    const before = data
     data = null
-    api('/api/pflege').then((d) => { data = d }).catch((e) => { data = false; error = e.message })
+    api('/api/pflege').then((d) => { data = d }).catch((e) => {
+      data = before || false   // checked again: the result from before stays
+      if (before) toast(e.message, { error: true })
+      else error = e.message
+    })
   }
   load()
 </script>
@@ -81,7 +87,7 @@
                     </div>
                   {/if}
                 {/each}
-                {#if c.count > c.items.length}<div class="tiny muted">{t('… and {n} more', { n: fmt(c.count - c.items.length) })}</div>{/if}
+                {#if c.count > c.items.length}<div class="tiny muted">{tn(c.count - c.items.length, '… and {n} more', '… and {n} more')}</div>{/if}
                 {#if c.id === 'aufnahme'}<div class="hint mt-1">{t('Remove the extra copies from the music folder yourself – tapping a copy opens it to listen in. Navidrome notices the change at its next scan.')}</div>{/if}
               </div>
             </div>

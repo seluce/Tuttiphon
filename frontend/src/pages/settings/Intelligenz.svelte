@@ -15,7 +15,7 @@
   import { toast, confirmDialog } from '../../lib/overlay.svelte.js'
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
-  import { fmt, serverDate } from '../../lib/format.js'
+  import { fmt, plural, serverDate } from '../../lib/format.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
 
   S.config.settings.analysis ??= {}
@@ -28,13 +28,15 @@
 
   let d = $state.raw(null)
   let error = $state('')
-  const load = () => api('/api/intel').then((r) => { d = r; error = '' }).catch((e) => { error = e.message })
+  const load = () => api('/api/intel').then((r) => { d = r; error = '' })
+    .catch((e) => { if (!d) error = e.message })   // what is there stays
   // load only once a running save is done (after “Undo” the section is rebuilt)
   save().then(load)
 
   const a = $derived(d?.audio || {})
   const m = $derived(d?.ml || {})
   const l = $derived(d?.lastfm || {})
+  const hasKey = $derived(!!l.key)
   const b = $derived(d?.bands || {})
   const bandsOn = $derived(an.listenbrainz !== false || an.deezerSimilar !== false)
   const pct = $derived(a.total ? Math.round(a.analysed / a.total * 100) : 0)
@@ -46,7 +48,7 @@
   const fpPct = $derived(fp.total ? Math.round((fp.songs || 0) / fp.total * 100) : 0)
   const fpInfo = $derived([
     fp.open ? tn(fp.open, '{n} song still open', '{n} songs still open') : null,
-    fp.errors ? t('{n} not readable', { n: fmt(fp.errors) }) : null,
+    fp.errors ? tn(fp.errors, '{n} not readable', '{n} not readable') : null,
     fp.lastRun ? t('last run {when}', { when: serverDate(fp.lastRun) }) : null,
   ].filter(Boolean).join(' · '))
 
@@ -102,7 +104,7 @@
     load()
   }
 
-  /* Accept suggestions – then fetch the list fresh */
+  /* Accept suggestions – they leave the list, then it is fetched fresh */
   async function addTo(x) {
     const w = S.config.welten.find((y) => y.id === x.welt)
     if (!w) return
@@ -110,6 +112,7 @@
     w.artists ??= []
     w.artists.push(x.artist)
     changed()
+    d = { ...d, classify: d.classify.filter((y) => y !== x) }
     toast(`${x.artist} → ${w.name}`, { undo: true })
     await save()
     load()
@@ -121,6 +124,7 @@
     st.artists ??= []
     st.artists.push(x.artist)
     changed()
+    d = { ...d, stile: d.stile.filter((y) => y !== x) }
     toast(`${x.artist} → ${st.name}`, { undo: true })
     await save()
     load()
@@ -173,7 +177,7 @@
     {#if a.analysed}
       <div class="sbars">
         {#each Object.entries(d.moods || {}) as [k, label] (k)}
-          <div class="sbar" title={t('{label}: {n} songs', { label, n: fmt(a.moods?.[k] || 0) })}>
+          <div class="sbar" title={t('{label}: {songs}', { label, songs: plural(a.moods?.[k] || 0, 'song', 'songs') })}>
             <span class="k">{label}</span>
             <div class="tr"><i style:width="{Math.max(1.5, (a.moods?.[k] || 0) / moodMax * 100)}%"></i></div>
             <span class="n">{fmt(a.moods?.[k] || 0)}</span>
@@ -262,7 +266,7 @@
     <Row label={t('Time limit per run')} hint={t('Tuttiphon loads similar bands and tags for at most this long, per source. The first pass can take an hour or longer – the night analysis does it on the side.')}>
       <div class="btns"><NumInput obj={an} key="bandBudget" min={0} max={600} placeholder="3" width={90} /><span class="muted small">{t('minutes')}</span></div>
     </Row>
-    <details class="fold" open={l.key || undefined}>
+    <details class="fold" {@attach (el) => { if (hasKey) el.open = true }}>
       <summary><Icon name="key" size={18} />{t('Last.fm (optional)')}</summary>
       <div class="in grid gap-3">
         <p class="muted small">{t('Last.fm gives working keys only with a Pro subscription. With one, its similar bands and tags are added. What Last.fm has delivered so far stays in use either way.')}</p>

@@ -247,8 +247,7 @@ export default {
     'Dotknij zespołu, aby zobaczyć albumy, podobne zespoły i radio. Jeśli brakuje zespołu albo jest w złym miejscu, daj znać administratorowi.',
   'Playlists with this world':
     'Playlisty z tym światem',
-  '{names} and {n} more':
-    '{names} i jeszcze {n}',
+  '{names} and {n} more': { few: '{names} i jeszcze {n}', many: '{names} i jeszcze {n}' },
   'Rebuild “{name}”?':
     'Przebudować „{name}”?',
   'Rebuild':
@@ -353,8 +352,8 @@ export default {
     'Przełącz na konstruktor',
   'Switch to the builder …':
     'Przełącz na konstruktor …',
-  'New: {describe} – {n} songs. The playlist stays the same in Navidrome.':
-    'Nowa: {describe} – piosenki: {n}. Playlista pozostaje w Navidrome ta sama.',
+  'New: {describe} – {songs}. The playlist stays the same in Navidrome.':
+    'Nowa: {describe} – {songs}. Playlista pozostaje w Navidrome ta sama.',
   'Switch over':
     'Przełącz',
   'This vibe no longer exists – please choose another one.':
@@ -369,12 +368,13 @@ export default {
     'Wybór',
   'Choose below what goes into the playlist.':
     'Wybierz niżej, co trafia do playlisty.',
-  '{when}: {n} of {pool} matching songs · {bands} bands · {renew}':
-    '{when}: {n} z {pool} pasujących piosenek · zespoły: {bands} · {renew}',
-  '{n} matching songs by {artists} bands':
-    'pasujące piosenki: {n} · zespoły: {artists}',
-  '{n} matching songs by {artists} bands · Navidrome shuffles {limit} of them on every load':
-    'pasujące piosenki: {n} · zespoły: {artists} · Navidrome przy każdym wczytaniu losuje z nich {limit}',
+  '{when}: {n} of {pool} matching songs · {bands} · {renew}':
+    '{when}: {n} z {pool} pasujących piosenek · {bands} · {renew}',
+  '{n} matching song by {bands}':
+    '{n} pasująca piosenka – {bands}',
+  '{n} matching songs by {bands}': { few: '{n} pasujące piosenki – {bands}', many: '{n} pasujących piosenek – {bands}' },
+  '{n} matching songs by {bands} · Navidrome shuffles {limit} of them on every load':
+    'pasujące piosenki: {n} · {bands} · Navidrome przy każdym wczytaniu losuje z nich {limit}',
   'Rather few – maybe a lower selection or more music worlds?':
     'Raczej mało – może niższy wybór albo więcej światów muzycznych?',
   'automatic':
@@ -401,10 +401,13 @@ export default {
     'pół roku',
   'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.':
     'Ta playlista ma nadal własne reguły, przejęte bez zmian. Możesz zmienić nazwę, osobę, liczbę i kolejność – albo przełączyć ją na konstruktor, wtedy da się ustawić wszystko.',
+  'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – an administrator can switch it to the builder, then everything can be set.':
+    'Ta playlista ma nadal własne reguły, przejęte bez zmian. Możesz zmienić nazwę, osobę, liczbę i kolejność – administrator może przełączyć ją na konstruktor, wtedy da się ustawić wszystko.',
   'What everyone likes – whose taste counts?':
     'Co wszyscy lubią – czyj gust się liczy?',
   'Songs everyone likes come up more often. Everyone’s dislikes count.':
     'Piosenki, które lubią wszyscy, pojawiają się częściej. Uwzględniane jest to, czego nie lubi każda z osób.',
+  'Everyone switches only themselves on or off – an administrator can do it for everyone.': 'Każdy włącza lub wyłącza tylko siebie – administrator może to zrobić za wszystkich.',
   'Music world – who plays? You can pick several.':
     'Świat muzyczny – kto gra? Możesz wybrać kilka.',
   'All':
@@ -423,6 +426,7 @@ export default {
     'ostatnie {n} dni',
   'Order':
     'Kolejność',
+  'As taken over': 'Jak w oryginale',
   'Max. songs':
     'Maks. piosenek',
   'All year in the music apps, not just in season':

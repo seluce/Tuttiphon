@@ -13,7 +13,7 @@
   import { S, save, reloadConfig, loadStatus } from '../../lib/state.svelte.js'
   import { closeSheet, toast } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
-  import { forgetUsers, pwOk } from './shared.js'
+  import { forgetUsers } from './shared.js'
   import { t } from '../../lib/i18n.svelte.js'
 
   let name = $state(t('Family'))
@@ -30,19 +30,26 @@
   let pw = $state('')
   /** Looks like a family account: "familie", "family", "famiglia", "gezin", "rodzina" … in its name or full name. */
   const familyLike = (u) => [u.name, u.fullName || ''].some((x) => /famil|famig|gezin|rodzin/.test(fromName(x)))
-  api('/api/accounts').then((all) => {
+  async function loadFree() {
+    const all = await api('/api/accounts')
     const me = (S.me?.user || '').toLowerCase()
     free = all.filter((u) => !u.person && !u.family && !u.navidromeAdmin && u.role !== 'admin' && u.name.toLowerCase() !== me)
+  }
+  loadFree().then(() => {
     const guess = free.find((u) => familyLike(u) && !u.lastLogin)
     picked = (guess || free.find((u) => !u.lastLogin) || free[0])?.name || ''
     if (guess) mode = 'existing'
   }).catch(() => {})   // without the list only a new account
-  const signsIn = $derived(!!free.find((u) => u.name === picked)?.lastLogin)
+  const chosen = $derived(free.find((u) => u.name === picked))
+  const signsIn = $derived(!!chosen?.lastLogin)
+  /** Tuttiphon knows the password already – of an earlier family, or if only Navidrome's answer got lost while creating it */
+  const stored = $derived(!!chosen?.passwordStored && !chosen.passwordRejected)
+  let tried = $state('')   // the account it did not work for – then the field is there, too
 
   let busy = $state(false)
   let error = $state('')
   let done = $state(null)   // { account, password } – the password only now (none for an existing account)
-  const ready = $derived(mode === 'existing' ? !!picked && (!!pw || pwOk(picked)) : !!accountShown)
+  const ready = $derived(mode === 'existing' ? !!picked && (!!pw || stored) : !!accountShown)
 
   async function create() {
     if (busy) return
@@ -59,6 +66,12 @@
       loadStatus()
     } catch (e) {
       error = e.message
+      if (mode === 'existing') tried = picked
+      else {   // it may be there all the same: then "Existing account" offers it
+        const made = accountShown.toLowerCase()
+        await loadFree().catch(() => {})
+        picked = free.find((u) => u.name.toLowerCase() === made)?.name || picked || free[0]?.name || ''
+      }
     } finally {
       busy = false
     }
@@ -123,7 +136,7 @@
       {#if signsIn}
         <div class="note warn-t">{t('Someone already signs in to Tuttiphon with “{user}” – as the family’s account, that no longer works.', { user: picked })}</div>
       {/if}
-      {#if pwOk(picked)}
+      {#if stored && tried !== picked}
         <div class="note">{t('✓ A password is already stored for this account.')}</div>
       {:else}
         <label class="f">{t('Password of “{user}”', { user: picked })}

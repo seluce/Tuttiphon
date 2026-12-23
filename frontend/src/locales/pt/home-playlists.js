@@ -139,8 +139,7 @@ export default {
     'Iniciar',
   'Deezer rating':
     'Classificação Deezer',
-  '{n} new':
-    '{n} novas',
+  '{n} new': { one: '{n} nova', other: '{n} novas' },
   'up to date':
     'atualizado',
   'rated':
@@ -191,8 +190,6 @@ export default {
     '{n} álbum ainda em MP3 – lista',
   '{n} albums still in MP3 – list':
     '{n} álbuns ainda em MP3 – lista',
-  '{loved} favorites · {played} songs with plays':
-    '{loved} favoritas · {played} músicas ouvidas',
   'Plays':
     'Reproduções',
   'Listening time':
@@ -279,6 +276,8 @@ export default {
     'misturar de novo',
   'This is how a mix could look – Navidrome reshuffles on every request.':
     'Assim poderia ser um mix – o Navidrome volta a baralhar a cada pedido.',
+  'Only Navidrome can evaluate these rules – there is no preview here.':
+    'Só o Navidrome pode avaliar estas regras – aqui não há pré-visualização.',
   'Who’s in it?':
     'Quem está incluído?',
   'How it is made':
@@ -384,6 +383,12 @@ export default {
     'Eliminada',
   'Empty trash?':
     'Esvaziar o lixo?',
+  'Remove from the music apps?':
+    'Remover das apps de música?',
+  '{n} playlist is removed from the music apps. Its rules are then gone.':
+    '{n} playlist é retirada das apps de música. As suas regras perdem-se.',
+  '{n} playlists are removed from the music apps. Their rules are then gone.':
+    '{n} playlists são retiradas das apps de música. As suas regras perdem-se.',
   '{n} playlist is removed from the tool. Its rules are then gone.':
     '{n} playlist é removida da ferramenta. As suas regras perdem-se.',
   '{n} playlists are removed from the tool. Their rules are then gone.':
@@ -412,12 +417,14 @@ export default {
     'Mix – {when}',
   'Take over unchanged':
     'Assumir sem alterações',
-  '{n} songs · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
-    '{n} músicas · as regras ficam exatamente como estão. Depois pode alterar o nome, a pessoa, o número e a ordem.',
+  '{songs} · the rules stay exactly as they are. You can change name, person, count and order afterwards.':
+    '{songs} · as regras ficam exatamente como estão. Depois pode alterar o nome, a pessoa, o número e a ordem.',
+  'Kid-safe mode: songs with explicit lyrics stay out.':
+    'Modo seguro para crianças: as músicas com letras explícitas ficam de fora.',
   'Switch to the builder: {what}':
     'Passar para o construtor: {what}',
-  '{n} songs · with automatically detected bands, a more precise live filter and all the tool’s settings.':
-    '{n} músicas · com bandas detetadas automaticamente, um filtro em direto mais preciso e todas as definições da ferramenta.',
+  '{songs} · with automatically detected bands, a more precise live filter and all the tool’s settings.':
+    '{songs} · com bandas detetadas automaticamente, um filtro em direto mais preciso e todas as definições da ferramenta.',
   'The playlist stays the same in Navidrome, with the same file and the same ID – the music apps won’t notice. The original is backed up before it is overwritten for the first time.':
     'A playlist continua igual no Navidrome, com o mesmo ficheiro e o mesmo ID – as apps de música nem dão por isso. Antes de ser substituído pela primeira vez, é feita uma cópia de segurança do original.',
   'Take over “{name}”':

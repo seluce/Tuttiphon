@@ -1,7 +1,7 @@
 // Setup assistant (#/einrichtung): the steps, nothing is saved before “Finish”, “Skip setup”, the redirect only while
 // settings.setup.done is false (only for administrators), the entry under Settings → General. The data copy is
 // migrated (done: true), so a new installation is played in the browser: GET /api/config and /api/status are
-// extended, PUT /api/config, PUT /api/env and POST /api/task are answered there (page.route) – nothing is written.
+// extended, PUT /api/config/changes, PUT /api/env and POST /api/task are answered there (page.route) – nothing is written.
 import { test, expect } from '@playwright/test'
 import { login, visit } from './helpers.js'
 
@@ -16,7 +16,7 @@ async function extend(page, path, change) {
 /** Answer writes in the browser and remember them. */
 async function catchWrites(page) {
   const writes = []
-  await page.route((url) => ['/api/config', '/api/env', '/api/task'].includes(url.pathname), (route) => {
+  await page.route((url) => ['/api/config/changes', '/api/env', '/api/task'].includes(url.pathname), (route) => {
     const r = route.request()
     if (r.method() === 'GET') return route.fallback()
     writes.push({ method: r.method(), path: new URL(r.url()).pathname, body: r.postDataJSON() })
@@ -28,7 +28,7 @@ async function catchWrites(page) {
 const fresh = (cfg) => ({ ...cfg, settings: { ...cfg.settings, setup: { done: false }, opus: { ...cfg.settings.opus, enabled: false } } })
 const connected = (st) => ({ ...st, navidrome: { ...st.navidrome, ok: true, version: '0.64.2 (test)' } })
 /** The settings saved last – only what was changed is sent. */
-const savedSettings = (writes) => writes.filter((w) => w.path === '/api/config').at(-1).body.changes.settings.item
+const savedSettings = (writes) => writes.filter((w) => w.path === '/api/config/changes').at(-1).body.changes.settings.item
 const foot = (page) => page.locator('.wiz-foot')
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
 
@@ -64,7 +64,7 @@ test.describe('Administrator', () => {
 
     await foot(page).getByRole('button', { name: 'Fertig' }).click()
     await expect(page).toHaveURL(/#\/$/)
-    const saved = writes.filter((w) => w.path === '/api/config')
+    const saved = writes.filter((w) => w.path === '/api/config/changes')
     expect(saved.length).toBeGreaterThan(0)
     const st = savedSettings(writes)
     expect(st.setup.done).toBe(true)

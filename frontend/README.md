@@ -22,16 +22,19 @@ frontend/
 ## State – `lib/state.svelte.js`
 
 - `S.config` is deeply reactive. To change it, assign directly, then call `changed()` (saves after 450 ms).
-  Call `snapshot()` first if the toast should offer “Undo”: `toast('…', { undo: true })`.
+  Call `snapshot()` first if the toast should offer “Undo”: `toast('…', { undo: true })` – after `changed()`, which takes
+  away a toast that still offers to undo an earlier change.
 - **Proxy trap:** whatever you insert into `S.config` becomes a proxy there. Afterwards, keep working through `S.config`:
   `S.config.playlists.push(p); const neu = S.config.playlists.at(-1)`. And write `obj.genres ??= []` as its own
   statement, then pass `items={obj.genres}` (the value of a `??=` expression is the raw array).
 - `S.status`, `S.library`, `S.pl`, `S.history`, `S.task` are only ever replaced as a whole.
 - Everything is reactive, there are no events. Reload a page's own data after a run:
-  `$effect(() => { S.done; untrack(load) })`. `S.saved` counts saves.
+  `$effect(() => { S.done; untrack(load) })`. `S.saved` counts saves. Date and time of day come from `S.now` (a new value
+  every hour), not from `new Date()` in a `$derived`: the page may stay open for days.
 - Helpers: `findWelt/findStil/findPerson/findPl`, `plStatus(id)`, `artistId(name)`, `weltIds(p)`, `soundOf(p)`,
-  `mixWording(p)`, `MOODS`, `passKey(user)`, `isAdmin()`, `save()`, `undo()`, `reloadConfig()`, `loadConfig()`,
-  `loadLibrary/loadStatus/loadPlaylists/loadHistory()`, `runTask(steps, extra)`, `applyNow()`, `pendingCount()`.
+  `mixWording(p)`, `MOODS`, `passKey(user)`, `isAdmin()`, `save()`, `undo()`, `reloadConfig()` (after the server
+  changed the configuration by itself), `loadLibrary/loadStatus/loadPlaylists/loadHistory()`, `runTask(steps, extra)`,
+  `applyNow()`, `pendingCount()`.
 - **People** – one person per Navidrome account, the family is an optional person with an account of its own
   (`family: true`); a person's playlists are private, the family's are for everyone:
   - `myPerson()` – the signed-in account's person, or `null` (local administrator, an account without one yet).
@@ -55,17 +58,22 @@ openSheet({ title: t('Edit'), body: formSnippet, foot: buttonsSnippet, wide: tru
 openSheet({ title: name, component: ArtistSheet, props: { name } })   // head: snippet instead of title
 const v = await modal({ title, text, body | component+props, buttons: [{ label, value, primary, danger }] })
 const ok = await confirmDialog(title, text, t('Delete'), true)
-openSong(track)                       // lib/song.js – song window; playList(tracks, i, from) – lib/player.svelte.js
+openSong(track)                       // lib/song.js – song window; lib/player.svelte.js: playList(tracks, i, from) – a tap
+                                      // on a song (again: pause) –, continueWith(tracks[0], tracks, from) – “Play” of a list
 toast(t('Saved ✓'), { error, undo, action: { label, run } })   // error: stays until it is closed
 closeSheet(); closeModal(value)
 ```
 
+Both give the focus back to what opened them. A key that closes something inside a sheet (Esc in a search list) calls
+`e.preventDefault()`, otherwise the sheet closes as well.
+
 `changed()` sends only what differs from the state last exchanged with the server, and what others changed is merged into the
 existing objects (`lib/sync.js`, [handbook](../docs/09-interface.md)) – so never keep a copy of a whole list from `S.config` to
-write it back later.
+write it back later. An editor that works on a copy of one item writes it back through `withOthers()`.
 
-Errors of `api()` carry `status` and `offline` (Tuttiphon not reachable) – show `e.message` as an error toast instead of
-swallowing it (`.catch(() => {})` only where nothing depends on it).
+`api(path, { body })` sends an object as JSON, a `Blob` (e.g. an image) as it is – no `fetch()` of your own. Its errors
+carry `status` and `offline` (Tuttiphon not reachable) – show `e.message` as an error toast instead of swallowing it
+(`.catch(() => {})` only where nothing depends on it).
 
 ## Router – `lib/router.svelte.js`
 
@@ -91,7 +99,7 @@ closes it; `go()` and links from a sheet replace that entry.
 | `PlaylistArt` / `PlaylistCard` | `p`, `st`, `size` / `p` |
 | `StateDot` / `StatePill` | `state` |
 | `Field` | `label`, content |
-| `Switch` | `bind:checked` or `checked`, `onchange(v)`, `label`, `hidelabel` (label only for screen readers), `disabled` |
+| `Switch` | `bind:checked` or `checked`, `onchange(v)`, `label`, `hidelabel` (label only for screen readers), `labelledby` (id of the text that names it), `disabled` |
 | `Seg` | `options` [[value, text]], `bind:value`/`value`, `onchange(v)` |
 | `Select` | `options` (also groups `{group, options}`), `value`, `onchange(v)`, further attributes |
 | `ChipEditor` | `items` (reactive array), `onchange`, `placeholder`, `suggestions` |
@@ -121,6 +129,8 @@ closes it; `go()` and links from a sheet replace that entry.
   Phone view: `max-mobile:…` (up to 900 px). Whatever gets cumbersome with classes (pseudo-elements, counters,
   animations) goes into a `<style>` block of the component.
 - Tailwind's Preflight is active: lists have no bullets (`list-disc pl-5`), images and SVGs are `block`.
+- A fold (`<details>`) that people open themselves: `bind:open`, or `{@attach (el) => { if (x) el.open = true }}` if it opens
+  because of a value. `open={x}` is written again with every change around it and closes the fold while someone types.
 - Classes that come and go: `class={['btn', { primary: on }]}` – Svelte 5.62 deprecates `class:` directives. Values
   in the template: `{const n = $derived(…)}` instead of `{@const …}`.
 
@@ -136,6 +146,9 @@ its own file in the build and is only loaded for its language; numbers and dates
 **Counts:** `tn(n, '{n} song', '{n} songs')`, `plural()` and `tword()` pick the form by the plural rules of the
 language (`Intl.PluralRules`): the English singular text for the category “one” (French: 0 and 1), otherwise the plural
 text – whose entry may hold several forms. Polish does: `'{n} songs': { few: '{n} piosenki', many: '{n} piosenek' }`.
+Where English says the same for one and several, pass the text twice – `tn(n, '{n} converted', '{n} converted')` – and
+give the languages that agree with the count both forms: `{ one: '{n} convertido', other: '{n} convertidos' }`. A
+sentence with two counts gets them ready-made: `t('{songs} by {bands}', { songs: plural(…), bands: plural(…) })`.
 The server does the same (`i18n.category()`, `_n()`/`_sn()`, entries as JSON objects).
 
 **Keeping the languages complete:** a new or changed English text gets its entry in every language. German is

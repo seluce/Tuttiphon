@@ -10,7 +10,7 @@ const vibes = '#/richtungen'
 const card = (page, name) => page.locator('.scard .t').getByText(name, { exact: true })
 const names = (page) => page.evaluate(async () => (await (await fetch('/api/config')).json()).stile.map((s) => s.name))
 /** Change the configuration as another device would: only the change is sent. */
-const elsewhere = (page, changes) => page.evaluate(async (body) => (await fetch('/api/config', {
+const elsewhere = (page, changes) => page.evaluate(async (body) => (await fetch('/api/config/changes', {
   method: 'PUT', headers: { 'X-Tuttiphon': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, { changes })
 const vibe = (id, name) => ({ id, name, icon: 'i:music', group: 'Thema', kind: 'normal', genres: [], artists: ['Testband'], albums: [], titles: [] })
 
@@ -33,7 +33,7 @@ test('what another device adds appears and survives the next save here', async (
   expect(await elsewhere(b, { stile: { items: [{ item: vibe('e2e-two', 'Auch vom Handy'), after: null }], deleted: ['e2e-one'] } })).toBe(200)
   // … saves something of its own: the vibe it does not know yet stays, the deleted one does not come back
   a.once('dialog', (d) => d.accept('Vom Rechner'))
-  const saved = a.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/config'))
+  const saved = a.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/config/changes'))
   await a.getByRole('button', { name: 'Neue Richtung' }).click()
   expect((await saved).status()).toBe(200)
   const now = await names(b)

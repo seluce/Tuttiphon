@@ -7,7 +7,7 @@ test.describe('User', () => {
   test.beforeEach(async ({ context }) => login(context, 'user'))
 
   test('song row plays, song sheet opens', async ({ page }) => {
-    expect(await visit(page, '#/playlist/kinder-rock')).toEqual([])
+    expect(await visit(page, '#/playlist/e2e-list')).toEqual([])
     const row = page.locator('.play-row').first()
     const title = (await row.locator('.tt').innerText()).trim()
     await row.click()
@@ -24,7 +24,7 @@ test.describe('User', () => {
 
   test('on a phone only 10 songs at first', async ({ page }, info) => {
     test.skip(info.project.name !== 'phone', 'phone only')
-    expect(await visit(page, '#/playlist/kinder-rock')).toEqual([])
+    expect(await visit(page, '#/playlist/e2e-list')).toEqual([])
     await expect(page.locator('.play-row:visible')).toHaveCount(10)
     await page.getByRole('button', { name: /^Alle \d+ zeigen$/ }).click()
     await expect(page.locator('.play-row:visible')).toHaveCount(await page.locator('.play-row').count())

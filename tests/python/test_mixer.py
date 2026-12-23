@@ -7,8 +7,9 @@ import datetime as dt
 import random
 import unittest
 from collections import Counter
+from unittest import mock
 
-from app import mixer
+from app import config, feedback, mixer
 from app.rules import Library
 from tests.python.factory import base_config, iso_days_ago, song
 
@@ -22,7 +23,7 @@ def big_library(artists=30, albums=3, per_album=5, seed=5):
         for b in range(albums):
             for t in range(per_album):
                 sid = f"a{a:02d}-b{b}-t{t}"
-                songs.append(song(sid, title=f"Lied {t}", artist=f"Band {a:02d}", album=f"Album {a}-{b}",
+                songs.append(song(sid, title=f"Lied {b}-{t}", artist=f"Band {a:02d}", album=f"Album {a}-{b}",
                                   album_id=f"al-{a}-{b}", rating=rnd.choice([None, 1, 2, 3, 4, 5]),
                                   starred=rnd.random() < 0.15, plays=rnd.choice([0, 0, 3, 12]),
                                   played=iso_days_ago(rnd.randint(1, 300)) if rnd.random() < 0.6 else None))
@@ -73,6 +74,22 @@ class TestSelect(unittest.TestCase):
         self.assertEqual(len(order), 20)
         self.assertGreater(max(Counter(map(self.artist, order)).values()), 3)
 
+    def test_every_recording_once(self):
+        """The same song on an album and on a best-of – but every "Intro", they only share their name."""
+        songs = []
+        for a in range(12):
+            for t in range(8):
+                name = {"title": f"Lied {t}", "artist": f"Band {a:02d}", "duration": 180 + t}
+                songs.append(song(f"a{a}-{t}", album=f"Album {a}", **name))
+                songs.append(song(f"b{a}-{t}", album=f"Best of {a}", **{**name, "title": f"Lied {t} (Remastered)"}))
+        lib = Library(songs)
+        for day in range(20):
+            order = mixer.select(lib, range(len(songs)), mix(), today=DAY + dt.timedelta(days=day))
+            taken = Counter((lib._main_artist(songs[i]), songs[i]["title"].split(" (")[0]) for i in order)
+            self.assertEqual((len(order), max(taken.values())), (36, 1))
+        intros = Library([song(f"i{k}", title="Intro", artist="Band", album=f"Album {k}", duration=60 + 35 * k) for k in range(3)])
+        self.assertEqual(len(mixer.select(intros, range(3), mix(), today=DAY)), 3)
+
     def test_deterministic_for_same_day_and_playlist(self):
         a = mixer.select(self.lib, self.pool, mix(), today=DAY)
         b = mixer.select(self.lib, sorted(self.pool, reverse=True), mix(), today=DAY)   # pool order is irrelevant
@@ -107,6 +124,93 @@ class TestSelect(unittest.TestCase):
 
 def adjacent_pairs(names):
     return sum(1 for x, y in zip(names, names[1:]) if x == y)
+
+
+class TestMixDay(unittest.TestCase):
+    MONDAY = dt.date(2027, 1, 4)
+
+    def setUp(self):
+        for f in (mixer.MIX_STATE, feedback.HISTORY):
+            f.unlink(missing_ok=True)
+            self.addCleanup(f.unlink, missing_ok=True)
+        self.cfg = base_config()
+        self.cfg["playlists"] = [{**mix("daily"), "person": "familie"}, {**mix("weekly", every="week"), "person": "familie"}]
+
+    def day(self, daily_at, hour, mode="playlists"):
+        self.cfg["settings"].update(dailyAt=daily_at, dailyMode=mode)
+        config.save_config(self.cfg)
+        return mixer.mix_day(dt.datetime.combine(self.MONDAY, dt.time(hour)))
+
+    def test_changes_at_the_time_of_the_daily_refresh(self):
+        self.assertEqual(self.day("05:30", 5), self.MONDAY - dt.timedelta(days=1))
+        self.assertEqual(self.day("05:30", 6), self.MONDAY)
+        self.assertEqual(self.day("05:30", 1, mode="aus"), self.MONDAY)
+
+    def test_does_not_go_back_when_the_time_moves(self):
+        """Otherwise yesterday's daily and last week's weekly mix came back until the evening."""
+        lib = big_library(artists=5)
+        for playlist, order in zip(self.cfg["playlists"], ([1, 2], [3, 4])):
+            sunday, monday = (mixer.period_start(playlist["mix"]["every"], self.MONDAY - dt.timedelta(days=d)) for d in (1, 0))
+            mixer.remember(self.cfg, playlist, lib, order, sunday)
+            self.assertEqual(self.day("20:00", 10), self.MONDAY - dt.timedelta(days=1))   # nothing of today yet
+            before = mixer.MIX_STATE.read_text()
+            mixer.remember(self.cfg, playlist, lib, order, monday)
+            self.assertEqual(self.day("20:00", 10), self.MONDAY)
+            mixer.MIX_STATE.write_text(before)
+
+
+class TestSongsGone(unittest.TestCase):
+    """A monthly mix, and in the middle of the month many songs get a new id or are deleted."""
+    def setUp(self):
+        env.reset_caches()
+        self.addCleanup(mixer.MIX_STATE.unlink, missing_ok=True)
+        self.addCleanup(feedback.HISTORY.unlink, missing_ok=True)
+        self.cfg, self.lib = base_config(), big_library()   # 450 songs
+        self.mix = {**mix(size=30, every="month"), "person": "niklas", "stil": "*"}
+        self.first = self.pick(self.lib, DAY)
+        self.assertEqual(len(self.first), 30)
+
+    def pick(self, lib, day, playlist=None):
+        order, _n = mixer.pick(self.cfg, lib, playlist or self.mix, {"all": []}, day, keep=True)
+        return [lib.songs[i]["id"] for i in order]
+
+    def renamed(self, ids):
+        """The library in which these songs have a new id."""
+        return Library([{**s, "id": "new-" + s["id"]} if s["id"] in ids else s for s in self.lib.songs])
+
+    def test_a_few_songs_leave_the_mix(self):
+        for n in (1, 15):
+            self.assertEqual(self.pick(self.renamed(set(self.first[:n])), DAY + dt.timedelta(days=2)), self.first[n:])
+
+    def test_when_most_are_gone_it_is_chosen_anew(self):
+        lib = self.renamed(set(self.first[:16]))
+        got = self.pick(lib, DAY + dt.timedelta(days=2))
+        self.assertEqual(len(got), 30)
+        self.assertEqual(self.pick(lib, DAY + dt.timedelta(days=10)), got)   # and stays for the rest of the month
+
+    def test_a_disk_connected_again_brings_the_mix_back(self):
+        """Meanwhile there are only a few songs to choose from – not for the rest of the month."""
+        rest = Library([s for i, s in enumerate(self.lib.songs) if i % 30 == 0 or s["id"] in self.first[:4]])
+        meanwhile = self.pick(rest, DAY + dt.timedelta(days=2))
+        self.assertTrue(4 < len(meanwhile) < 30, len(meanwhile))
+        self.assertEqual(self.pick(rest, DAY + dt.timedelta(days=3)), meanwhile)
+        self.assertEqual(self.pick(self.lib, DAY + dt.timedelta(days=4)), self.first)
+        self.pick(rest, DAY + dt.timedelta(days=30))   # a new month: what there is
+        self.assertEqual(len(self.pick(self.lib, DAY + dt.timedelta(days=31))), len(meanwhile))
+
+    def test_songs_someone_does_not_want_do_not_count_as_gone(self):
+        with mock.patch.object(mixer, "_never", return_value=set(self.first[:20])):   # rated 1 star by hand
+            self.assertEqual(self.pick(self.lib, DAY + dt.timedelta(days=2)), self.first[20:])
+
+    def test_album_mixtape_and_episodes_too(self):
+        for kind, order in (("album", mixer.album_order), ("mixtape", mixer.mixtape_order), ("episodes", mixer.episode_order)):
+            p = {**self.mix, "id": kind, kind: True}
+            songs = list(range(15))
+            mixer.remember(self.cfg, p, self.lib, songs, mixer.period_start("month", DAY))
+            some, most = (self.renamed({self.lib.songs[i]["id"] for i in songs[:n]}) for n in (5, 10))
+            with self.subTest(kind):
+                self.assertEqual(order(self.cfg, some, some, p, {"all": []}, DAY)[0], songs[5:])
+                self.assertNotEqual(order(self.cfg, most, most, p, {"all": []}, DAY)[0], songs[10:])
 
 
 class TestSpread(unittest.TestCase):

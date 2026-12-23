@@ -1,6 +1,8 @@
 {
  "The data folder {path} is not writable ({error}). In the container: create the folder for /config beforehand and give the user from “user:” (e.g. 1000:1000) write access.": "De datamap {path} is niet beschrijfbaar ({error}). In de container: maak de map voor /config vooraf aan en geef de gebruiker uit “user:” (bijv. 1000:1000) schrijfrechten.",
+ "{path} cannot be read ({error}). The files in the data folder must belong to the user Tuttiphon runs as – in the container the one from “user:” (e.g. chown -R 1000:1000).": "{path} is niet leesbaar ({error}). De bestanden in de datamap moeten van de gebruiker zijn waaronder Tuttiphon draait – in de container die uit “user:” (bijv. chown -R 1000:1000).",
  "Unknown key: {key}": "Onbekende sleutel: {key}",
+ "⚠ The password of {user} could not be stored for statistics and stars: {error}": "⚠ Het wachtwoord van {user} kon niet worden opgeslagen voor statistieken en sterren: {error}",
  "Only plain text values without line breaks/control characters are allowed": "Alleen gewone tekstwaarden zonder regeleinden/stuurtekens zijn toegestaan",
  "config: '{key}' is missing": "config: '{key}' ontbreekt",
  "config: {kind} need unique ids": "config: {kind} hebben unieke id’s nodig",
@@ -128,6 +130,7 @@
  "“{account}” already belongs to a person – please choose another name.": "“{account}” hoort al bij een persoon – kies een andere naam.",
  "Navidrome could not create the account: {error}": "Navidrome kon het account niet aanmaken: {error}",
  "Navidrome already has an account “{account}” – please choose another name.": "Navidrome heeft al een account “{account}” – kies een andere naam.",
+ "{key} is set in docker-compose.yaml or as an environment variable – please choose another account name.": "{key} is ingesteld in docker-compose.yaml of als omgevingsvariabele – kies een andere accountnaam.",
  "Family set up: Navidrome account {account}": "Gezin ingesteld: Navidrome-account {account}",
  "Could not load the accounts from Navidrome: {error}": "Kon de accounts niet uit Navidrome laden: {error}",
  "Navidrome has no account “{account}”.": "Navidrome heeft geen account “{account}”.",

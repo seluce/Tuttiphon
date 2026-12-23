@@ -72,11 +72,11 @@ class FakeServer:
                 return list(self.iter_songs())
         return Nav()
 
-    def session(self, url, user, pw):
+    def session(self, url, user, pw, timeout=60):
         server = self
 
         class Api:
-            def newest(self, sort, **filters):
+            def newest(self, sort, timeout=60, **filters):
                 server.asked += 1
                 rows = [{"id": sid, **server.anna.get(sid, {})} for sid in server.ids + server.gone]
                 if server.knows_filters:
@@ -103,7 +103,7 @@ class ListsTest(unittest.TestCase):
                                     (stats, "account_session", self.server.session), (library, "load_env", lambda: ENV),
                                     (stats, "load_env", lambda: ENV), (stats, "user_password", lambda env, user: "x"),
                                     (library, "album_meta", lambda env: {}), (library, "artist_meta", lambda env: {}),
-                                    (library, "real_paths", self.real_paths)):
+                                    (library, "added_texts", lambda env: {}), (library, "real_paths", self.real_paths)):
             p = mock.patch.object(target, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -337,6 +337,10 @@ class AccountListTest(ListsTest):
     def test_only_so_many_accounts(self):
         for i in range(stats.KEEP_MAX + 2):
             stats._cache[f"x{i}"] = {**stats._cache["anna"], "used": time.time() - 100 - i}
+        stats.purge()   # the scheduler, every minute: with this many people the pages would read them again and again
+        self.assertEqual(len(stats._cache), stats.KEEP_MAX + 3)
+        for i in range(stats.KEEP_MAX + 2):
+            stats._cache[f"x{i}"]["used"] -= stats.IN_USE
         stats.purge()
         self.assertEqual(len(stats._cache), stats.KEEP_MAX)
         self.assertIn("anna", stats._cache)
@@ -355,7 +359,7 @@ class SessionTest(unittest.TestCase):
         import urllib.error
         limit = urllib.error.HTTPError("http://nav.test/auth/login", 429, "Too Many Requests", {}, None)
         self.addCleanup(navidrome._sessions.clear)
-        with mock.patch("urllib.request.urlopen", side_effect=limit) as asked, \
+        with mock.patch.object(navidrome.STRAIGHT, "open", side_effect=limit) as asked, \
                 mock.patch.object(navidrome.time, "sleep") as sleep:
             with self.assertRaises(NavidromeError):
                 navidrome.account_session("http://nav.test", "anna", "x")

@@ -397,16 +397,16 @@ export default {
     'Crea playlist',
   'automatic':
     'automatico',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled':
-    '{n} brani di {artists} band · {limit} per richiesta, sempre rimescolati',
-  '{n} songs by {artists} bands':
-    '{n} brani di {artists} band',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week':
-    'Questa settimana {n} brani su {pool} adatti · {bands} band · nuovo ogni settimana',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month':
-    'Questo mese {n} brani su {pool} adatti · {bands} band · nuovo ogni mese',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day':
-    'Oggi {n} brani su {pool} adatti · {bands} band · nuovo ogni giorno',
+  '{songs} by {bands} · {limit} per request, always reshuffled':
+    '{songs} di {bands} · {limit} per richiesta, sempre rimescolati',
+  '{songs} by {bands}':
+    '{songs} di {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week':
+    'Questa settimana {n} brani su {pool} adatti · {bands} · nuovo ogni settimana',
+  'This month {n} of {pool} matching songs · {bands} · new every month':
+    'Questo mese {n} brani su {pool} adatti · {bands} · nuovo ogni mese',
+  'Today {n} of {pool} matching songs · {bands} · new every day':
+    'Oggi {n} brani su {pool} adatti · {bands} · nuovo ogni giorno',
   'From which songs?':
     'Da quali brani?',
   'Selection':

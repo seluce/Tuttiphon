@@ -91,7 +91,8 @@ export function duplicate(p, d) {
 }
 
 export async function snapshotMix(p, d) {
-  const n = Math.min(d.count, d.limit || 100)
+  const all = d.ownerCount ?? d.count
+  const n = Math.min(all, d.limit || all)
   const label = `${d.name} – ${new Date().toLocaleDateString(locale(), { month: 'short', year: 'numeric' })}`
   const ok = p.type === 'mix'
     ? await confirmDialog(t('Keep this mix'), t('A selection of {n} songs is saved as the fixed playlist “{name}” in Navidrome. It won’t change after that – handy when you like a mix.', { n, name: label }), t('Save'))

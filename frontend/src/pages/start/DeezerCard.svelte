@@ -8,7 +8,7 @@
   import { confirmDialog } from '../../lib/overlay.svelte.js'
   import { fmt, serverDate } from '../../lib/format.js'
   import { cache } from './cache.svelte.js'
-  import { t } from '../../lib/i18n.svelte.js'
+  import { t, tn } from '../../lib/i18n.svelte.js'
 
   let { todo = false } = $props()
 
@@ -33,7 +33,7 @@
 <div class="card">
   <div class="card-head">
     <h2><span class="hi"><Icon name="star" size={18} /></span>{t('Deezer rating')}</h2>
-    {#if d.new}<span class="pill warn">{t('{n} new', { n: fmt(d.new) })}</span>{:else}<span class="pill ok">{t('up to date')}</span>{/if}
+    {#if d.new}<span class="pill warn">{tn(d.new, '{n} new', '{n} new')}</span>{:else}<span class="pill ok">{t('up to date')}</span>{/if}
   </div>
   <div class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
     {@render stat((d.known || 0) - (d.notFound || 0), t('rated'))}

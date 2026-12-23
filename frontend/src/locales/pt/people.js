@@ -397,16 +397,16 @@ export default {
     'Criar playlist',
   'automatic':
     'automático',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled':
-    '{n} músicas de {artists} bandas · {limit} por pedido, sempre baralhadas',
-  '{n} songs by {artists} bands':
-    '{n} músicas de {artists} bandas',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week':
-    'Esta semana {n} de {pool} músicas compatíveis · {bands} bandas · novo todas as semanas',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month':
-    'Este mês {n} de {pool} músicas compatíveis · {bands} bandas · novo todos os meses',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day':
-    'Hoje {n} de {pool} músicas compatíveis · {bands} bandas · novo todos os dias',
+  '{songs} by {bands} · {limit} per request, always reshuffled':
+    '{songs} de {bands} · {limit} por pedido, sempre baralhadas',
+  '{songs} by {bands}':
+    '{songs} de {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week':
+    'Esta semana {n} de {pool} músicas compatíveis · {bands} · novo todas as semanas',
+  'This month {n} of {pool} matching songs · {bands} · new every month':
+    'Este mês {n} de {pool} músicas compatíveis · {bands} · novo todos os meses',
+  'Today {n} of {pool} matching songs · {bands} · new every day':
+    'Hoje {n} de {pool} músicas compatíveis · {bands} · novo todos os dias',
   'From which songs?':
     'De que músicas?',
   'Selection':
@@ -546,7 +546,7 @@ export default {
   'Password of “{user}”':
     'Palavra-passe de «{user}»',
   'Tuttiphon checks the password and stores it – for the family’s stars, plays and recap. The account stays as it is.':
-    'O Tuttiphon verifica a palavra-passe e guarda-a – para as estrelas, as reproduções e a retrospetiva da família. A conta em si fica como está.',
+    'O Tuttiphon verifica a palavra-passe e guarda-a – para as estrelas, as reproduções e o resumo da família. A conta em si fica como está.',
   'Someone already signs in to Tuttiphon with “{user}” – as the family’s account, that no longer works.':
     'Alguém já inicia sessão no Tuttiphon com «{user}» – como conta da família, isso deixa de funcionar.',
 }

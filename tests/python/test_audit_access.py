@@ -4,6 +4,7 @@ followed."""
 from tests.python import env  # noqa: F401  (before app.*)
 
 import contextlib
+import email.message
 import http.client
 import json
 import os
@@ -153,18 +154,33 @@ class TestLoginLock(unittest.TestCase):
         self.assertEqual(self.fail("10.0.0.66", 1, "jonas"), 401)   # and the address for other accounts (until 30)
 
 
+def headers(*lines):
+    """Headers of a request, as http.server parses them – a name may come several times."""
+    msg = email.message.Message()
+    for name, value in lines:
+        msg[name] = value
+    return msg
+
+
 class TestTrustedProxy(unittest.TestCase):
     def test_client_address_only_from_trusted_proxies(self):
-        h = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9", "X-Forwarded-Proto": "https"}
+        h = headers(("X-Forwarded-For", "6.6.6.6, 203.0.113.9"), ("X-Forwarded-Proto", "https"))
         self.assertEqual(web.client_of("172.18.0.5", h, []), ("172.18.0.5", False))              # nothing trusted
         self.assertEqual(web.client_of("172.18.0.5", h, ["10.0.0.0/8"]), ("172.18.0.5", False))  # not this one
         self.assertEqual(web.client_of("172.18.0.5", h, ["172.16.0.0/12"]), ("203.0.113.9", True))
         # a chain of trusted proxies: the last address none of them added counts
-        h2 = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9, 172.18.0.9"}
+        h2 = headers(("X-Forwarded-For", "6.6.6.6, 203.0.113.9, 172.18.0.9"))
         self.assertEqual(web.client_of("172.18.0.5", h2, ["172.16.0.0/12"]), ("203.0.113.9", False))
-        self.assertEqual(web.client_of("172.18.0.5", {}, ["172.18.0.5"]), ("172.18.0.5", False))
+        self.assertEqual(web.client_of("172.18.0.5", headers(), ["172.18.0.5"]), ("172.18.0.5", False))
         self.assertEqual(web.client_of("172.18.0.5", h, ["kein-netz"]), ("172.18.0.5", False))
         self.assertEqual(web.client_of("::ffff:172.18.0.5", h, ["172.16.0.0/12"]), ("203.0.113.9", True))   # via "::"
+
+    def test_a_proxy_that_adds_a_header_line_of_its_own(self):
+        # HAProxy ("option forwardfor"): the line the client made up stays, the real address follows in a second one
+        h = headers(("X-Forwarded-For", "6.6.6.6"), ("X-Forwarded-For", "203.0.113.9"))
+        self.assertEqual(web.client_of("172.18.0.5", h, ["172.16.0.0/12"]), ("203.0.113.9", False))
+        h = headers(("X-Forwarded-For", "6.6.6.6"), ("X-Forwarded-For", "203.0.113.9"), ("X-Forwarded-For", "172.18.0.9"))
+        self.assertEqual(web.client_of("172.18.0.5", h, ["172.16.0.0/12"]), ("203.0.113.9", False))
 
 
 class TestSharedFolderLinks(unittest.TestCase):

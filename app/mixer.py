@@ -21,6 +21,7 @@ import math
 import re
 import threading
 import time
+import unicodedata
 from collections import Counter, OrderedDict
 from itertools import permutations
 
@@ -58,12 +59,16 @@ def _daily_at():
 
 def mix_day(now=None):
     """Which "mix day" it is: a mix only changes at the time of the daily refresh, not at midnight – otherwise all
-    mixes would be "changed" at night."""
+    mixes would be "changed" at night. It never goes back: if the time is set to later in the day, an edition of today
+    already written stays."""
     now = now or dt.datetime.now()
     mode, at = _daily_at()
-    if mode == "aus":   # i18n-ignore: stored value
-        return now.date()
-    return now.date() if now.time() >= at else now.date() - dt.timedelta(days=1)
+    today = now.date()
+    if mode == "aus" or now.time() >= at:   # i18n-ignore: stored value
+        return today
+    if any(e.get("day") == today.isoformat() for e in _load_state().values()):
+        return today
+    return today - dt.timedelta(days=1)
 
 
 def period_start(every="day", day=None):
@@ -144,7 +149,7 @@ def settings_key(cfg, playlist):
     # Radio bands, own sound filter and minimum length count too – only appended when set, so the fingerprint of
     # existing mixes without these fields does not change (otherwise all would be picked anew mid-period)
     extra = {k: playlist[k] for k in ("radio", "sound", "minDuration", "notPlayedDays", "together", "review", "daytime",
-                                      "unheard", "album", "episodes", "mixtape", "examples")
+                                      "unheard", "heard", "album", "episodes", "mixtape", "examples")
              if playlist.get(k) is not None}
     if extra:
         parts.append(extra)
@@ -194,17 +199,41 @@ def remember(cfg, playlist, lib, order, day, albums=None, new=(), seed=None):
             pass   # chosen again next time
 
 
+def choose_again():
+    """The library has its first stars now: what was written while only a few songs had some does not stay for the rest of
+    its day or week – every mix is chosen anew."""
+    with _state_lock:
+        MIX_STATE.unlink(missing_ok=True)
+
+
+def _written(cfg, playlist, day):
+    """What is remembered of this mix for the period that began on day, with the settings of now – otherwise {}."""
+    saved = _load_state().get(playlist.get("id")) or {}
+    ok = isinstance(saved.get("ids"), list) and saved.get("day") == day.isoformat() and saved.get("key") == settings_key(cfg, playlist)
+    return saved if ok else {}
+
+
+def chosen(cfg, playlist, lib, today=None):
+    """Is the selection of this period written already (it stays then)?"""
+    return bool(_still_there(lib, _written(cfg, playlist, period_start(options(playlist).get("every", "day"), today))))
+
+
+def _still_there(lib, saved):
+    """The remembered selection -> [song index] in its order. Songs that are gone (deleted, a new id) leave it; when more
+    than half of them are, nothing is left of it: chosen anew instead of a handful of songs for the rest of the period."""
+    index = lib.index_of()
+    ids = saved.get("ids") if isinstance(saved.get("ids"), list) else []
+    there = [index[s] for s in ids if isinstance(s, str) and s in index and not lib.songs[index[s]].get("missing")]
+    return there if len(there) * 2 >= len(ids) else []
+
+
 def kept(cfg, lib, playlist, today, stays):
     """The selection already written in this period -> (song indices in playing order, how many there were to choose
     from or None), or None. It stays the same for the whole period – what was played since (discovered), a star Deezer
     set anew or a sound measured since do not change it; stays(song) -> may it stay?"""
     day = period_start(options(playlist).get("every", "day"), today)
-    saved = _load_state().get(playlist.get("id"))
-    if not saved or saved.get("day") != day.isoformat() or saved.get("key") != settings_key(cfg, playlist):
-        return None
-    index = lib.index_of()
-    ids = saved.get("ids") if isinstance(saved.get("ids"), list) else []
-    order = [index[s] for s in ids if isinstance(s, str) and s in index and stays(lib.songs[index[s]])]
+    saved = _written(cfg, playlist, day)
+    order = [i for i in _still_there(lib, saved) if stays(lib.songs[i])]
     albums = saved.get("albums")
     return (order, albums if isinstance(albums, int) and not isinstance(albums, bool) else None) if order else None
 
@@ -216,8 +245,9 @@ def select(lib, ids, playlist, today=None, adjust=None, arrange=None, new=None, 
     """List of song indices in playing order. adjust: song ID -> weight factor (learned skipping, taste …).
     arrange(lib, chosen) -> playing order or None: instead of spread() (smooth transitions).
     new: {song index: weight} of songs new to the account – `share` of the selection comes from them (fresh.py), and they
-    fill up what the pool is too small for."""
-    adjust, new = adjust or {}, new or {}
+    fill up what the pool is too small for. Every recording once, also when it is on an album and a best-of."""
+    from .sonic import _Seen
+    adjust, new, seen = adjust or {}, new or {}, _Seen()
     opt = options(playlist)
     day = period_start(opt.get("every", "day"), today)
     seed = f"{day.isoformat()}|{playlist.get('id')}|{opt.get('salt', '')}"
@@ -241,7 +271,7 @@ def select(lib, ids, playlist, today=None, adjust=None, arrange=None, new=None, 
                 continue
             artist = lib._main_artist(s)
             album = s.get("albumId") or f"?{i}"   # without an album ID no album limit
-            if per_artist[artist] >= cap_artist or per_album[album] >= cap_album:
+            if per_artist[artist] >= cap_artist or per_album[album] >= cap_album or not seen.add(s):
                 continue
             per_artist[artist] += 1
             per_album[album] += 1
@@ -438,6 +468,13 @@ def calm_down(lib, order, feats, quiet_end=0, rise=False):
     return out + tail
 
 
+def _kid_safe(cfg, playlist):
+    """-> function song -> does kid-safe mode take it out of this playlist? For the formats that take whole albums or keep
+    their selection – the rules leave such songs out of the pool only."""
+    from . import rules
+    return rules.rude(cfg) if rules.kid_safe(cfg, playlist) else lambda s: False
+
+
 ALBUM_MIN_TRACKS = 6   # album of the week: no singles or EPs
 ALBUM_MAX_ARTISTS = 3  # … and no compilations
 
@@ -477,13 +514,13 @@ def album_candidates(cfg, base, plib, playlist, nsp, today=None):
 def album_order(cfg, base, plib, playlist, nsp, today=None):
     """"Album of the week" -> (song indices in plib in album order, number of candidate albums). One album per period,
     picked by weight with a random value fixed for (period, playlist) – it stays for the whole period, even after its
-    songs were played (remembered like a mix)."""
+    songs were played (remembered like a mix). Songs kid-safe mode takes out are left out of it."""
     opt = options(playlist)
+    bad = _kid_safe(cfg, playlist)
     day = period_start(opt.get("every", "week"), today)
     saved = _load_state().get(playlist.get("id"))
     if saved and saved.get("day") == day.isoformat() and saved.get("key") == settings_key(cfg, playlist):
-        index = plib.index_of()
-        order = [index[s] for s in saved.get("ids", []) if s in index]
+        order = [i for i in _still_there(plib, saved) if not bad(plib.songs[i])]
         if order:   # remembered before the count was: the albums to choose from now (the one taken may be begun)
             return order, saved.get("albums") or max(1, len(album_candidates(cfg, base, plib, playlist, nsp, today)))
     cands = album_candidates(cfg, base, plib, playlist, nsp, today)
@@ -492,7 +529,7 @@ def album_order(cfg, base, plib, playlist, nsp, today=None):
     seed = f"{day.isoformat()}|{playlist.get('id')}|{opt.get('salt', '')}"
     aid = max(cands, key=lambda c: math.log(_u(seed, c[1])) / c[0])[1]   # weighted random choice (Efraimidis-Spirakis)
     songs = plib.songs
-    order = sorted((i for i, s in enumerate(songs) if s.get("albumId") == aid),
+    order = sorted((i for i, s in enumerate(songs) if s.get("albumId") == aid and not bad(s)),
                    key=lambda i: (songs[i].get("discNumber") or 1, songs[i].get("track") or 0, songs[i].get("title") or ""))
     return order, len(cands)
 
@@ -723,20 +760,21 @@ _mixtapes = OrderedDict()   # mixtapes not written yet – the page looks at the
 def mixtape_order(cfg, base, plib, playlist, nsp, today=None):
     """"Mixtape of the week" -> (song indices in plib in album order, number of songs it could be built around, id of
     the seed song or None). One mixtape per period around a seed song picked by weight with a random value fixed for
-    (period, playlist) – it stays for the whole period (remembered like a mix)."""
+    (period, playlist) – it stays for the whole period (remembered like a mix), without songs kid-safe mode takes out."""
     opt = options(playlist)
+    bad = _kid_safe(cfg, playlist)
     day = period_start(opt.get("every", "week"), today)
     saved = _load_state().get(playlist.get("id"))
     if saved and saved.get("day") == day.isoformat() and saved.get("key") == settings_key(cfg, playlist):
-        index = plib.index_of()
-        order = [index[s] for s in saved.get("ids", []) if s in index]
+        order = [i for i in _still_there(plib, saved) if not bad(plib.songs[i])]
         if order:
-            return order, saved.get("albums") or 1, saved.get("seed")
+            seed = saved.get("seed")
+            return order, saved.get("albums") or 1, seed if plib.index_of().get(seed) in order else None
     from .ml import lib_key
     key = (playlist.get("id"), settings_key(cfg, playlist), day, lib_key(plib))
     with _state_lock:
         hit = _mixtapes.get(key)
-    if hit is None:
+    if hit is None or any(bad(plib.songs[i]) for i in hit[0]):   # kid-safe mode has been turned on or has learned since
         hit = _new_mixtape(cfg, base, plib, playlist, nsp, today, day, opt)
         with _state_lock:
             _mixtapes[key] = hit
@@ -784,20 +822,42 @@ def _new_mixtape(cfg, base, plib, playlist, nsp, today, day, opt):
 
 EPISODE_DAYS = 90      # "Next episode": the series an account listened to this recently …
 EPISODE_SERIES = 12    # … at most this many, the most recently heard first
-_EPISODE = (re.compile(r"\b(?:folge|episode|fall|teil|band|vol(?:ume)?|part|nr|no)\.?\s*(\d{1,4})\b", re.I),
+# i18n-ignore-start – words in album names, in the languages of the interface (matched without accents)
+_EPISODE = (re.compile(r"\b(?:folge|episode|fall|teil|band|vol(?:umen?)?|part|nr|no|n[°º]|ep|episodios?|epizod|aflevering|odcinek"
+                       r"|puntata|kapitel|chapter|chapitre|capitulo|capitolo|hoofdstuk|rozdzial|partie|parte|deel|czesc)"
+                       r"\.?\s*(\d{1,4})\b", re.I),
             re.compile(r"#\s*(\d{1,4})\b"),
             re.compile(r"^\s*(\d{1,4})(?!\d)"),
-            re.compile(r"(?:^|\s)[-–]\s*(\d{1,4})\s*(?:[-–:/.]|$)"))
+            re.compile(r"(?:^|\s)[-–]\s*(\d{1,4})\s*(?:[-–:/.]|$)"),
+            re.compile(r"\b(?:buch|book|tom[eo]?|livre|libro|livro|boek|ksiega)\.?\s*(\d{1,4})\b", re.I))
+# i18n-ignore-end
+_LAST_NUMBER = re.compile(r"\s(?!(?:19|20)\d\d\s*$)(\d{1,4})\s*$")   # “TKKG 5” – not the year in “Best of 2019”
 
 
 def episode_number(album):
-    """The number of an episode in its album name – “Folge 12: …”, “012/Der Super-Papagei”, “Episode 3”, “Vol. 4”,
+    """The number of an episode in its album name – “Folge 12: …”, “Épisode 12”, “012/Der Super-Papagei”, “Vol. 4”,
     “Die drei ??? - 125 - …” – or None."""
+    text = "".join(c for c in unicodedata.normalize("NFD", (album or "").lower()) if not unicodedata.combining(c))
     for rx in _EPISODE:
-        m = rx.search(album or "")
+        m = rx.search(text.replace("ł", "l"))   # no letter + accent for Unicode
         if m:
             return int(m.group(1))
     return None
+
+
+def _episode_numbers(albums):
+    """episode_number() for the albums of a series. If none of them has one: the number at the end of the name (“TKKG 5”),
+    where most of them have one there."""
+    numbers = [episode_number(a) for a in albums]
+    if any(n is not None for n in numbers):
+        return numbers
+    last = [_LAST_NUMBER.search(a or "") for a in albums]
+    return [int(m[1]) if m else None for m in last] if sum(map(bool, last)) * 2 > len(albums) else numbers
+
+
+def _natural(text):
+    """Sort key: “Part 2” before “Part 10”."""
+    return [int(x) if k % 2 else x for k, x in enumerate(re.split(r"(\d+)", (text or "").lower()))]
 
 
 def _listened(user, plib, today):
@@ -831,15 +891,15 @@ def episode_order(cfg, base, plib, playlist, nsp, today=None):
     """"Next episode" -> (song indices in plib, number of series): for every series (album artist) of the playlist's
     worlds the account listened to in the last EPISODE_DAYS days – the most recently heard first, at most
     EPISODE_SERIES – its next episode: the rest of the episode heard last while it is not finished, otherwise the first
-    one after it (by episode number, without one by year and name) that was never begun – after the last one the first
+    one after it (by episode number, without one by year and name – 2 before 10) that was never begun – after the last one the first
     never begun. The tracks in album order. It stays the same for the day (remembered like a mix)."""
     from . import rules
     today = today or mix_day()
+    bad = _kid_safe(cfg, playlist)
     saved = _load_state().get(playlist.get("id"))
     if saved and saved.get("day") == period_start(options(playlist).get("every", "day"), today).isoformat() \
             and saved.get("key") == settings_key(cfg, playlist):
-        index = plib.index_of()
-        order = [index[s] for s in saved.get("ids", []) if s in index]
+        order = [i for i in _still_there(plib, saved) if not bad(plib.songs[i])]
         if order:   # remembered before the count was: one episode per series
             return order, saved.get("albums") or len({plib.songs[i].get("albumId") for i in order})
     user = (rules.person_of(cfg, playlist) or {}).get("user")
@@ -857,11 +917,12 @@ def episode_order(cfg, base, plib, playlist, nsp, today=None):
         first = songs[idx[0]]
         name = first.get("displayAlbumArtist") or plib._main_artist(first) or ""
         heard = max(last.get(songs[i]["id"], 0) for i in idx)
-        number = episode_number(first.get("album"))
-        series.setdefault(name, []).append(((number is None, number or 0, first.get("year") or 0,
-                                             (first.get("album") or "").lower()), idx, heard))
+        series.setdefault(name, []).append((first, idx, heard))
     picks = []
     for eps in series.values():
+        numbers = _episode_numbers([first.get("album") for first, _idx, _heard in eps])
+        eps = [((n is None, n or 0, first.get("year") or 0, _natural(first.get("album"))), idx, heard)
+               for n, (first, idx, heard) in zip(numbers, eps)]
         latest = max(e[2] for e in eps)
         if not latest:
             continue   # not listened to lately
@@ -885,17 +946,50 @@ def unheard(lib, ids):
 
 
 def person_lib(cfg, playlist, base):
-    """Song list as seen by the person the mix is for (their stars, favorites, plays).
-    Without a password for their account: the default library."""
+    """Song list as seen by the person the mix is for (their stars, favorites, plays) – the one in memory while Navidrome
+    does not give it away. Without a password for their account: the default library. So too if it cannot be read at all –
+    a run asks unread() first."""
     from . import rules
     user = ((rules.person_of(cfg, playlist) or {}).get("user") or "").lower()
     if not user or (base.user or "").lower() == user:
         return base
     try:
         from .stats import songs_for
-        return songs_for(user, base)
-    except Exception:   # no password / Navidrome briefly gone
+        return songs_for(user, base, old_ok=True)   # Navidrome briefly gone: as last known
+    except Exception:   # no password / Navidrome gone and nothing in memory
         return base
+
+
+def unread(cfg, base, today=None):
+    """For a run -> {playlist id: error} of the active playlists that would be chosen now although an account they go by
+    cannot be read (stats.unread()): from the shared list they would be wrong, for the whole period. Not those whose
+    selection of this period is written already."""
+    from . import fresh, rules, stats
+    asked, out = {}, {}
+    for p in cfg["playlists"]:
+        try:
+            if p.get("status", "aktiv") != "aktiv" or rules.resting(cfg, p, today):   # i18n-ignore: stored value
+                continue
+            if chosen(cfg, p, base, today) if rules.is_mix(p) else not fresh.chooses(cfg, p, today):
+                continue
+            people = [rules.person_of(cfg, p) or {}] + [x for x in cfg["personen"] if x["id"] in (p.get("together") or [])]
+        except (KeyError, ValueError, TypeError, AttributeError):   # broken: plan() says so
+            continue
+        for user in [x["user"] for x in people if x.get("user")]:
+            if user not in asked:
+                asked[user] = stats.unread(user, base)
+            if asked[user]:
+                out[p["id"]] = asked[user]
+                break
+    return out
+
+
+def owner_lib(cfg, playlist, base):
+    """person_lib() – but None if that is not the list of the playlist's own account (no password, not readable now)."""
+    from . import rules
+    user = ((rules.person_of(cfg, playlist) or {}).get("user") or "").lower()
+    lib = person_lib(cfg, playlist, base)
+    return lib if not user or (lib.user or "").lower() == user else None
 
 
 def review_order(cfg, base, playlist, today=None):
@@ -918,7 +1012,8 @@ def review_order(cfg, base, playlist, today=None):
         skip |= set(liedtext.derb(allow)) | {s["id"] for s in base.songs if s.get("explicitStatus") in ("explicit", "e") and s["id"] not in allow}
 
     def ok(s):
-        if s["id"] in skip or base._main_artist(s) in nogo or s.get("artist") in nogo:
+        if s["id"] in skip or base._main_artist(s) in nogo or s.get("artist") in nogo \
+                or any(a.get("name") in nogo for a in (s.get("artists") or []) + (s.get("albumArtists") or [])):
             return False
         g = " ".join(x.get("name", "") for x in s.get("genres") or []).lower() + " " + (s.get("genre") or "").lower()
         return not any(x in g for x in genres)
@@ -936,7 +1031,7 @@ def _never(base, plib, users):
         if (getattr(plib, "user", None) or "").lower() != u.lower():
             try:
                 from .stats import songs_for
-                lib = songs_for(u, base)
+                lib = songs_for(u, base, old_ok=True)
             except Exception:   # noqa: BLE001 – no password for this account
                 continue
         out |= set(feedback.manual_dislikes(lib, u) or ())
@@ -976,17 +1071,18 @@ def pick(cfg, base, playlist, nsp, today=None, keep=False):
         pool = frozenset(unheard(plib, pool))
     if never:
         pool = frozenset(i for i in pool if plib.songs[i]["id"] not in never)
-    # the selection written in this period stays – only a song gone missing (converted, deleted), rated 1 star by hand
-    # since or one kid-safe mode takes out leaves it
+    # the selection written in this period stays – only a song gone missing, rated 1 star by hand since or one kid-safe
+    # mode takes out leaves it
     bad = rules.rude(cfg) if rules.kid_safe(cfg, playlist) else None
-    stays = lambda s: not s.get("missing") and s["id"] not in never and not (bad and bad(s))   # noqa: E731
+    stays = lambda s: s["id"] not in never and not (bad and bad(s))   # noqa: E731
     written = kept(cfg, plib, playlist, today, stays)
     if written:
         order, size = written[0], written[1] or len(pool)
     else:
         day = period_start(options(playlist).get("every", "day"), today)
         order, size, new = _looked_at(cfg, base, plib, playlist, pool, never, learns, today, day)
-        if keep:
+        # fewer songs than the selection it stands in for: maybe a disk is not connected – then that one comes back with it
+        if keep and len(order) >= len(_written(cfg, playlist, day).get("ids", ())):
             remember(cfg, playlist, plib, order, day, albums=size if size != len(pool) else None, new=new)
         order = list(order)
     if plib is not base:

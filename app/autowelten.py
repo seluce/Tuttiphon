@@ -20,8 +20,7 @@ not also added to the decade worlds – 80s children's songs do not belong to "T
 import datetime as dt
 import re
 import threading
-import weakref
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 
 from . import scenes
 from .i18n import _s
@@ -33,7 +32,7 @@ CREATE = (4, 60)         # new world from this many bands and songs …
 CREATE_ERA = (5, 80)     # … for decade worlds
 HEARD = (2, 20, 0.05)    # … or from 2 bands, 20 songs if someone listens to them at least 5 % of the time
 INTERNATIONAL = "en"     # worlds in this language take bands of every language (pop & charts, hip-hop, indie, punk)
-_memo = weakref.WeakKeyDictionary()   # library -> (state of the sources, result); new with every freshly loaded one
+_memo = OrderedDict()    # ml.songs_key() -> (state of the sources, result): accounts with the same songs share it
 _lock = threading.Lock()
 
 
@@ -140,11 +139,14 @@ def _own_keys(cat):
 
 
 def assign(lib):
-    """{"primary": {band: (world, match)}, "members": {world: [bands]}, "profiles": …} – cached."""
-    key = _stamps()
+    """{"primary": {band: (world, match)}, "members": {world: [bands]}, "profiles": …} – cached per song list, once for
+    all accounts with the same songs: nothing in it depends on the account."""
+    from . import ml
+    key, stamps = ml.songs_key(lib), _stamps()
     with _lock:
-        hit = _memo.get(lib)
-        if hit and hit[0] == key:
+        hit = _memo.get(key)
+        if hit and hit[0] == stamps:
+            _memo.move_to_end(key)
             return hit[1]
     profs = profiles(lib)
     spec = _specificity(profs)
@@ -166,7 +168,12 @@ def assign(lib):
                 members[sc["id"]].append(artist)
     out = {"primary": primary, "members": dict(members), "profiles": profs}
     with _lock:
-        _memo[lib] = (key, out)
+        for k in [k for k in _memo if ml.gone(k)]:   # song lists that are gone
+            del _memo[k]
+        _memo[key] = (stamps, out)
+        _memo.move_to_end(key)
+        while len(_memo) > ml.MEMO_SIZE:
+            _memo.popitem(last=False)
     return out
 
 

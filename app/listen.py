@@ -2,7 +2,8 @@
 
   start   a song starts (Navidrome's "now playing"; the time is when it arrives). Navidrome also sends one with every
           player's report, further into the song – only those near the beginning (START_SECONDS) are kept
-  play    a song was played (Navidrome's scrobble; the time is when it started – also later, from offline phones)
+  play    a song was played (Navidrome's scrobble; the time is when it started or, depending on the player, when it
+          ended – Navidrome's own web player; also later, from offline phones)
   report  a player's report (playing, paused, stopped … with the position and the player)
 
 Only for accounts that have a person in Tuttiphon and are not blocked (allowed()). Kept per account and day in
@@ -21,8 +22,9 @@ What comes of it:
 * plays without a stored password – as long as an account has no counter snapshots (rueckblick, baseline.json), its
   plays go into the recap from here (the day files rueckblick.snapshot writes); with the first snapshot that stops, so
   nothing counts twice. A play that arrives twice (Navidrome retrying it) is kept once;
-* who is listening right now (listener(), heard()) – Navidrome does not say who asks the plugin for similar songs;
-  sonic.py answers for the person playing the song asked about;
+* who is listening right now (listener(), heard()) – Navidrome does not always say who asks the plugin for similar songs
+  (only from 0.65 on, not for the smart queue by sonic analysis); sonic.py then answers for the person playing the song
+  asked about;
 * what was skipped in the last minutes (moment()) – the smart queue turns away from it at once;
 * a family playlist heard on a person's own account (_runs()) – Navidrome does not say from which playlist a song
   comes, so Tuttiphon recognizes it by the order: at least RUN songs in a row in the order of an edition of one of the
@@ -45,6 +47,8 @@ KEEP_DAYS = 120
 SKIP_SECONDS = 30
 START_SECONDS = 15   # a "now playing" further into the song is the same play going on
 SAME_PLAY = 60       # a start and the scrobble of the same song this close together are one play
+PLAY_WITHIN = 600    # … and so is a scrobble with the time the song ended, this long after its start (a longer song: until
+                     # SAME_PLAY after its length) – with a pause in between
 SHORT_PIECE = 5      # a moment of another song between two parts of the same song: not a change of song
 IDLE_SECONDS = 1800  # the first song after this long a pause on a player never counts as skipped
 LISTENER_SONG = 900       # the song asked about played on exactly one account this recently: that account listens
@@ -94,8 +98,8 @@ def _number(x, top=86400):
 
 
 def record(user, kind, song_id, t=None, position=None, state=None, player=None, duration=None, cfg=None, now=None):
-    """One event of the plugin. t: Unix seconds (play: when the song started; otherwise now), position and duration:
-    seconds. cfg: the configuration (only accounts that are allowed()). -> True if kept (ValueError for an event that
+    """One event of the plugin. t: Unix seconds (play: when the song started or ended; otherwise now), position and
+    duration: seconds. cfg: the configuration (only accounts that are allowed()). -> True if kept (ValueError for an event that
     makes no sense)."""
     now_t = now or time.time()
     if not isinstance(user, str) or not user.strip() or len(user) > 100 or not user.isprintable():
@@ -106,8 +110,11 @@ def record(user, kind, song_id, t=None, position=None, state=None, player=None, 
         raise ValueError(_("invalid request")) from None
     if kind not in KINDS or not isinstance(song_id, str) or not song_id or len(song_id) > 100:
         raise ValueError(_("invalid request"))
+    when = min(t, now_t) if kind == "play" and _number(t, float("inf")) else now_t
     with _lock:   # someone is playing – noted even if nothing of it is kept
-        _active[user.lower()] = (now_t, state if state in STATES else None)
+        # a play tells it only if it is recent and nothing else was heard of the account by then (_latest())
+        if kind != "play" or when >= max(now_t - LISTENER_ACTIVE, _active.get(user.lower(), (0,))[0] + SAME_PLAY):
+            _active[user.lower()] = (when, state if state in STATES else None)
         if len(_active) > 1000:
             _active.pop(next(iter(_active)))
     if cfg is not None and not allowed(cfg, user):
@@ -178,7 +185,7 @@ def _count(user, song_id, t):
     try:
         if (folder / "baseline.json").exists():
             return
-        day = (_local(t) - dt.timedelta(hours=6)).date().isoformat()   # the listening day, as in the recap
+        day = (_local(t) - dt.timedelta(hours=6)).date().isoformat()   # the listening day
         with rueckblick._lock:
             folder.mkdir(parents=True, exist_ok=True)
             cur = rueckblick._load_to_write(folder / f"{day}.json", {})
@@ -199,7 +206,10 @@ def _prune(user, now_t):
         return
     _seen["pruned"][user.lower()] = today
     cutoff = (today - dt.timedelta(days=KEEP_DAYS)).isoformat()
-    for path in _folder(user).glob("*-????-??-??.jsonl"):   # live-… and queue-… (nextsong.py)
+    paths = list(_folder(user).glob("*-????-??-??.jsonl"))   # live-… and queue-… (nextsong.py)
+    if max((p.stem[-10:] for p in paths if p.stem[-10:] < today.isoformat()), default=cutoff) < cutoff:
+        return   # everything before today at once: the clock may be wrong – after a real break tomorrow will do
+    for path in paths:
         if path.stem[-10:] < cutoff:
             path.unlink(missing_ok=True)
             _forget(path)
@@ -291,18 +301,30 @@ def family_key():
     return account, tuple((e[0], e[1]) for e in editions)
 
 
+def play_until(start, duration=None):
+    """Until when (Unix seconds) the scrobble of a song that started then belongs to that start."""
+    return start + max(PLAY_WITHIN, (duration or 0) + SAME_PLAY)
+
+
 def moments(user, since):
     """[(local time, song id)] of the plays since `since` (datetime) – for the listening clock: a start near the
-    beginning of the song or a scrobble, a start and its scrobble once (SAME_PLAY), a song played again later twice.
-    A person's account without what was one of the family's mixes (family_moments())."""
+    beginning of the song or a scrobble, a start and its scrobble once (whether that has the time of the start or of the
+    end: play_until()), a song played again later twice. A person's account without what was one of the family's mixes
+    (family_moments())."""
     spans = [] if is_family(user) or not _family()[0] else _spans(_folder(user), since.date(), dt.date.today())
-    out, last = [], {}
-    for r in events(user, since.date(), dt.date.today()):
+    out, last, waiting = [], {}, {}   # waiting: song id -> its last start, as long as its scrobble has not come
+    # in the same second (a song on repeat) the scrobble comes first: it belongs to the start before
+    for r in sorted(events(user, since.date(), dt.date.today()), key=lambda r: (r["t"], r["k"] == "start")):
         if r["k"] not in ("start", "play") or (r["k"] == "start" and (r.get("pos") or 0) > START_SECONDS):
+            continue
+        began = waiting.pop(r["id"], None) if r["k"] == "play" else None   # one scrobble per start
+        if began is not None and r["t"] < play_until(began, r.get("dur")):
             continue
         if r["id"] in last and abs(r["t"] - last[r["id"]]) < SAME_PLAY:
             continue
         last[r["id"]] = r["t"]
+        if r["k"] == "start":
+            waiting[r["id"]] = r["t"]
         if _local(r["t"]) >= since and not _in(spans, r["id"], r["t"]):
             out.append((_local(r["t"]), r["id"]))
     return out
@@ -323,10 +345,18 @@ def _on(state):
     return state not in ("stopped", "expired")
 
 
+def _latest(rows):
+    """The event that says what an account is doing now (rows: oldest first, not empty): its last start or report. A
+    play only says that a song was heard – it often comes in the same second as "stopped" or the start of the next
+    song. It counts when nothing else came at that time: from an app that only reports what was played."""
+    other = next((r for r in reversed(rows) if r["k"] != "play"), None)
+    return other if other and rows[-1]["t"] - other["t"] < SAME_PLAY else rows[-1]
+
+
 def listener(ids, now=None):
     """Who is listening -> (account folder (config.slug of the account), sure, live) – (None, False, False) if that is
     unclear. `ids`: the song asked about (or the songs of the band or album asked about).
-    sure: the latest event of exactly one account is one of these songs – it is playing it right now.
+    sure: the latest event (_latest()) of exactly one account is one of these songs – it is playing it right now.
     Otherwise a guess: the one account that played one of them in the last LISTENER_SONG seconds, or – if none did –
     the one account playing anything right now (its last event at most LISTENER_ACTIVE seconds ago and not
     "stopped"). Accounts whose plays are not kept (no person, blocked) count as playing too (_active), so a question
@@ -341,12 +371,12 @@ def listener(ids, now=None):
     except OSError:
         return None, False, False
     recent = {f.name: _recent(f, now_t - LISTENER_SONG, now_t) for f in folders}
+    latest = {a: _latest(rows) for a, rows in recent.items() if rows}
     unclear = (None, False, False)
-    now_playing = [a for a, rows in recent.items() if rows and rows[-1]["id"] in ids and _on(rows[-1].get("st"))]
+    now_playing = [a for a, r in latest.items() if r["id"] in ids and _on(r.get("st"))]
     if now_playing:
         return (now_playing[0], True, True) if len(now_playing) == 1 else unclear
-    playing = {a for a, rows in recent.items()
-               if rows and rows[-1]["t"] >= now_t - LISTENER_ACTIVE and _on(rows[-1].get("st"))}
+    playing = {a for a, r in latest.items() if r["t"] >= now_t - LISTENER_ACTIVE and _on(r.get("st"))}
     with _lock:
         playing |= {slug(a) for a, (t, st) in _active.items() if t >= now_t - LISTENER_ACTIVE and _on(st)}
     hit = [a for a, rows in recent.items() if any(r["id"] in ids for r in rows)]
@@ -357,11 +387,16 @@ def listener(ids, now=None):
 
 
 def sequence(user, seconds=3600, now=None):
-    """The songs this account played in the last `seconds`, in order – the same song several times in a row once."""
+    """The songs this account played in the last `seconds`, in order – the same song several times in a row once. A song
+    counts from its start or first report: its play and "stopped" often come only after the start of the next song."""
     now_t = now or time.time()
-    out = []
-    for r in _recent(_folder(user), now_t - seconds, now_t):
-        if not out or out[-1] != r["id"]:
+    rows, out = _recent(_folder(user), now_t - seconds, now_t), []
+
+    def on(r):
+        return r["k"] != "play" and _on(r.get("st"))
+    begun = {r["id"] for r in rows if on(r)}
+    for r in rows:
+        if (on(r) or r["id"] not in begun) and (not out or out[-1] != r["id"]):
             out.append(r["id"])
     return out
 
@@ -416,7 +451,7 @@ def moment(user, seconds=STEER_SECONDS, now=None, next_id=None):
 
 
 def has_live(user, start, end):
-    """Did starts or reports of this account arrive for these listening days (time minus 6 hours, as in the recap)?
+    """Did starts or reports of this account arrive for these listening days (time minus 6 hours, as in _count())?
     Then the skips are known exactly – the mix history need not guess them."""
     for r in events(user, start, end + dt.timedelta(days=1)):
         if r["k"] in ("start", "report") and start <= (_local(r["t"]) - dt.timedelta(hours=6)).date() <= end:
@@ -575,7 +610,9 @@ def _summarize(rows, start, end, editions=()):
         found.extend(_skipped(segs, heard))
         mine = _runs(segs, editions) if editions else set()
         theirs |= mine
-        spans.extend((seg["id"], seg["t0"], seg["t1"]) for seg in segs if (seg["id"], seg["t0"]) in mine)
+        # until the song is over, also without a report from there: a scrobble may carry that time
+        spans.extend((seg["id"], seg["t0"], max(seg["t1"], seg["t0"] + (seg["dur"] or 0)))
+                     for seg in segs if (seg["id"], seg["t0"]) in mine)
     out = {"own": (defaultdict(set), defaultdict(int)), "family": (defaultdict(set), defaultdict(int)), "spans": spans}
     for sid, t in found:
         day = _local(t).date()

@@ -48,6 +48,7 @@ SUGGEST = 0.8          # suggestions: score bonus per point the songs sound more
 SUGGEST_MAX = 0.3
 POOL_MIN = 10          # suggestions: songs with a vector needed for a bonus
 POOL_COVER = 0.25      # … and at least this share of the songs
+MEMO_SIZE = 48         # accounts kept, with and without the worlds left out (up to 2 MB each with 25,000 songs)
 _lock = threading.Lock()
 _memo = {}
 
@@ -93,7 +94,7 @@ class SoundTaste:
             pos, arr, _mean = self._all()
             hit = [None if k is None else arr[k] for k in (pos.get(s["id"]) for s in lib.songs)]
             with _lock:
-                if len(self._libs) > 4:
+                if len(self._libs) > 1:   # the account's list and the shared one – older ones are gone
                     self._libs.clear()
                 self._libs[key] = hit
         return hit
@@ -263,7 +264,9 @@ def of(plib, user, today, scores, variant=()):
             return _memo[key]
     st = compute(plib, user, today, scores())
     with _lock:
-        if len(_memo) > 16:
+        for k in [k for k in _memo if k[1:3] != key[1:3]]:   # yesterday's, or of older sound vectors
+            del _memo[k]
+        if len(_memo) >= MEMO_SIZE:
             _memo.clear()
         _memo[key] = st
     return st

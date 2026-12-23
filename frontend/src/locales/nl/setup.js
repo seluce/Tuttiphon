@@ -22,6 +22,8 @@ export default {
     'Alles staat onder Instellingen wanneer je het nodig hebt.',
   'Setup saved – the first run is starting.':
     'Installatie opgeslagen – de eerste run start.',
+  'Setup saved – but the first run could not start. Start it later with “Update everything”.':
+    'Installatie opgeslagen – maar de eerste run kon niet starten. Start hem later met “Alles bijwerken”.',
   'Setup saved ✓':
     'Installatie opgeslagen ✓',
   'Connect to Navidrome':
@@ -34,6 +36,8 @@ export default {
     'Tuttiphon kan Navidrome nog niet bereiken: {error}',
   'Tuttiphon cannot reach Navidrome yet.':
     'Tuttiphon kan Navidrome nog niet bereiken.',
+  '“{user}” is not an administrator in Navidrome – Tuttiphon needs an admin account for scans, playlists and their owners.':
+    '“{user}” is geen beheerder in Navidrome – Tuttiphon heeft een beheerdersaccount nodig voor scans, playlists en hun eigenaren.',
   'The connection is set in docker-compose.yaml – it can only be changed there.':
     'De verbinding is ingesteld in docker-compose.yaml – ze kan alleen daar worden gewijzigd.',
   'Change connection':
@@ -60,12 +64,12 @@ export default {
     'Naar het archief verplaatsen',
   'The original goes to the archive folder, in the same folder structure. The safest choice – you can always get it back.':
     'Het origineel gaat naar de archiefmap, in dezelfde mapstructuur. De veiligste keuze – je kunt het altijd terughalen.',
-  'The original stays next to the new file. Both are then in your library, and it needs the most space.':
-    'Het origineel blijft naast het nieuwe bestand staan. Beide staan dan in je bibliotheek, en het kost de meeste ruimte.',
+  'The original stays next to the new file. Both are then in your library, and it needs the most space. If you delete the originals later, their plays and stars are gone.':
+    'Het origineel blijft naast het nieuwe bestand staan. Beide staan dan in je bibliotheek, en het kost de meeste ruimte. Verwijder je de originelen later, dan zijn hun afspeelbeurten en sterren weg.',
   'The original is gone for good. Only if you have a backup of your music.':
     'Het origineel is definitief weg. Alleen als je een back-up van je muziek hebt.',
-  'The folder does not exist yet – Tuttiphon creates it with the first conversion if it may write there. You can choose another folder under Settings → Storage locations.':
-    'De map bestaat nog niet – Tuttiphon maakt hem bij de eerste conversie aan als het daar mag schrijven. Je kunt een andere map kiezen onder Instellingen → Opslaglocaties.',
+  'The folder does not exist yet – without it nothing is converted. Create it or choose another one under Settings → Storage locations. In the Docker container you set it as a volume in docker-compose.yaml.':
+    'De map bestaat nog niet – zonder deze map wordt er niets geconverteerd. Maak hem aan of kies een andere onder Instellingen → Opslaglocaties. In de Docker-container stel je hem als volume in docker-compose.yaml in.',
   'Tuttiphon may not write to this folder, so the originals cannot be moved there. Fix the permissions or choose another folder under Settings → Storage locations.':
     'Tuttiphon mag niet in deze map schrijven, dus kunnen de originelen daar niet naartoe worden verplaatst. Herstel de rechten of kies een andere map onder Instellingen → Opslaglocaties.',
   'Deleted originals cannot be restored – the backup of Tuttiphon contains only its own data, not your music.':
@@ -86,8 +90,8 @@ export default {
     'De AI-klankanalyse is hier niet geïnstalleerd – ze zit in het Docker-image. De meting werkt zonder.',
   'AI sound analysis: {reason} The measurement works without it.':
     'AI-klankanalyse: {reason} De meting werkt zonder.',
-  'Finds the same recording stored twice – also as another format, in another folder or on another album. About 3 KB per song.':
-    'Vindt dezelfde opname die twee keer is opgeslagen – ook als ander formaat, in een andere map of op een ander album. Ongeveer 3 KB per nummer.',
+  'Finds the same recording stored twice in the same album or folder – also as another format. About 3 KB per song.':
+    'Vindt dezelfde opname die in hetzelfde album of dezelfde map twee keer is opgeslagen – ook als ander formaat. Ongeveer 3 KB per nummer.',
   'At night Tuttiphon works through whatever is still open, without a time limit. On a NAS the first pass of a large library takes several nights – after that only new songs are left. The nightly Deezer refresh and the weekly cover search also run in this window.':
     '’s Nachts werkt Tuttiphon af wat nog openstaat, zonder tijdslimiet. Op een NAS duurt de eerste ronde van een grote bibliotheek meerdere nachten – daarna blijven alleen nieuwe nummers over. De nachtelijke Deezer-verversing en de wekelijkse coverzoektocht vinden ook in dit tijdvenster plaats.',
   'Start and end must not be the same.':

@@ -43,7 +43,7 @@ Both clients are in `app/navidrome.py`.
 | Authentication | token + salt (MD5) with every request, API version 1.16.1, client `tuttiphon`, JSON response | once `POST /auth/login` → token in the header `X-ND-Authorization: Bearer …`; Navidrome renews it with every response |
 | Accounts | admin account (`NAV_ADMIN_USER`/`NAV_ADMIN_PASS`) and individual accounts with `NAV_PASS_<ACCOUNT>` | admin account only |
 | Address | `_check_url()` before every connection: if `NAV_URL` is missing or doesn't start with `http://`/`https://`, an understandable `NavidromeError` is raised right away (“Navidrome address missing – Settings → Navidrome” or “Navidrome address invalid …”) – the interface keeps running | the same; if the admin access is missing: “Navidrome admin access missing – Settings → Navidrome” |
-| Calls | `ping` (sign-in, testing access, status) · `search3` with an empty query, 500 per page (all songs from one account's view incl. stars, favorites, plays) · `getScanStatus`, `startScan` · `setRating` · `createPlaylist` · `getPlaylist` (as owner: song count of a smart playlist for the self-check, `selfcheck.owner_count()`) · `getCoverArt`, `getArtistInfo2` | `GET /api/user` · `POST /api/user` (the family's account, `create_user()`) · `GET /api/playlist` · `PUT`/`DELETE /api/playlist/{id}` · `POST`/`DELETE /api/playlist/{id}/image` · `GET /api/playlist/{id}/tracks` + `GET /api/playlist/{id}` (song count of a mix for the self-check, `playlist_count()`) · `GET /api/album`, `/api/artist` (image present?, main color) · `GET /api/song` (real file paths, embedded lyrics) |
+| Calls | `ping` (sign-in, testing access, status) · `search3` with an empty query, 500 per page (all songs from one account's view incl. stars, favorites, plays) · `getScanStatus`, `startScan` · `setRating` · `createPlaylist` · `getPlaylist` (as owner: song count of a smart playlist for the self-check, `selfcheck.owner_count()`) · `getCoverArt`, `getArtistInfo2` | `GET /api/user` · `POST /api/user` (the family's account, `create_user()`) · `GET /api/playlist` · `PUT`/`DELETE /api/playlist/{id}` · `POST`/`DELETE /api/playlist/{id}/image` · `GET /api/playlist/{id}/tracks` + `GET /api/playlist/{id}` (song count of a mix for the self-check, `playlist_count()`) · `GET /api/album`, `/api/artist` (image present?, main color) · `GET /api/song` (real file paths, embedded lyrics) · `GET /api/tag` (subtitles, album versions) |
 
 Navidrome rate-limits sign-ins at `/auth/login` (HTTP 429). That is why `native_session()` keeps one session per address,
 user and password for the whole lifetime of the process. On HTTP 401, `NativeApi` signs in again once; on
@@ -81,7 +81,7 @@ Tuttiphon sync name, owner and visibility.
 ### What Tuttiphon reads from Navidrome
 
 - **Song list** (`library.CACHE`, read again after a scan of Navidrome, checked every 15 minutes): neutral – always via the admin account with the average
-  rating (stars only approximate, no one's favorites). A person's own view (their stars, favorites, plays) is a song
+  rating (stars only approximate, nobody's favorites and plays). A person's own view (their stars, favorites, plays) is a song
   list of their account (`stats.songs_for()`, `mixer.person_lib()`) when its password is stored.
 - **Plays:** the music apps report every play to Navidrome (scrobbling). Tuttiphon reads `playCount` and `played` per account for
   statistics, recap and mixes – see [Intelligence](06-intelligence.md).
@@ -95,7 +95,8 @@ Tuttiphon sync name, owner and visibility.
 `python3 tuttiphon.py serve` starts a single Python process. Startup goes like this:
 
 1. `tuttiphon.py` reads the options and calls `config.ensure_dirs()`: creates the data folder, `state/`, `logs/`, `backup/`,
-   write test. If that fails, the process exits with code 2.
+   write test in the data folder and in `state/`, read test of `config.json`, `.env`, `state/secret`,
+   `state/admin_password.json` and `state/sessions.json`. If one fails, the process exits with code 2.
 2. If the server is to be reachable not only via loopback and there is no administrator password yet
    (`localadmin.configured()`), it starts in [setup mode](07-security.md#setup-mode) (with `--unsafe-no-password`
    only a warning and no sign-in).
@@ -104,30 +105,34 @@ Tuttiphon sync name, owner and visibility.
    and changes nothing. It sets `Handler.network` for a non-loopback address (`strict=False` with
    `--unsafe-no-password`): from then on the server requires sign-in, and without an administrator password it only
    lets the setup with the setup code through ([Security](07-security.md#running-without-a-password)). It opens the `ThreadingHTTPServer` (with
-   an IPv6 address such as `::1` or `::` with `AF_INET6`) and starts `warm_up()`. Without `TUTTIPHON_NO_SCHEDULER=1` these follow: `heartbeat()` (instance registration, `app/instances.py`), a
-   thread for `rueckblick.snapshot_all()`, the scheduler thread `daily_loop()` and the warm-up watcher `warm_loop()`.
+   an IPv6 address such as `::1` or `::` with `AF_INET6`) and starts `warm_up()`.
 4. `web.startup_report()` writes an overview to the server log (`events.say()`): version, storage locations with
    their state, Navidrome address, AI sound analysis, schedules. In the container “Ready – port 8765” follows, on the PC the line
    “Tuttiphon is running at http://…/ (Ctrl+C quits)”. In setup mode the line with the setup code comes last
    (`localadmin.setup_code()`, at every start while the setup is pending). See [Operations](08-operations.md#server-log).
-5. After 0.8 s a timer opens the browser (not with `--no-browser`).
-6. The main thread runs `serve_forever()` until Ctrl+C or `SIGTERM` (e.g. `docker stop`) arrives. If a
+5. `web.start_schedule()` starts what runs by itself – after the overview, so that the version stays the first line of the
+   log: `heartbeat()` (instance registration, `app/instances.py`), a thread for `rueckblick.snapshot_all()` (only once
+   Navidrome is connected: address and admin access), the scheduler thread `daily_loop()` and the warm-up watcher
+   `warm_loop()`. With `TUTTIPHON_NO_SCHEDULER=1` none of it.
+6. After 0.8 s a timer opens the browser (not with `--no-browser`).
+7. The main thread runs `serve_forever()` until Ctrl+C or `SIGTERM` (e.g. `docker stop`) arrives. If a
    run is in progress then, `RUNNER.cancel()` cancels it, and the process waits up to 20 s so that the run can save its state
-   (the template `docker-compose.yaml` sets `stop_grace_period: 30s` for this). At the end, “Shut down.” appears in the log.
+   (the template `docker-compose.yaml` sets `stop_grace_period: 30s` for this). At the end, “Shut down.” appears in the log,
+   and the process ends without waiting for threads that still wait for an answer from Navidrome.
 
 | Thread | Start | Duration | Task | Turn off |
 |---|---|---|---|---|
 | Main thread | at startup | permanent | accepts connections (`serve_forever()`) | – |
-| Request threads | per HTTP request (daemon threads) | until the response, socket timeout 30 s | `Handler._handle()`; the signed-in person is thread-local (`auth.set_current()`) | – |
-| Warm-up | at startup; again 2.5 s after saving the configuration or credentials (`schedule_warm()`); from the watcher | once | `_warm_now()` fills caches: song list (loaded again if a run threw it away), what the mixes learned, new music worlds, library overview, playlist status, “To review”, suggestions – one at a time (`_warming`), one asked for meanwhile is left to the watcher | – |
-| Warm-up watcher | at startup | every 30 s (`WARM_EVERY`) | `warm_loop()`: prepares again as soon as what the remembered results depend on changed (`_base_stamp()`: modification time of `config.json`, load time of the song list, the day) or the song list was thrown away – after a run (also the auto-apply), a refresh of the song list, at midnight, a change by the server itself. Not during a run (once after it); after the song list could not be loaded it waits 5 minutes (`WARM_RETRY`). So the first page – and the plugin's first question after the night run – need not wait | `TUTTIPHON_NO_SCHEDULER=1` |
+| Request threads | per HTTP request (daemon threads) | until the response, socket timeout 30 s without progress | `Handler._handle()`; the signed-in person is thread-local (`auth.set_current()`) | – |
+| Warm-up | at startup; again 2.5 s after saving the configuration or credentials (`schedule_warm()`); from the watcher | once | `_warm_now()` fills caches: song list (loaded again if a run threw it away), new IDs of songs allowed in kid-safe mode (`_allowed_songs()`), a missing, damaged or interrupted lyrics index if someone has kid-safe mode on (`_rude_songs()`, in the background), what the mixes learned, new music worlds, library overview, playlist status, “To review”, suggestions – one at a time (`_warming`), one asked for meanwhile is left to the watcher | – |
+| Warm-up watcher | at startup | every 30 s (`WARM_EVERY`) | `warm_loop()`: prepares again as soon as what the remembered results depend on changed (`_base_stamp()`: modification time of `config.json`, load time of the song list, the day, what the accounts rated and played – `stats.revision()`), the song list was thrown away or a damaged lyrics index was set aside (`liedtext.damaged()`) – after a run (also the auto-apply), a refresh of the song list, at midnight, a change by the server itself. Not during a run (once after it); after the song list could not be loaded it waits 5 minutes (`WARM_RETRY`). So the first page – and the plugin's first question after the night run – need not wait | `TUTTIPHON_NO_SCHEDULER=1` |
 | Open browser | 0.8 s after startup | once | `webbrowser.open()` | `--no-browser` |
 | Recap start | at startup | once | record the counter state per account (`rueckblick.snapshot_all()`) | `TUTTIPHON_NO_SCHEDULER=1` |
-| Scheduler | at startup | every 60 s, first pass after 60 s | instance registration, tidy-up, freeing memory, recap, backup, folder watch, night analysis, daily refresh (see below) | `TUTTIPHON_NO_SCHEDULER=1` |
-| Auto-apply | 8 s after `PUT /api/config` or a takeover; every further change restarts the wait | once per scheduling | starts the run “Applied automatically” (`playlists` + `scan`) if something is pending – if a pausable run is already in progress, it pauses that run briefly | setting `autoApply` |
+| Scheduler | at startup | every 60 s, first pass after 60 s | instance registration, tidy-up, freeing memory, recap, backup, stars for new accounts, folder watch, night analysis, daily refresh (see below) | `TUTTIPHON_NO_SCHEDULER=1` |
+| Auto-apply | 8 s after a save of the configuration or a takeover; every further change restarts the wait | once per scheduling | starts the run “Applied automatically” (`playlists` + `scan`) if something is pending or the last one failed – if a pausable run is already in progress, it pauses that run briefly | setting `autoApply` |
 | Run | when a run starts (interface, scheduler, folder watch, auto-apply), after `TaskRunner.start()` has acquired the lock against other instances | until the run is finished | `TaskRunner._run()` executes the steps one after another | Cancel in the interface |
 | Continuation | at the end of a run that `pause_for()` paused | until the queued runs have started and finished | `TaskRunner._continue()`: waits for the run thread to end, first starts the apply run, then the rest of the paused run (“… (continued)”); if a start fails, up to 180 attempts 10 s apart | – |
-| Workers in steps | within a run | per step | thread pools: Opus `opus.jobs` (default 1), lyrics `lyrics.workers` (default 6), sound analysis `analysis.workers` (0 = half the core count), Deezer 4; the AI sound analysis works song by song in its own process (`analysis.mlThreads` cores, default 2) | Settings |
+| Workers in steps | within a run | per step | thread pools: Opus `opus.jobs` (default 1), lyrics `lyrics.workers` (default 6; LRCLIB is asked for one song at a time), sound analysis `analysis.workers` (0 = half the core count), Deezer 4; the AI sound analysis works song by song in its own process (`analysis.mlThreads` cores, default 2) | Settings |
 
 In addition there are subprocesses for `ffmpeg`/`ffprobe` and – only during the AI sound analysis – a separate Python process
 `app/ml_worker.py` that loads TensorFlow (low priority, at most `analysis.mlThreads` cores, ends with the
@@ -139,16 +144,18 @@ waiting for the Navidrome scan. The step currently running and all steps not yet
 `abgebrochen` (canceled).
 
 **Auto-apply** (`web.AutoApply`): it uses `pending_count()` to count the playlists in the states `neu`, `geändert`,
-`scan` or `entfernen` (new, changed, awaiting scan, to be removed) plus orphaned files. If a run is in progress when the timer expires and something is pending,
+`scan` or `entfernen` (new, changed, awaiting scan, to be removed) plus orphaned files. After a run whose writing or scan
+failed, something counts as pending until a scan has worked (`owed`) – the files may be written already without Navidrome
+having read them. If a run is in progress when the timer expires and something is pending,
 it pauses that run briefly with `RUNNER.pause_for()` – but only if all of its open steps are pausable (`flac`, `lyrics`,
 `cover`, `analyse`, `deezer`); “Applied automatically” runs first, then the rest of the run as “… (continued)” (see
 [Maintenance](05-maintenance.md#short-pause-for-an-apply-pause_for)). If that isn't possible (the run itself still writes
-playlists), it reschedules itself 30 s later; meanwhile `state()` reports `{"waiting": true}` instead of a countdown, and the
-interface shows “Changes follow after the running task” (otherwise the countdown would keep starting over
-during a long run). If nothing is running and nothing is pending, nothing happens. If Navidrome can't be reached,
-it tries again 60 s later; if the run can't be started (e.g. because another instance is working), 20 s
-later. A run started by hand and “Cancel” call off a scheduled auto-apply; applying immediately (`POST /api/apply/now`) does so only
-once its run has really started or the pause has been queued.
+playlists), it reschedules itself 30 s later; meanwhile `state()` reports `{"waiting": true}` instead of a countdown
+(which would keep starting over during a long run). The interface shows neither: this happens by itself. If nothing is
+running and nothing is pending, nothing happens. If Navidrome can't be reached, it tries again 60 s later; if the run
+can't be started (e.g. because another instance is working), 20 s later. “Cancel” calls off a scheduled auto-apply, and so
+does a run started by hand that writes the playlists and scans – once it has really started; applying immediately
+(`POST /api/apply/now`) does so once its run has started or the pause has been queued.
 
 ### The schedule (`daily_loop()`)
 
@@ -160,32 +167,36 @@ In every pass the scheduler does the following, in order:
    [Maintenance](05-maintenance.md#daily-tidy-up)). Each instance tidies up its own data folder, including a PC instance
    next to a container. The day already done is kept only in memory.
 3. **Free memory:** `stats.purge()` releases song lists of other accounts that nobody has needed for 6 hours, and all but
-   the 8 used last (statistics, mixes from a person's view; around 15 MB per account) – in every instance – and then returns the memory
+   the 8 used last after 30 minutes (statistics, mixes from a person's view; around 15 MB per account) – in every instance – and then returns the memory
    to the system (`library.release_memory()`).
 4. **Container priority:** if Tuttiphon runs on the PC and a Docker instance is active (registration younger than 180 s),
-   the pass ends here. Recap, backup, folder watch, night analysis and daily refresh are then handled by
-   the container. For this, both must see the same shared folder – normally the playlist folder on the
+   the pass ends here. Recap, backup, stars for new accounts, folder watch, night analysis and daily refresh are then
+   handled by the container. For this, both must see the same shared folder – normally the playlist folder on the
    NAS share, even with separate data folders ([Operations](08-operations.md#multiple-instances)).
 5. **Recap:** once a day from the time `dailyAt` on, record the counter state per account. Which day is already
    done is kept only in memory; after a restart the state is therefore recorded once more.
 6. **Backup:** `_backup_daily()` – from `dailyAt` on, once a day, if turned on and there is none for today yet
    ([Operations](08-operations.md#built-in-backup-appbackuppy)).
-7. **Folder watch:** `watch.check()` – only if turned on, every `watch.interval` minutes. See
-   [Maintenance](05-maintenance.md).
-8. **Night analysis:** `_night_analysis()` – in the time window `analysis.night` (default 01:00–05:00), once per night an
-   `analyse` run in which sound analysis and AI may work until the end of the window – only if one of them
-   still has songs left; after a restart during the night only with the steps that were not over yet
+7. **Stars for new accounts, folder watch:** `_stars_now()` – only if an account that gets stars had to wait for a run:
+   starts the run “Stars for a new account”, or schedules the auto-apply if the playlists still have to follow the stars
+   ([Maintenance](05-maintenance.md#accounts-for-the-stars)). Then `watch.check()` – only if turned on, every
+   `watch.interval` minutes ([Maintenance](05-maintenance.md#folder-watch)).
+8. **Night analysis:** `_night_analysis()` – in the time window `analysis.night` (default 01:00–05:00), once per night
+   a run with what is due of `cover`, `deezer` (refresh) and `analyse`, in which sound analysis and AI may work until the
+   end of the window; after a restart during the night only with the steps that were not over yet
    ([Maintenance](05-maintenance.md#night-analysis)).
 9. **Daily refresh:** `dailyMode` = `playlists` (steps `playlists` + `scan`), `alles` (the steps of
    “Update everything”) or `aus` (off). It starts from `dailyAt` on (default 05:30) if no run is in progress and
    `state/daily.json` doesn't already carry today's date. Only once the run has really started does it write the
    date there; if another instance is working right now, it tries again in the next pass. If the server wasn't running
    at that time, the first pass after startup catches up on the refresh. If a step ends with `fehler` (error)
-   (e.g. Navidrome currently unreachable) or was interrupted by a restart, it starts again – up to 10 attempts a day
-   ([Maintenance](05-maintenance.md#daily-refresh)).
+   (e.g. Navidrome currently unreachable) or was interrupted by a restart, it starts again – `alles` from that step
+   on –, up to 10 attempts a day ([Maintenance](05-maintenance.md#daily-refresh)).
 
-Every job stands on its own: a problem with one does not hold up the others, is said once a day in the server log and
-tried again ([Maintenance](05-maintenance.md#another-try-by-itself)).
+What needs Navidrome (5 and 7–9) waits on a new installation until its address and the admin access are entered
+(`_connected()`), 7–9 also until the setup assistant is finished or the first person is there (`_in_setup()`). Every
+job stands on its own: a problem with one does not hold up the others, is said once a day in the
+server log and tried again ([Maintenance](05-maintenance.md#another-try-by-itself)).
 
 ### Shared state in the process
 
@@ -196,8 +207,8 @@ tried again ([Maintenance](05-maintenance.md#another-try-by-itself)).
 | Song list | `library.CACHE` | after 15 min Navidrome is asked in the background whether it has scanned meanwhile (`scan_stamp()`, one small request) – only then, or after 6 hours, the list is read again; until then the previous one applies, nobody waits (if Navidrome does not answer, again after one minute). `current()` asks right away and waits (Deezer run). File paths read for the previous list stay as long as there was no scan. `invalidate()` after a scan, set stars, new credentials: the next request waits for the fresh one – a page at most 20 s (`PATIENCE`), and if Navidrome is away it keeps the previous list and asks again after a minute; a run fails instead (`old_ok=False`). After that the memory of the old one is returned to the system (`release_memory()`, glibc `malloc_trim`). `GET /api/library?refresh=1` reloads only for administrators and at most once per minute. Kept lean: only the needed fields, recurring values (album, band, genres, artist and genre entries) exist only once (`navidrome._slim()`) – 22,400 songs take about 26 MB |
 | Computed pages | `web._memoized()` | valid as long as `config.json`, the song list, the date and what the accounts rated and played (`stats.revision()`) don't change; outdated states drop out with the next entry, otherwise at most 60 entries (least recently used first); playlist status at most 20 s old |
 | New music worlds during warm-up | `web._sync_welten()` | `autowelten.sync()` only if the song list, worlds, hidden scenes or `settings.welten` have changed since the last time |
-| World assignment | `autowelten._memo` | per loaded song list (weak reference), recomputed on new band tags, AI results, scene catalog or after a completed lyrics read-in (`liedtext.generation()`) |
-| Lyrics index | `liedtext.derb()`, `liedtext.languages()` | until `liedtexte.db` or `liedtexte.db-wal` changes; if reading fails (locked), the last result applies |
+| World assignment | `autowelten._memo` | per song list (`ml.songs_key()`: once for all accounts with the same songs), at most 8; recomputed on new band tags, AI results, scene catalog or after a completed lyrics read-in (`liedtext.generation()`) |
+| Lyrics index | `liedtext.derb()`, `liedtext.languages()` | until `liedtexte.db` or `liedtexte.db-wal` changes; if reading fails (locked), the last result applies. Which songs of a song list kid-safe mode takes out (`rules._rude_songs()`) is worked out once per list, until other songs are explicit or allowed |
 | Deezer numbers | `deezer.stats()` | until `state/deezer.json` changes (modification time + size) |
 | Plays per period | `rueckblick.plays_between()` | per account and period, until the folder `state/plays/<account>/` changes; at most 32 entries, callers get a copy |
 | Compressed interface files | `web._packed_files` | gzip form of each file from the build folder, until its modification time or size changes; at most 500 entries (then emptied) – about 1 MB for a full build |
@@ -207,7 +218,7 @@ tried again ([Maintenance](05-maintenance.md#another-try-by-itself)).
 | Navidrome accounts | `auth.navidrome_users()` | cached for 10 min; one question for all requests, none waits longer than 3 s; if the query fails (any exception), the last state applies, after a restart the one from `state/navidrome_users.json`, and for 60 s it doesn't ask again |
 | Sessions | `auth._load_sessions()` | `state/sessions.json` in memory until the file changes |
 | Administrator password | `Handler._pw_cache`, `localadmin._cache` | whether a password is set, read again at most every 10 s (`Handler._admin()`); the hash from `state/admin_password.json` in memory until the file changes; setting a password resets both |
-| Song lists of other accounts | `stats._cache` | stay as long as the account has played, rated and favored nothing: after 10 min seven small requests ask for that (`stats._marks()`), a full list is read only after a change or after 6 hours. A new shared list with the same songs needs no reading either (`stats._rebased()`), nor do the stars of a Deezer run (`stats.rated()`). Released after 6 hours without use, at most 8 accounts (`stats.purge()`). Only one request per account loads at a time, a second one waits for it. Loaded page by page and laid over the shared list (`stats.overlay()`): songs with the same stars, favorites and plays are the same entries, only the rest are copies – around 15 MB per account instead of a second full list |
+| Song lists of other accounts | `stats._cache` | stay as long as the account has played, rated and favored nothing: after 10 min seven small requests ask for that (`stats._marks()`), a full list is read only after a change or after 6 hours. A new shared list with the same songs needs no reading either (`stats._rebased()`), nor do the stars of a Deezer run (`stats.rated()`). Released after 6 hours without use, with more than 8 accounts after 30 minutes (`stats.purge()`). While Navidrome does not answer, the pages and mixes keep the list in memory ([06](06-intelligence.md#statistics)). Only one request per account loads at a time, a second one waits for it. Loaded page by page and laid over the shared list (`stats.overlay()`): songs with the same stars, favorites and plays are the same entries, only the rest are copies – around 15 MB per account instead of a second full list |
 | Live log | `TaskRunner.lines` | the last up to 4,000 lines, available via `GET /api/task?since=…` |
 | Queued runs | `TaskRunner._chain` | after `pause_for()`: the apply run and the continuation; empty as long as nothing is paused |
 | Server log | `events.say()` | writes lines with a timestamp to standard output, under a lock so that lines from several threads don't get mixed up |
@@ -224,7 +235,7 @@ run.
 | `web.py` | HTTP server with JSON API, serves `web/` and images; auto-apply, scheduler |
 | `auth.py` | sign-in via Navidrome or as local administrator, signed sessions with a server-side session list, roles, per-account filters |
 | `localadmin.py` | password of the local administrator: the hash set in the browser (`state/admin_password.json`), checking, setting, the one-time setup code of the first start ([Security](07-security.md#local-administrator)) |
-| `config.py` | paths, credentials (`.env`; which keys the interface may set: `EDITABLE_ENV`; `weak_password()`), loading, checking and saving `config.json`; `write_atomic()`, `new_temp()`/`temp_copy()` (new hidden temporary files on the music share), `read_text()` |
+| `config.py` | paths, credentials (`.env`; which keys the interface may set: `EDITABLE_ENV`; `weak_password()`), loading, checking and saving `config.json`; `write_atomic()`, `new_temp()`/`temp_copy()` (new hidden temporary files on the music share), `flush()` (on the disk before the only other copy goes), `read_text()` |
 | `tasks.py` | runs: `TaskRunner` executes steps, logs, writes the history, pauses briefly for an apply run (`pause_for()`); instance lock; daily tidy-up (`tidy()`) |
 | `progress.py` | progress of the running step for the interface: the part at work, how many of how many, the time still to go |
 | `events.py` | server log: `say()` writes short lines with date and time to standard output (in the container `docker logs`) |
@@ -261,7 +272,7 @@ run.
 | `ml_worker.py` | analysis process of the AI sound analysis (started by `ml.py`); downloads the models when the image is built (`--download`) |
 | `bandinfo.py` | similar bands and tags from ListenBrainz/MusicBrainz and Deezer (no key), merged with Last.fm's, cached for 30 days ([Intelligence](06-intelligence.md#similar-bands-and-tags)) |
 | `lastfm.py` | similar bands and tags from Last.fm (own key), cached for 30 days |
-| `classify.py` | merges features per song (`song_features()`), assigns bands to a music world (suggestions, automatic classification, `state/auto_assigned.json`), radio, “You’re still missing” |
+| `classify.py` | merges features per song (`song_features()`), assigns bands to a music world (suggestions, automatic classification, `state/auto_assigned.json`), radio, “You might still be missing” |
 | `taste.py` | taste per account from plays, favorites and stars given by hand ([Intelligence](06-intelligence.md#taste-per-account-apptastepy)) |
 | `soundtaste.py` | sound taste per account: a few typical sounds of what the account plays, from the AI's sound vectors ([Intelligence](06-intelligence.md#sound-taste-appsoundtastepy)) |
 | `soundmap.py` | the sound map: areas by k-means, their layout by t-SNE, a place per song, a marked area split into examples ([Intelligence](06-intelligence.md#sound-map-appsoundmappy)) |
@@ -344,7 +355,7 @@ python3 tuttiphon.py run deezer --deezer-mode full
 
 | Argument/option | Default | Effect |
 |---|---|---|
-| `steps …` | `all` | any number of `flac`, `lyrics`, `analyse`, `playlists`, `scan`, `deezer`, `all`. `all` = the steps chosen under Settings → Automation (`settings.pipeline`) in a fixed order; steps named individually run in the given order. |
+| `steps …` | `all` | any number of `flac`, `lyrics`, `cover`, `analyse`, `playlists`, `scan`, `deezer`, `all`. `all` = the steps chosen under Settings → Automation (`settings.pipeline`) in a fixed order; steps named individually run in the given order. |
 | `--deezer-mode` | setting `deezer.pipelineMode`: `new` new songs, `missing` new ones and those not found so far | `new` new songs · `missing` only those not found so far · `full` all, resumable · `recalc` recompute stars from stored ranks |
 | `--overwrite-manual` | setting `deezer.overwriteManual` | Deezer also overwrites stars given by hand |
 | `--lyrics-all` | off | lyrics: also songs searched recently without success, without a time limit |
@@ -356,8 +367,9 @@ the command line.
 
 **Exit codes:** `0` = done; for `run` only if every step is `ok`. `1` = at least one step `warnung`,
 `fehler` or `abgebrochen` (warning, error, canceled) – or the run couldn't start at all because another instance is working (message “✕ Another
-Tuttiphon instance (PC or Docker) is working right now – please try again later.”), or `serve` didn't start because
-`config.json` is damaged or from a version before Tuttiphon 2.0. `2` = data folder not writable.
+Tuttiphon instance (PC or Docker) is working right now – please try again later.”), or `serve` or `run` didn't start because
+`config.json` is damaged or from a version before Tuttiphon 2.0 (message “✕ …”). `2` = data folder or `state/` not writable, or
+one of the files in it that Tuttiphon cannot do without not readable (`config.ensure_dirs()`).
 
 `tuttiphon.py` sets `sys.dont_write_bytecode` so that no `__pycache__` folders are created.
 
@@ -387,14 +399,18 @@ When the script builds the interface is described in [Operations](08-operations.
 | `TUTTIPHON_BASE` | Navidrome folder: basis for the default music folder (`Music/`) and for relative music folder paths | the folder above the project folder · `tuttiphon.sh`: from `dev.local.env` · Docker image: `/nas` (matters only for defaults and relative paths) | `config.py` |
 | `TUTTIPHON_WEB` | folder of the built interface (for tests with a separate build) | `<project>/web` | `config.py` |
 | `TUTTIPHON_MODELS` | folder of the AI models | `<project>/models` · Docker image: `/app/models` | `ml.py` |
+| `TUTTIPHON_MODELS_MIRROR` | address of the copy (one zip) the AI models come from when essentia.upf.edu does not answer; empty = no copy ([Operations](08-operations.md#the-image-dockerfile)) | the pre-release `ai-models-v1` of the project | `ml_worker.py` |
+| `TUTTIPHON_FPCALC` | program file of Chromaprint's `fpcalc` (audio fingerprints) | `fpcalc` from the search path | `fingerprint.py` |
 | `MUSIC_DIR` | music folder, takes precedence over the settings; relative to `TUTTIPHON_BASE` | – · `docker-compose.yaml`: `/music` | `config.paths()` |
 | `PLAYLIST_DIR` | playlist folder, absolute or relative to the music folder | – | `config.paths()` |
 | `ARCHIVE_DIR` | archive folder, absolute or relative to the folder above the music folder | – · `docker-compose.yaml`: `/archive` | `config.paths()` |
 | `BACKUP_DIR` | backup folder, if the setting `backup.dir` is empty; absolute or relative to `TUTTIPHON_BASE` | `<data folder>/sicherungen` · `docker-compose.yaml`: `/backup` | `backup.folder()` |
 | `TUTTIPHON_SHARED_DIR` | folder for instance registrations and the run lock. Without the variable `<playlist folder>/.tuttiphon/`; if that isn't writable, `state/` in the data folder. | – · `tools/testserver.sh`: `<workdir>/shared` | `instances.shared_dir()` |
-| `TUTTIPHON_SANDBOX` | folder of a test server: it takes the playlist files (in a folder named like the real playlist folder) instead of the real playlist folder, `.m3u` keep the paths of the real folder; Navidrome is only read – the `scan` step is skipped, every Subsonic call other than `get*`/`search*`/`ping` and every call to Navidrome's own API other than `GET` and signing in is refused with an error. | – · `tools/testserver.sh`: `<workdir>/sandbox` | `config.sandbox()`, `playlists.playlist_dir()`, `navidrome._read_only()` |
+| `TUTTIPHON_SANDBOX` | folder of a test server: it takes the playlist files (in a folder named like the real playlist folder) instead of the real playlist folder, `.m3u` keep the paths of the real folder; Navidrome is only read – the `scan` step is skipped, every Subsonic call other than `get*`/`search*`/`ping` and every call to Navidrome's own API other than `GET` and signing in is refused with an error. No notifications go out (ntfy, web push). | – · `tools/testserver.sh`: `<workdir>/sandbox` | `config.sandbox()`, `playlists.playlist_dir()`, `navidrome._read_only()`, `notify._post()`, `webpush.send()` |
 | `TUTTIPHON_DOCKER` | `1` = this instance counts as Docker. Even without the variable it counts as Docker if `/.dockerenv` exists. | Docker: `1` | `instances.py` |
-| `TUTTIPHON_NO_SCHEDULER` | `1` = no regular instance registration (only during a run), no recap start, no scheduler, no tidy-up, no folder watch (for test servers). Auto-apply stays active; only the setting `autoApply` turns it off. | – | `web.serve()` |
+| `TUTTIPHON_NO_SCHEDULER` | `1` = no regular instance registration (only during a run), no recap start, no scheduler, no tidy-up, no folder watch (for test servers). Auto-apply stays active; only the setting `autoApply` turns it off. | – | `web.start_schedule()` |
+
+`TUTTIPHON_ML_THREADS` is set by Tuttiphon itself for the AI's process (`settings.analysis.mlThreads`).
 
 The order of the storage locations (environment > settings > default) is described in [Operations](08-operations.md#storage-locations).
 
@@ -410,11 +426,12 @@ non-empty value; an empty variable (e.g. `NAV_ADMIN_PASS: ""` in `docker-compose
 | `NAV_ADMIN_USER`, `NAV_ADMIN_PASS` | admin account for scan, native API, images and song list | yes |
 | `NAV_PASS_<ACCOUNT>` | password of a Navidrome account for stars, statistics and an exact preview. Account name in upper case; characters other than letters, digits and `_` become `_` (`config.pass_key()`). | yes |
 | `LASTFM_API_KEY` | key for Last.fm | yes |
+| `NTFY_TOKEN` | access token for the ntfy server, if it asks for one | yes |
 | `TUTTIPHON_HOSTS` | additional allowed host names, comma-separated (only effective without a password) | no, only `.env` or environment |
 | `TUTTIPHON_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-For`/`X-Forwarded-Proto` count, addresses or networks, comma-separated (e.g. `172.16.0.0/12`): the sign-in lockout then counts each person's own address, sign-ins via https get the `Secure` cookie ([Security](07-security.md#behind-a-reverse-proxy)) | no, only `.env` or environment |
 
 Whatever is set with a value in the environment takes precedence. Of the keys the interface may set
-(`config.EDITABLE_ENV`: the “yes” rows above plus `NTFY_TOKEN`), the interface receives those set in the environment in
+(`config.EDITABLE_ENV`: the “yes” rows above), the interface receives those set in the environment in
 `GET /api/status` as `env.locked` and locks the fields. Which keys `save_env()` may write is described in [Data model](02-data-model.md).
 
 **Set only in the Docker image:**

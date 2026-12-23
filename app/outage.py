@@ -31,6 +31,11 @@ def _why(error):
     return getattr(error, "strerror", None) or said(error) or type(error).__name__
 
 
+def unsaved(error):
+    """What to say when results could not be saved (e.g. disk full)."""
+    return _s("the results could not be saved ({error}) – the next run carries on", error=_why(error))
+
+
 def check_program(returncode, path, stderr=""):
     """After ffmpeg/fpcalc: raises Ended if the result says nothing about the song."""
     if returncode in (-signal.SIGKILL, -signal.SIGTERM):
@@ -108,4 +113,4 @@ class Outage:
         go on for hours."""
         if error is not None:
             with self._lock:
-                self.problem = _s("the results could not be saved ({error}) – the next run carries on", error=_why(error))
+                self.problem = unsaved(error)

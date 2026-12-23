@@ -10,7 +10,7 @@
   import { api } from '../../lib/api.js'
   import { logout } from '../../lib/account.js'
   import { startTour } from '../../lib/tour.svelte.js'
-  import { fmt } from '../../lib/format.js'
+  import { plural } from '../../lib/format.js'
   import { t } from '../../lib/i18n.svelte.js'
 
   const me = $derived(S.me || {})
@@ -64,9 +64,9 @@
   </Card>
 {:else}
   <Card title={t('Signed in')} icon="user">
-    <div class="member-row">
+    <div class="member-row flex-wrap">   <!-- narrow: the button moves below the text -->
       <PersonAvatar p={mine || { icon: 'i:user', id: me.user }} size={48} />
-      <div class="flex-1 min-w-0">
+      <div class="flex-1 min-w-[180px]">
         <b>{me.fullName || me.name}</b>
         <div class="tiny muted">{me.notfall ? roleText : t('Navidrome account “{user}” · {role}', { user: me.user, role: roleText })}</div>
       </div>
@@ -81,9 +81,9 @@
     {#if me.notfall}
       <p class="muted small">{t('The local administrator has no Navidrome account of its own.')}</p>
     {:else if me.passwordStored && !rejected}
-      <div class="member-row">
+      <div class="member-row flex-wrap">
         <Icon name="check" size={18} class="ok-t" />
-        <div class="flex-1 min-w-0">
+        <div class="flex-1 min-w-[180px]">
           <b>{t('Turned on')}</b>
           <div class="tiny muted">{t('Tuttiphon knows your plays, stars and favorites – for your statistics, your stars and more accurate suggestions.')}</div>
         </div>
@@ -133,7 +133,7 @@
   <Row label={t('Tour')} hint={t('Shows in a few steps where to find what.')}>
     <button class="btn sm" onclick={() => startTour(true)}><Icon name="play" size={15} />{t('Start tour')}</button>
   </Row>
-  <Row label={t('Hidden items')} hint={t('{suggestions} suggestions · {tips} tips are hidden. Suggestions come back on their own after half a year.', { suggestions: fmt(hiddenCount()), tips: fmt(S.config.ignored.length) })}>
+  <Row label={t('Hidden items')} hint={t('{suggestions} · {tips} are hidden. Suggestions come back on their own after half a year.', { suggestions: plural(hiddenCount(), 'suggestion', 'suggestions'), tips: plural(S.config.ignored.length, 'tip', 'tips') })}>
     <button class="btn sm" disabled={!hiddenCount() && !S.config.ignored.length} onclick={showAll}>{t('show again')}</button>
   </Row>
 </Card>

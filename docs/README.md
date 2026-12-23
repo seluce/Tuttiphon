@@ -41,13 +41,13 @@ The handbook describes the current state of the code. Whoever changes something 
 | Mix | `type: "mix"`, `.m3u` | fixed selection that Tuttiphon puts together anew daily, weekly or monthly |
 | Radio | `radio.seed` | mix of a band and similar bands |
 | Run | `task` | one execution of steps in the background, with a log and an entry in the history |
-| Step | `flac`, `lyrics`, `analyse`, `playlists`, `scan`, `deezer` | one part of a run |
+| Step | `flac`, `lyrics`, `cover`, `analyse`, `playlists`, `scan`, `deezer` | one part of a run |
 | Update everything | `settings.pipeline` | the run with all configured steps |
 | Auto-apply | `settings.autoApply` | changed playlists go into Navidrome on their own after a short wait |
 | Short pause | `TaskRunner.pause_for()` | applying playlists briefly pauses a running Opus, lyrics, cover, analysis or Deezer run; afterwards it continues as “… (continued)” |
 | Takeover | `takeover` | a hand-made `.nsp` is maintained by Tuttiphon and stays the same playlist |
 | Daily refresh | `settings.dailyAt`, `dailyMode` | daily run at the set time (default: write playlists and scan – this is when the mixes change); in addition, the play counters are saved once a day for the recap |
-| Night analysis | `settings.analysis.night` | nightly `analyse` run (default 01:00–05:00) that analyzes pending songs without a time limit – first the sound analysis, then the AI |
+| Night analysis | `settings.analysis.night` | nightly run (default 01:00–05:00) with what is due: missing covers (`cover`), a batch of Deezer ranks (`deezer`) and the pending songs without a time limit (`analyse`) – first the sound analysis, then the AI |
 | AI sound analysis | `app/ml.py`, `settings.analysis.ml` | pre-trained models (Essentia) pick out mood, vocals, acoustic/electronic and music style; refines the sound analysis |
 | Mixes learn | `settings.mixLearn`, `app/feedback.py` | what gets skipped comes up less often in mixes, songs rated 1 star by hand not at all anymore |
 | Self-check | `app/selfcheck.py` | after every scan: does Navidrome show as many songs per playlist as Tuttiphon expects? Deviations → “To review” |

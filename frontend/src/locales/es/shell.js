@@ -411,12 +411,9 @@ export default {
     'Letras',
   'Scan':
     'Escaneo',
-  '{n} converted':
-    '{n} convertidos',
-  '{n} lyrics found':
-    '{n} letras encontradas',
-  '{n} lyrics tidied up':
-    '{n} letras ordenadas',
+  '{n} converted': { one: '{n} convertido', other: '{n} convertidos' },
+  '{n} lyrics found': { one: '{n} letra encontrada', other: '{n} letras encontradas' },
+  '{n} lyrics tidied up': { one: '{n} letra ordenada', other: '{n} letras ordenadas' },
   '{n} playlist written, {removed} removed':
     '{n} playlist escrita, eliminadas: {removed}',
   '{n} playlists written, {removed} removed':
@@ -425,10 +422,8 @@ export default {
     '{n} playlist escrita',
   '{n} playlists written':
     '{n} playlists escritas',
-  '{n} adjusted in Navidrome':
-    '{n} ajustadas en Navidrome',
-  '{n} removed from Navidrome':
-    '{n} eliminadas de Navidrome',
+  '{n} adjusted in Navidrome': { one: '{n} ajustada en Navidrome', other: '{n} ajustadas en Navidrome' },
+  '{n} removed from Navidrome': { one: '{n} eliminada de Navidrome', other: '{n} eliminadas de Navidrome' },
   '{n} song analyzed':
     '{n} canción analizada',
   '{n} songs analyzed':
@@ -437,8 +432,7 @@ export default {
     '{n} banda clasificada',
   '{n} bands classified':
     '{n} bandas clasificadas',
-  'Stars recalculated: {n} changed':
-    'Estrellas recalculadas: {n} cambiadas',
+  'Stars recalculated: {n} changed': { one: 'Estrellas recalculadas: {n} cambiada', other: 'Estrellas recalculadas: {n} cambiadas' },
   'Deezer: {found} found, {n} star set':
     'Deezer: {found} encontradas, {n} estrella puesta',
   'Deezer: {found} found, {n} stars set':

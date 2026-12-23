@@ -68,21 +68,28 @@ def verify_hash(password, stored):
 
 
 def stored_hash():
-    """Hash set in the browser ('' = none). Read again only when the file changes."""
+    """Hash set in the browser ('' = none). Read again only when the file changes. There, but not readable just now
+    (NAS): the last state – right after the start there is none, then the OSError goes on, never "not set up yet"."""
     try:
         st = HASH_FILE.stat()
         key = (st.st_mtime_ns, st.st_size)
     except FileNotFoundError:
         _cache.update(key=None, hash="")
         return ""
-    except OSError:   # there, but not readable just now: the last state – never "not set up yet"
+    except OSError:
+        if not _cache["hash"]:
+            raise
         return _cache["hash"]
     if _cache["key"] != key:
         try:
             data = json.loads(read_text(HASH_FILE))
             value = data.get("hash") if isinstance(data, dict) else ""
-        except (OSError, ValueError):
-            return _cache["hash"]   # briefly unreadable (NFS): last state
+        except OSError:
+            if not _cache["hash"]:
+                raise
+            return _cache["hash"]
+        except ValueError:   # damaged: last state
+            return _cache["hash"]
         _cache.update(key=key, hash=value if isinstance(value, str) else "")
     return _cache["hash"]
 

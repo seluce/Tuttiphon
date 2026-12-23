@@ -40,6 +40,8 @@
  "unknown format": "nieznany format",
  "values not readable after writing": "wartości nieczytelne po zapisie",
  "length has changed": "zmieniła się długość",
+ "other tags would change": "zmieniłyby się inne tagi",
+ "the file was replaced meanwhile": "plik został w międzyczasie zastąpiony",
  "the file has a second name (hard link) – left unchanged": "plik ma drugą nazwę (twarde dowiązanie) – pozostawiony bez zmian",
  "Loudness: {n} song has a second name (hard link, e.g. a download that is still being shared) – it gets its values once the link is gone.": "Głośność: {n} piosenka ma drugą nazwę (twarde dowiązanie, np. pobrany plik, który jest jeszcze udostępniany) – dostanie swoje wartości, gdy dowiązanie zniknie.",
  "Loudness: {n} songs have a second name (hard link, e.g. a download that is still being shared) – they get their values once the link is gone.": {
@@ -132,8 +134,9 @@
  "Sound analysis ({depth}): {open} of the new songs pending, {workers} at a time.": "Analiza brzmienia ({depth}): oczekujące nowe piosenki: {open}, równocześnie: {workers}.",
  "⚠ Sound analysis: {error}": "⚠ Analiza brzmienia: {error}",
  "⚠ Classification: {error}": "⚠ Klasyfikacja: {error}",
- "the analysis process keeps crashing (not enough memory?) – the next run carries on": "proces analizy ciągle się zawiesza (za mało pamięci?) – następny przebieg kontynuuje",
+ "the analysis process keeps crashing (not enough memory?) – the next run carries on": "proces analizy ciągle ulega awarii (za mało pamięci?) – następny przebieg kontynuuje",
  "the program was ended from outside (not enough memory?)": "program został zakończony z zewnątrz (za mało pamięci?)",
  "the results could not be saved ({error}) – the next run carries on": "nie udało się zapisać wyników ({error}) – następny przebieg kontynuuje",
- "{n} songs in a row could not be read ({error}) – the next run carries on": "nie udało się odczytać kolejnych utworów: {n} ({error}) – następny przebieg kontynuuje"
+ "{n} songs in a row could not be read ({error}) – the next run carries on": "nie udało się odczytać kolejnych utworów: {n} ({error}) – następny przebieg kontynuuje",
+ "⚠ The sound map cannot be saved: {error}": "⚠ Nie można zapisać mapy brzmień: {error}"
 }

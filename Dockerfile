@@ -17,13 +17,15 @@ RUN npm run build
 FROM python:3.12-slim
 
 # ffmpeg: FLAC→Opus, reading tags, sound analysis, loudness · fonts-dejavu-core + Pillow: designed playlist covers · curl: health check
-# mutagen: write ReplayGain values into the music files (volume levelling)
+# fonts-wqy-microhei (5 MB), fonts-tlwg-loma-ttf (0.4 MB): Chinese, Japanese, Korean and Thai names on the covers
+# mutagen: tags and covers of converted files, ReplayGain values in the music files (evening out loudness)
 # cryptography: notifications through the app (Web Push, encrypted)
 # essentia-tensorflow: AI sound analysis (about 700 MB – runs only as a separate process during the analysis). dev1389 is
 # the newest build for Python 3.12; the one after it (dev1438) exists for Python 3.14 only
 # libchromaprint-tools: fpcalc – audio fingerprints that find the same recording stored twice (Check library)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg curl tzdata fonts-dejavu-core libchromaprint-tools \
+ && apt-get install -y --no-install-recommends ffmpeg curl tzdata fonts-dejavu-core fonts-wqy-microhei \
+        fonts-tlwg-loma-ttf libchromaprint-tools \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir "pillow==13.0.0" "mutagen==1.48.1" "cryptography==51.0.1" "numpy==2.5.5" "essentia-tensorflow==2.1b6.dev1389"
 

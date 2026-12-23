@@ -27,10 +27,10 @@
  "⚠ Recap: {file} was damaged – set aside as {name}.": "⚠ Podsumowanie: {file} był uszkodzony – odłożony jako {name}.",
  "⚠ Mixes learn: {file} was damaged – set aside as {name}.": "⚠ Mixy się uczą: {file} był uszkodzony – odłożony jako {name}.",
  "⚠ {file} was damaged – set aside as {name}.": "⚠ {file} był uszkodzony – odłożony jako {name}.",
- "⚠ New music ({n} file): tried several times without success – the regular runs catch up.": "⚠ Nowa muzyka ({n} plik): kilka prób bez powodzenia – regularne przebiegi to nadrobią.",
- "⚠ New music ({n} files): tried several times without success – the regular runs catch up.": {
-  "few": "⚠ Nowa muzyka ({n} pliki): kilka prób bez powodzenia – regularne przebiegi to nadrobią.",
-  "many": "⚠ Nowa muzyka ({n} plików): kilka prób bez powodzenia – regularne przebiegi to nadrobią."
+ "⚠ New music ({n} file): tried for a week without success – “Update everything” catches up.": "⚠ Nowa muzyka ({n} plik): tydzień prób bez powodzenia – „Zaktualizuj wszystko” to nadrobi.",
+ "⚠ New music ({n} files): tried for a week without success – “Update everything” catches up.": {
+  "few": "⚠ Nowa muzyka ({n} pliki): tydzień prób bez powodzenia – „Zaktualizuj wszystko” to nadrobi.",
+  "many": "⚠ Nowa muzyka ({n} plików): tydzień prób bez powodzenia – „Zaktualizuj wszystko” to nadrobi."
  },
  "The music folder is empty – it is probably not mounted right now.": "Folder z muzyką jest pusty – prawdopodobnie nie jest teraz zamontowany.",
  "⚠ In the background: {error} – trying again later.": "⚠ W tle: {error} – kolejna próba później."

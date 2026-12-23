@@ -2,7 +2,9 @@
 bands, a sound path between two songs – from made-up sound vectors (see test_similar.py) – and the plugin's key."""
 from tests.python import env  # noqa: F401  (before app.*)
 
+import datetime as dt
 import json
+import time
 import unittest
 from unittest import mock
 
@@ -94,6 +96,15 @@ class SonicTest(unittest.TestCase):
         self.assertEqual(scenes[1], "metal")                                  # starts close to the start …
         self.assertEqual(scenes[-2], "folk")                                  # … and ends close to the end
         self.assertEqual(sonic.path(self.cfg, self.lib, "Eisen-0", "gibt-es-nicht", 8), [])
+
+    def test_path_without_any_sound(self):
+        write_vectors({})
+        sonic._memo.clear()
+        with mock.patch.object(classify, "radio_artists", lambda seeds, lib, limit=25: list(seeds)):
+            songs = sonic.answer(self.cfg, self.lib, "path", {"from": "Eisen-0", "to": "Harfe-0", "count": "8"})["songs"]
+            self.assertEqual(sonic.answer(self.cfg, self.lib, "path", {"from": "Eisen-0", "to": "-", "count": "8"})["songs"], [])
+        self.assertEqual((songs[0]["id"], songs[-1]["id"], len(songs)), ("Eisen-0", "Harfe-0", 8))
+        self.assertEqual([x["artist"] for x in songs], ["Eisen"] * 4 + ["Harfe"] * 4)   # like the start, then like the end
 
     def test_a_song_without_a_vector_takes_the_sound_of_its_album(self):
         vecs = {x["id"]: vector(BANDS[x["artist"]], k) for k, x in enumerate(self.lib.songs) if x["id"] != "Harfe-0"}
@@ -238,6 +249,72 @@ class ListenerTest(unittest.TestCase):
         self.assertNotIn("Blech", self.ask()[1])
         self.assertEqual(sonic.status()["lastFor"], "Niklas")
 
+    def test_a_play_does_not_say_who_is_listening(self):
+        from app import listen
+        now = time.mktime(dt.datetime(2026, 10, 20, 12, 0).timetuple())
+
+        def ev(user, kind, sid, ago=0, late=0, **kw):   # late: it arrives so many seconds after its time
+            if kind == "play":
+                kw["t"] = now - ago
+            listen.record(user, kind, sid, now=now - ago + late, cfg=self.cfg, **kw)
+
+        def who(sid):
+            return listen.listener({sid}, now=now)
+        ev("oma", "report", "Harfe-0", ago=240, position=0, state="playing", player="web")
+        ev("oma", "report", "Harfe-0", state="stopped", position=240, player="web")
+        ev("oma", "play", "Harfe-0")                          # the web player: "stopped" and the play in one second
+        self.assertEqual(who("Eisen-0"), (None, False, False))
+        self.assertEqual(who("Harfe-0"), ("oma", False, False))   # she did play it
+        ev("niklas", "report", "Eisen-0", ago=30, state="playing", position=0, player="phone")
+        self.assertEqual(who("Stahl-0"), ("niklas", False, True))
+        ev("oma", "play", "Harfe-1", ago=26 * 3600, late=26 * 3600)   # a phone hands in what it played offline yesterday
+        ev("root", "play", "Harfe-1", ago=26 * 3600, late=26 * 3600)
+        self.assertEqual(who("Stahl-0"), ("niklas", False, True))
+        ev("niklas", "start", "Eisen-1", position=0)          # the next song and the play of the last one
+        ev("niklas", "play", "Eisen-0")
+        self.assertEqual(who("Eisen-1"), ("niklas", True, True))
+        self.assertEqual(who("Eisen-0"), ("niklas", False, True))
+
+    def test_an_app_that_only_reports_plays_is_listening(self):
+        from app import listen
+        now = time.mktime(dt.datetime(2026, 10, 20, 12, 0).timetuple())
+        listen.record("niklas", "report", "Eisen-0", state="stopped", player="web", cfg=self.cfg, now=now - 500)
+        self.assertEqual(listen.listener({"Stahl-0"}, now=now), (None, False, False))
+        for user in ("niklas", "root"):                       # root: nobody's account, only known to be playing
+            for ago in (400, 100):
+                listen.record(user, "play", f"Eisen-{ago}", t=now - ago, cfg=self.cfg, now=now - ago + 60)
+            if user == "niklas":
+                self.assertEqual(listen.listener({"Stahl-0"}, now=now), ("niklas", False, True))
+        self.assertEqual(listen.listener({"Stahl-0"}, now=now), (None, False, False))   # two playing: unclear
+
+    def test_for_the_account_asking(self):
+        """Navidrome 0.65 says who asks for an Instant Mix or a radio: the answer is for that person, whoever is playing."""
+        questions = (("similar", {"id": "Eisen-0"}), ("artist", {"name": "Eisen"}), ("album", {"id": "al-Eisen-0"}))
+
+        def ask(what, query, **more):
+            out = sonic.answer(self.cfg, self.lib, what, {**query, "count": "30", **more})
+            st = sonic.status()
+            return (st["lastFor"], st["lastGuess"]), {x["artist"] for x in out["songs"]}
+        for playing in (None, "oma"):                      # nobody else listening – and someone else
+            if playing:
+                self.play(playing, "Harfe-0")
+            for what, query in questions:
+                for user in ("niklas", "Niklas"):
+                    who, bands = ask(what, query, user=user)
+                    self.assertEqual(who, ("Niklas", False), (what, playing))
+                    self.assertNotIn("Blech", bands)       # his dislike
+        who, bands = ask("similar", {"id": "Eisen-0"})      # without a name: the one playing, as before
+        self.assertEqual(who, ("Oma", True))
+        self.assertIn("Blech", bands)
+
+    def test_an_account_without_a_person_gets_nobody_else_s_answer(self):
+        family = next(p["name"] for p in self.cfg["personen"] if p.get("family"))
+        self.play("oma", "Harfe-0")
+        self.cfg["accounts"] = {"jonas": {"role": "none"}}
+        for user in ("gast", "jonas"):                     # no person, blocked: the family's answer, not Oma's
+            sonic.answer(self.cfg, self.lib, "similar", {"id": "Eisen-0", "count": "12", "user": user})
+            self.assertEqual((sonic.status()["lastFor"], sonic.status()["lastGuess"]), (family, False), user)
+
     def test_unclear_is_for_the_family(self):
         self.assertIn("Blech", self.ask()[1])
         self.assertEqual(sonic.status()["lastFor"], "Familie")   # nobody playing: the family's answer
@@ -281,7 +358,7 @@ class ListenerTest(unittest.TestCase):
         theirs = Library([dict(x) for x in self.lib.songs], ratings_exact=True, user="oma")
         theirs.songs[3]["userRating"] = 1
         with mock.patch.object(sonic.threading, "Thread", Now), \
-                mock.patch.object(stats, "songs_for", lambda user, base: theirs):
+                mock.patch.object(stats, "songs_for", lambda user, base, old_ok=False: theirs):
             self.assertEqual(sonic._rated_one(self.lib, "oma"), frozenset())   # loading
             self.assertEqual(sonic._rated_one(self.lib, "Oma"), {theirs.songs[3]["id"]})
 
@@ -666,11 +743,8 @@ class JourneyTest(unittest.TestCase):
         self.addCleanup(auth.set_current, {"user": None, "role": "none", "own": None, "persons": [], "local": False})
         auth.set_current(self.JONAS)
 
-    def keep(self, existing=()):
-        native = mock.Mock()
-        native._request.return_value = list(existing)
-        with mock.patch.object(playlists, "native_api", return_value=native), \
-                mock.patch.object(playlists, "save_fixed") as save:
+    def keep(self):
+        with mock.patch.object(playlists, "save_fixed") as save:
             try:
                 return web.api_song_journey_keep({"from": "Eisen-0", "to": "Harfe-0"}), save
             except ValueError as e:
@@ -686,9 +760,7 @@ class JourneyTest(unittest.TestCase):
         self.assertEqual(ids, [x["id"] for x in songs])                       # the journey as shown
         self.assertEqual((person["id"], public, out), ("jonas", False, {"name": name, "count": len(ids)}))
         self.assertIn("“Eisen Lied 0” by Eisen to “Harfe Lied 0” by Harfe", comment)
-        err, save = self.keep([{"name": name}])                               # not the same playlist twice
-        self.assertIsInstance(err, ValueError)
-        save.assert_not_called()
+        self.assertEqual(save.call_args[1], {"once": True})                   # not the same playlist twice (test_keep_recap.py)
 
     def test_kid_safe_and_who_may_keep(self):
         self.assertNotIn("/api/song/journey", web.Handler.ADMIN_ONLY)

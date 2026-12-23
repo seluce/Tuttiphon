@@ -3,7 +3,7 @@
   import Icon from '../components/Icon.svelte'
   import Collage from '../components/Collage.svelte'
   import PageHead from '../components/PageHead.svelte'
-  import { S, isAdmin, myPerson, canEdit, weltIds } from '../lib/state.svelte.js'
+  import { S, isAdmin, myPerson, weltIds } from '../lib/state.svelte.js'
   import { addWelt } from '../lib/welten.js'
   import { plural } from '../lib/format.js'
   import { t, tn } from '../lib/i18n.svelte.js'
@@ -16,7 +16,8 @@
   loadMyTaste()
   /** favorite worlds first (administrators: everyone's, users: their own), then what you listen to yourself */
   const sorted = $derived(byRelevance(S.config.welten, new Set((admin ? S.config.personen : [myPerson()].filter(Boolean)).flatMap((p) => p.likes?.welten || []))))
-  const usedBy = (w) => S.config.playlists.filter((p) => weltIds(p).includes(w.id) && (p.status || 'aktiv') === 'aktiv' && (admin || canEdit(p))).length
+  /** active playlists with this world – administrators: all, users: their own (as on the home page) */
+  const usedBy = (w) => S.config.playlists.filter((p) => weltIds(p).includes(w.id) && (p.status || 'aktiv') === 'aktiv' && (admin || p.person === S.me?.own)).length
 </script>
 
 <div class="page">

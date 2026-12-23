@@ -23,7 +23,7 @@ function context() {
     choosePerson: creatable.length > 1,
     profile: me ? `#/person/${me.id}` : null,
     playlist: pl(mine.find((p) => p.person === me?.id) || mine[0]),
-    mix: pl(mine.find((p) => p.type === 'mix' && !p.review)),
+    mix: pl(mine.find((p) => p.type === 'mix' && !p.review && !p.episodes)),
     // the family: “For whom?” offers it (share) – or its playlists can only be copied (copy)
     family: !familyPerson() ? null : !creatable.some(isFamily) ? 'copy' : creatable.length > 1 ? 'share' : null,
   }

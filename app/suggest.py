@@ -3,7 +3,7 @@ import datetime as dt
 import json
 import math
 
-from . import i18n, mixer, rules, scenes
+from . import i18n, mixer, playlists, rules, scenes
 from .i18n import N_, _, _n, _s
 from .rules import ALL, BuildContext, join_and
 
@@ -13,6 +13,8 @@ MIN_SONGS = 25
 MORNING_SHARE = 0.2   # "Good morning": a world counts with this share of the morning plays
 MIN_UNHEARD = 60      # "Discovered for you": at least this many never played songs to choose from
 MIN_ALBUMS = 5        # "Album of the week": at least this many never played albums to choose from
+MIN_PLAYED = 100      # "Not heard in a while": from this many songs the account has played …
+MIN_LOVED = 15        # … and "Favorite songs" from this many it has marked
 MIN_SEEDS = 20        # "Mixtape of the week": at least this many liked songs with a sound vector to build it around
 
 
@@ -72,19 +74,26 @@ def _taken_names(cfg):
     return out
 
 
+def _mapping_of(cfg, nsp):
+    """World × vibe of handmade rules (playlists.guess_mapping()) – one odd file must never stop the suggestions."""
+    try:
+        return playlists.guess_mapping(cfg, nsp)
+    except Exception:   # noqa: BLE001
+        return None
+
+
 def _shared_content(cfg, handmade_list):
     """Content that already exists for everyone (the family's playlists) – including handmade ones."""
-    from .playlists import guess_mapping
     public = {p["id"] for p in cfg.get("personen", []) if p.get("family")}   # the family's: for everyone
     keys = {_content_key(p) for p in cfg["playlists"]
             if p.get("status") != "papierkorb" and p.get("rules") is None and p.get("person") in public}   # i18n-ignore: stored value
     for h in handmade_list:
-        m = guess_mapping(cfg, h.get("nsp", {}))
+        m = _mapping_of(cfg, h.get("nsp", {}))
         if m:
             keys.add(_content_key(m))
     for p in cfg["playlists"]:   # taken-over playlists with their own rules
         if p.get("rules") is not None and p.get("takeover"):
-            m = guess_mapping(cfg, {"all": p["rules"], "name": p.get("originalName")})
+            m = _mapping_of(cfg, {"all": p["rules"], "name": p.get("originalName")})
             if m:
                 keys.add(_content_key(m))
     return keys
@@ -123,8 +132,6 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
     shared = _shared_content(cfg, handmade_list)
     welten = {w["id"]: w for w in cfg["welten"]}
     stile = cfg["stile"]
-    has_plays = sum(1 for s in lib.songs if s.get("played")) >= 100
-    has_loved = sum(1 for s in lib.songs if s.get("starred")) >= 15
     # the family (if there is one): "Our …" names and the family-wide ideas (car ride, What everyone likes)
     family = next((p["id"] for p in cfg.get("personen", []) if p.get("family")), None)
     persons = sorted(cfg.get("personen", []), key=lambda p: p["id"] != family)   # the family first
@@ -151,7 +158,8 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
         prefix = person.get("prefix") or ""
         return prefix + _s(plain, **values), prefix + _(plain, **values)   # i18n-ignore – N_ constants
 
-    def add(p, score, title=None, why=None, group=None, because=None, only=None, core=False, count=None, small=False):
+    def add(p, score, title=None, why=None, group=None, because=None, only=None, core=False, count=None, small=False,
+            least=MIN_SONGS):
         if rules.sound_of(cfg, p) and p.get("type") != "mix":   # sound vibes only exist as mixes
             p = {**p, "type": "mix", "mix": p.get("mix") or {"size": 50, "perArtist": 3, "every": "week"}}
         k = key_of(p)
@@ -165,11 +173,11 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
         nsp = rules.build_nsp(cfg, p, ctx)
         if (p.get("person"), nsp["name"].casefold()) in taken:
             return   # the person already has a playlist of this name (an older form of the format, say)
-        ids = rules.apply_sound(cfg, lib, p, lib.match(nsp))
+        ids = rules.apply_sound(cfg, lib, p, rules.owner_matches(cfg, lib, p, nsp) or frozenset())
         if only is not None:   # e.g. only what the person's account has never played
             ids = frozenset(i for i in ids if lib.songs[i]["id"] in only)
         n = len(ids)
-        if not n or not small and n < (MIN_UNHEARD if p.get("unheard") else MIN_SONGS):
+        if not n or not small and n < (MIN_UNHEARD if p.get("unheard") else least):
             return   # small: a few whole episodes are enough
         top = lib.top_artists(ids, 6)
         distinct = len(top)
@@ -437,7 +445,7 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
                     continue
                 p = {"person": pid, "welt": wid, "stil": s["id"]}
                 n = rules.count(cfg, lib, p, ctx)
-                if n < MIN_SONGS or (n / total > max_share and not seasonal):
+                if n is None or n < MIN_SONGS or (n / total > max_share and not seasonal):
                     continue   # almost the same as the mix
                 if not w.get("separate") and not seasonal and coherence(cfg, lib, ctx, p) < 0.5:
                     continue   # only randomly tagged single albums (e.g. "Indie × Jazz")
@@ -450,21 +458,22 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
 
         # "all" playlists only for the family or with matching preferences
         if pid == family or liked_s:
+            own = taste._person_lib(cfg, lib, person.get("user"))   # None: no password
+            played = sum(1 for s in own.songs if s.get("played")) if own else 0
             for s in stile:
                 if s.get("kind") == "season" or s.get("excludeElsewhere", {}).get("albums") and not s.get("season"):
                     continue
                 if s.get("season") and not rules.season_soon(s.get("season"), today):
                     continue
-                if s["id"] == "wiederentdecken" and not has_plays:
-                    continue
-                if s["id"] == "lieblinge" and not has_loved:
+                mine = s["id"] in ("wiederentdecken", "lieblinge")
+                if mine and own is None or s["id"] == "wiederentdecken" and played < MIN_PLAYED:
                     continue
                 if liked_s and s["id"] not in liked_s and pid != family:
                     continue
                 score = 0.8 + (0.5 if s["id"] in liked_s else 0) + (0.6 if s.get("season") else 0) \
                     + (0.15 if s.get("group") in ("Zeitreise", "Spezial") else 0)
-                add({"person": pid, "welt": ALL, "stil": s["id"]}, score,
-                    group="saison" if s.get("season") else pid)
+                add({"person": pid, "welt": ALL, "stil": s["id"]}, score, group="saison" if s.get("season") else pid,
+                    least=MIN_LOVED if s["id"] == "lieblinge" else MIN_SONGS)
 
         # Daily Mixes: one per favorite world, new every day, at most 3 per band
         for wid in liked_w:
@@ -604,45 +613,81 @@ def suggestions(cfg, lib, today=None, per_person=10, handmade_list=(), only_pers
 
 
 UNUSED_DAYS = 90
+COUNTED_DAYS = 14   # an account last counted before that (another password, the plugin is gone): its plays are not known
 UNHEARD_MIX_DAYS = 12   # a mix whose finished editions cover this many days without a single play: hint to pause it
 
 
 def unused_playlists(cfg, lib, only_persons=None, today=None):
-    """Active playlists from which not a single song has played for 90 days – on any account. Only once Tuttiphon
-    has been counting that long (recap), and only for playlists that are at least that old. -> [playlist]"""
+    """Active playlists from which not a single song has played for 90 days – on any account. Only where Tuttiphon can
+    know that: the playlist is at least that old, and the account of its person (the family's playlists: every account)
+    has been counted that long (recap). Not where the songs change by themselves: seasons, rules.moving(). -> [playlist]"""
     from . import rueckblick
     today = today or dt.date.today()
     start = today - dt.timedelta(days=UNUSED_DAYS)
-    users = {p["user"] for p in cfg["personen"]}
-    played, counted = set(), False
-    for u in users:
-        snap = rueckblick.last_snapshot(u)
-        if snap and (snap.get("since") or "9999")[:10] <= start.isoformat():
-            counted = True
-        played |= set(rueckblick.plays_between(u, start, today)[0])
-    if not counted:
+    lately = (today - dt.timedelta(days=COUNTED_DAYS)).isoformat()
+    played, unknown = set(), set()
+    for x in cfg["personen"]:
+        days = rueckblick.counted(x["user"])
+        if not days or days[0] > start.isoformat() or days[1] < lately:
+            unknown.add(x["id"])
+        played |= set(rueckblick.plays_between(x["user"], start, today)[0])
+    known = {x["id"] for x in cfg["personen"]} - unknown
+    if not known:
         return []
     ctx = BuildContext(lib, today)
-    seasonal = {s["id"] for s in cfg["stile"] if s.get("season")}
+    # seasonal playlists rest part of the year, “Right for the season” gets other songs with every season – unplayed is normal
+    seasonal = {s["id"] for s in cfg["stile"] if s.get("season") or s.get("kind") == "season"}
+
+    def silent(songs, nsp):   # it has songs, and none of them was played
+        pool = songs.match(nsp)
+        return bool(pool) and not any(songs.songs[i]["id"] in played for i in pool)
     out = []
     for p in cfg["playlists"]:
         if p.get("status", "aktiv") != "aktiv" or (p.get("created") or "") > start.isoformat():   # i18n-ignore: stored value
             continue
-        if p.get("stil") in seasonal:   # seasonal playlists rest part of the year – unplayed is normal there
+        if p.get("stil") in seasonal or rules.moving(cfg, p):
             continue
         if only_persons is not None and p.get("person") not in only_persons:
             continue
-        try:
-            pool = lib.match(rules.build_nsp(cfg, p, ctx))
-        except (KeyError, ValueError, TypeError):
+        if p.get("person") not in known or unknown and rules.for_everyone(cfg, p):
             continue
-        if pool and not any(lib.songs[i]["id"] in played for i in pool):
-            out.append(p)
+        try:
+            nsp = rules.build_nsp(cfg, p, ctx)
+            account = rules.needs_account(nsp)
+            if not account and not silent(lib, nsp):
+                continue
+            own = mixer.owner_lib(cfg, p, lib)   # the songs its owner gets: by their own stars and favorites
+            if silent(own, nsp) if own is not None else not account:
+                out.append(p)
+        except playlists.BROKEN:
+            continue
     return out
 
 
+def _maybe_heard(cfg, playlist):
+    """A mix of the family without a play of its own: can it have been heard on a person's account? Where the plays arrive
+    live, the mix would have been recognized (listen.family_summary()). Otherwise every play of one of its songs in the
+    time of its edition may come from it – and with an account that is not counted nobody knows."""
+    from . import feedback, listen, rueckblick
+    today = dt.date.today()
+    for e in feedback.history().get(playlist["id"], [])[-feedback.KEEP_PERIODS:]:
+        try:
+            start = dt.date.fromisoformat(e["day"])
+        except (KeyError, TypeError, ValueError):   # as in feedback.usage()
+            continue
+        end = feedback.period_end(e.get("every", "day"), start)
+        for x in cfg["personen"] if end < today else ():
+            if x.get("family") or listen.has_live(x["user"], start, end):
+                continue
+            days = rueckblick.counted(x["user"])
+            if (not days or days[0] > start.isoformat() or days[1] < end.isoformat()
+                    or set(e.get("ids") or []) & set(rueckblick.plays_between(x["user"], start, end)[0])):
+                return True
+    return False
+
+
 # What a playlist selects and orders – everything else (name, file, cover, visibility …) does not count when comparing
-CONTENT_FIELDS = ("welt", "stil", "type", "hits", "radio", "fav", "review", "together", "daytime", "unheard",
+CONTENT_FIELDS = ("welt", "stil", "type", "hits", "radio", "fav", "review", "together", "daytime", "unheard", "heard",
                   "album", "episodes", "mixtape", "examples", "minRating", "minDuration", "notPlayedDays", "addArtists", "excludeArtists", "sound", "mix",
                   "sort", "sortRaw", "limit", "rulesExtra", "rulesOp", "yearRound", "weeklyNew")
 
@@ -752,6 +797,8 @@ def playlist_tidy_items(cfg, lib, only_persons=None, user=False):
             continue
         if only_persons is not None and p.get("person") not in only_persons:
             continue
+        if rules.for_everyone(cfg, p) and _maybe_heard(cfg, p):
+            continue
         out.append((f"unheard-mix|{p['id']}", "info", _("Nobody listens to “{name}”", name=playlist_name(cfg, p)),
                     _n(u["periods"], "Not a single song of its last edition was played. Pausing takes it out of "
                        "the music apps, here it stays kept.", "Not a single song of its last {n} editions was played. Pausing "
@@ -768,6 +815,21 @@ def playlist_tidy_items(cfg, lib, only_persons=None, user=False):
                       first=names[0], second=names[1]),
                     [{"label": _("View"), "do": "goto", "href": f"#/playlist/{group[1]['id']}"}]))
     return out
+
+
+def stray_item(cfg):
+    """"To review": playlists of Tuttiphon in the playlist folder that belong to none here (playlists.strays())
+    -> (key, level, title, text, actions) or None. The text names all of them: removing cannot be undone."""
+    found = playlists.strays(cfg)
+    if not found:
+        return None
+    n, names = len(found), [x["name"] for x in found]
+    return (f"stray|{n}", "info", _n(n, "“{name}” is no longer in Tuttiphon", "{n} playlists are no longer in Tuttiphon", name=names[0]),
+            _n(n, "It is still in the music apps but is not updated any more – for example because an older backup was "
+                  "restored. Removing takes it out of the music apps.",
+               "{names}: still in the music apps, but not updated any more – for example because an older backup was "
+               "restored. Removing takes them out of the music apps.", names=", ".join(names)),
+            [{"label": _("Remove"), "do": "removeStrays", "files": [x["file"] for x in found]}])
 
 
 def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
@@ -906,10 +968,11 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
         if p.get("status", "aktiv") != "aktiv":   # i18n-ignore: stored value
             continue
         try:
-            n = rules.count(cfg, lib, p, ctx)
-        except KeyError:
+            n = rules.owner_count(cfg, lib, p, rules.build_nsp(cfg, p, ctx))
+            few = rules.too_few(cfg, p, n)
+        except playlists.BROKEN:   # e.g. rules taken over that only Navidrome can evaluate
             continue
-        if n < 15:
+        if few:
             item(f"low|{p['id']}|{n}", "warn",
                  _n(n, "“{name}” has only {n} song", "“{name}” has only {n} songs", name=rules.playlist_name(cfg, p)),
                  _("Maybe lower the minimum rating or add more bands."),

@@ -56,7 +56,12 @@
     {/if}
     {#if info === null}
       <div class="skel h-[44px]"></div>
-    {:else if info && !info.error}
+    {:else if info?.error}
+      <div class="member-row">
+        <Icon name="alert" size={18} class="warn-t" />
+        <b class="flex-1 min-w-0 wrap-anywhere">{info.error}</b>
+      </div>
+    {:else if info}
       <div class="member-row">
         <Icon name={info.pending ? 'music' : 'check'} size={18} class={info.pending ? 'warn-t' : 'ok-t'} />
         <b class="flex-1 min-w-0">{info.pending ? t('Files to convert: {n}', { n: fmt(info.pending) }) : t('Nothing to convert')}</b>
@@ -66,7 +71,7 @@
       {#key originalKey}
         <Choice name="setup-original" value={d.opus.original} onchange={setOriginal} options={[
           ['archive', t('Move to the archive'), t('The original goes to the archive folder, in the same folder structure. The safest choice – you can always get it back.')],
-          ['keep', t('Keep'), t('The original stays next to the new file. Both are then in your library, and it needs the most space.')],
+          ['keep', t('Keep'), t('The original stays next to the new file. Both are then in your library, and it needs the most space. If you delete the originals later, their plays and stars are gone.')],
           ['delete', t('Delete'), t('The original is gone for good. Only if you have a backup of your music.')],
         ]} />
       {/key}
@@ -81,7 +86,7 @@
         <span class="pill {archiveOk ? 'ok' : 'warn'}">{archive.exists ? (archive.writable ? t('reachable') : t('read-only')) : t('missing')}</span>
       </div>
       {#if !archive.exists}
-        <div class="hint">{t('The folder does not exist yet – Tuttiphon creates it with the first conversion if it may write there. You can choose another folder under Settings → Storage locations.')}</div>
+        <div class="hint">{t('The folder does not exist yet – without it nothing is converted. Create it or choose another one under Settings → Storage locations. In the Docker container you set it as a volume in docker-compose.yaml.')}</div>
       {:else if !archive.writable}
         <div class="hint text-warn">{t('Tuttiphon may not write to this folder, so the originals cannot be moved there. Fix the permissions or choose another folder under Settings → Storage locations.')}</div>
       {/if}

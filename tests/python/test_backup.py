@@ -10,7 +10,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-from app import backup, config
+from app import backup, config, events, web
 
 
 class BackupTest(unittest.TestCase):
@@ -72,7 +72,9 @@ class TestCreate(BackupTest):
             names = set(z.namelist())
             self.assertEqual(z.read("config.json"), config.CONFIG_FILE.read_bytes())
             self.assertEqual(z.read(".env"), b"NAV_URL=http://test.invalid\n")
-        self.assertEqual(info["files"], len(names))
+            self.assertEqual({x.compress_type for x in z.infolist()}, {zipfile.ZIP_DEFLATED})
+        self.assertEqual((info["files"], info["skipped"]), (len(names), []))
+        self.assertEqual(backup.status(self.cfg)["last"]["skipped"], [])
         self.assertLessEqual({"config.json", ".env", "state/test-lyrics.json", "state/test-sub/werte.json"}, names)
         self.assertNotIn("backup/notiz.json", names)   # backup/: only original playlists
         for skipped in ("state/cache/img/ab/bild.png", "state/sessions.json", "state/task.lock",
@@ -81,6 +83,96 @@ class TestCreate(BackupTest):
         self.assertFalse(any(n.startswith(("logs/", "sicherungen")) for n in names))
         self.assertEqual([p.name for p in self.folder.iterdir()], [info["name"]])   # no temporary file left
         self.assertTrue(log and info["name"] in log[-1])
+
+    def test_a_file_dated_before_1980(self):
+        # a ZIP knows no earlier date: a playlist original copied without its time, a state file from before the clock was set
+        old = [config.BACKUP_DIR / "2026-01-01_120000_Alt.nsp", config.STATE_DIR / "test-lyrics.json"]
+        old[0].write_text("{}")
+        self.addCleanup(old[0].unlink)
+        for path in old:
+            os.utime(path, (0, 0))
+        info = backup.create(self.cfg, log=lambda *_: None)
+        with zipfile.ZipFile(self.folder / info["name"]) as z:
+            self.assertIsNone(z.testzip())
+            self.assertLessEqual({"backup/2026-01-01_120000_Alt.nsp", "state/test-lyrics.json"}, set(z.namelist()))
+
+    def test_a_name_that_is_not_valid_utf_8(self):
+        # e.g. an old playlist someone copied there; a ZIP cannot hold such a name
+        path = config.BACKUP_DIR / os.fsdecode(b"2026-01-01_120000_K\xe4se.nsp")
+        path.write_text("{}")
+        self.addCleanup(path.unlink)
+        info = backup.create(self.cfg, log=lambda *_: None)
+        with zipfile.ZipFile(self.folder / info["name"]) as z:
+            self.assertEqual(z.read("backup/2026-01-01_120000_K%E4se.nsp"), b"{}")
+
+    def lock(self, path, mode=0):
+        old = stat.S_IMODE(path.stat().st_mode)
+        path.chmod(mode)
+        self.addCleanup(path.chmod, old)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads everything")
+    def test_what_cannot_be_read_is_named(self):
+        plays = config.STATE_DIR / "plays"
+        self.addCleanup(shutil.rmtree, plays, True)
+        for account in ("anna", "niklas", "mia"):
+            (plays / account).mkdir(parents=True, exist_ok=True)
+            (plays / account / "baseline.json").write_text("{}")
+        self.lock(config.STATE_DIR / "test-lyrics.json")
+        self.lock(plays / "anna")
+        self.lock(plays / "niklas", 0o400)   # can be listed, not entered
+        wanted = ["state/plays/anna", "state/plays/niklas/baseline.json", "state/test-lyrics.json"]
+        self.cfg["settings"]["dailyAt"] = "00:00"
+        config.save_config(self.cfg)
+        said = []
+        with mock.patch.object(backup, "WAITS", (0, 0)), mock.patch.object(events, "say", said.append), \
+                mock.patch.dict(web._backup_fail, {"at": 0.0}):
+            web._backup_daily()
+        last = backup.status(self.cfg)["last"]   # for the settings, also after a restart
+        self.assertEqual(sorted(last["skipped"]), wanted)
+        with zipfile.ZipFile(self.folder / last["name"]) as z:
+            self.assertLessEqual({"config.json", "state/plays/mia/baseline.json", "state/test-sub/werte.json"}, set(z.namelist()))
+            self.assertFalse(set(wanted) & set(z.namelist()))
+        self.assertEqual(len(said), 2, said)
+        for name in wanted:
+            self.assertIn(name, str(said[1]))
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads everything")
+    def test_a_file_that_is_readable_again_a_moment_later(self):
+        path = config.STATE_DIR / "test-lyrics.json"   # e.g. just being replaced on a NAS share
+        self.lock(path)
+        with mock.patch("time.sleep", lambda seconds: seconds and path.chmod(0o640)):
+            info = backup.create(self.cfg, log=lambda *_: None)
+        self.assertEqual(info["skipped"], [])
+        with zipfile.ZipFile(self.folder / info["name"]) as z:
+            self.assertEqual(z.read("state/test-lyrics.json"), b"{}")
+            self.assertEqual(len(z.namelist()), len(set(z.namelist())))
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads everything")
+    def test_no_backup_without_the_credentials(self):
+        self.lock(config.ENV_FILE)
+        with mock.patch.object(backup, "WAITS", (0, 0)), self.assertRaises(PermissionError):
+            backup.create(self.cfg, log=lambda *_: None)
+        self.assertEqual(self.names(), [])
+
+    def test_no_backup_without_the_settings(self):
+        # gone while Tuttiphon is running (it keeps working with the last good state): never a backup that only looks complete
+        kept = config.CONFIG_FILE.read_bytes()
+        config.CONFIG_FILE.unlink()
+        self.addCleanup(config.CONFIG_FILE.write_bytes, kept)
+        with mock.patch.object(backup, "WAITS", (0, 0)), self.assertRaises(FileNotFoundError):
+            backup.create(self.cfg, log=lambda *_: None)
+        self.assertEqual(self.names(), [])
+
+    @unittest.skipUnless(os.path.exists("/proc/self/mem"), "needs a file that can be opened but not read")
+    def test_a_read_error_leaves_no_part_of_the_file(self):
+        path = config.STATE_DIR / "test-broken.json"
+        path.symlink_to("/proc/self/mem")   # opens like any file, reading ends with "Input/output error"
+        self.addCleanup(path.unlink)
+        with mock.patch.object(backup, "WAITS", (0, 0)):
+            info = backup.create(self.cfg, log=lambda *_: None)
+        with zipfile.ZipFile(self.folder / info["name"]) as z:
+            self.assertNotIn("state/test-broken.json", z.namelist())
+        self.assertEqual(info["skipped"], ["state/test-broken.json"])
 
     def test_backup_folder_inside_the_data_folder_does_not_nest(self):
         # e.g. BACKUP_DIR=/config/backup in docker-compose.yaml: the folder of the playlist originals
@@ -133,6 +225,19 @@ class TestCreate(BackupTest):
         info = backup.create(self.cfg, log=lambda *_: None)
         self.assertEqual(self.names(), sorted([f"{backup.PREFIX}2026-01-03_120000.zip", info["name"]]))
 
+    def test_files_dated_before_1980(self):
+        """ZIP has no such dates – one file with one must not stop the backup."""
+        old = {config.STATE_DIR / "test-lyrics.json": "state/test-lyrics.json",
+               config.BACKUP_DIR / "2026-01-01_120000_Lieder.nsp": "backup/2026-01-01_120000_Lieder.nsp"}
+        for path, seconds in zip(old, (0, -86400)):
+            path.write_text("{}")
+            self.addCleanup(path.unlink, missing_ok=True)
+            os.utime(path, (seconds, seconds))
+        info = backup.create(self.cfg, log=lambda *_: None)
+        with zipfile.ZipFile(self.folder / info["name"]) as z:
+            self.assertIsNone(z.testzip())
+            self.assertLessEqual(set(old.values()), set(z.namelist()))
+
 
 class TestHousekeeping(BackupTest):
     def test_prune_keeps_the_newest(self):
@@ -160,8 +265,10 @@ class TestHousekeeping(BackupTest):
     def test_done_today(self):
         self.assertFalse(backup.done_today(self.cfg))
         yesterday = dt.date.today() - dt.timedelta(days=1)
-        self.fake(yesterday.isoformat())
+        self.fake(yesterday.isoformat(), "2099-01-01")                     # and one made while the clock was wrong
         self.assertFalse(backup.done_today(self.cfg))
+        self.assertTrue(backup.done_today(self.cfg, dt.datetime.combine(yesterday, dt.time(11))))
+        self.assertFalse(backup.done_today(self.cfg, dt.datetime.combine(yesterday, dt.time(13))))
         self.fake(dt.date.today().isoformat())
         self.assertTrue(backup.done_today(self.cfg))
 

@@ -411,8 +411,7 @@ export default {
     'Paroles',
   'Scan':
     'Scan',
-  '{n} converted':
-    'Convertis : {n}',
+  '{n} converted': { one: 'Converti : {n}', other: 'Convertis : {n}' },
   '{n} lyrics found':
     'Paroles trouvées : {n}',
   '{n} lyrics tidied up':
@@ -425,10 +424,8 @@ export default {
     '{n} playlist écrite',
   '{n} playlists written':
     '{n} playlists écrites',
-  '{n} adjusted in Navidrome':
-    'Ajustés dans Navidrome : {n}',
-  '{n} removed from Navidrome':
-    'Retirés de Navidrome : {n}',
+  '{n} adjusted in Navidrome': { one: 'Ajusté dans Navidrome : {n}', other: 'Ajustés dans Navidrome : {n}' },
+  '{n} removed from Navidrome': { one: 'Retiré de Navidrome : {n}', other: 'Retirés de Navidrome : {n}' },
   '{n} song analyzed':
     '{n} titre analysé',
   '{n} songs analyzed':

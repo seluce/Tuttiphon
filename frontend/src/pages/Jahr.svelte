@@ -17,7 +17,8 @@
   import { previous, go } from '../lib/router.svelte.js'
   import { api } from '../lib/api.js'
   import { toast } from '../lib/overlay.svelte.js'
-  import { fmt } from '../lib/format.js'
+  import { fmt, plural } from '../lib/format.js'
+  import { keepFocus } from '../lib/focus.js'
   import { dayLabel } from './stats/util.js'
   import { recapYear, yearTitle, partOfDay, partText, weekdayName, busiestIndex } from './jahr/year.js'
   import { yearPicture, sharePicture } from './jahr/share.js'
@@ -45,7 +46,7 @@
     d = null
     error = ''
     i = 0
-    if (!who) { error = t('No person yet – set one up under People first.'); return }
+    if (!who) { error = isAdmin() ? t('No person yet – set one up under People first.') : t('First a profile'); return }
     api(`/api/rueckblick?kind=jahr&person=${encodeURIComponent(who)}&year=${y}`)
       .then((r) => { if (mine === seq) d = r })
       .catch((e) => { if (mine === seq) error = e.message })
@@ -91,8 +92,10 @@
     if (e.clientX - box.left < box.width / 3) back()
     else next()
   }
+  let story
   onMount(() => {
     const key = (e) => {
+      keepFocus(e, story)
       if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest?.('button, a'))) { e.preventDefault(); next() }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); back() }
       else if (e.key === 'Escape') close()
@@ -100,6 +103,12 @@
     addEventListener('keydown', key)
     document.documentElement.classList.add('story-open')
     return () => { removeEventListener('keydown', key); document.documentElement.classList.remove('story-open') }
+  })
+
+  // the story has the focus, also after a slide whose button was pressed is gone – not the page behind it
+  $effect(() => {
+    void slide
+    if (!story.contains(document.activeElement)) story.focus({ preventScroll: true })
   })
 
   /** Count up to the value when the slide appears (at once with reduced motion). */
@@ -150,7 +159,7 @@
   const other = $derived(person?.family ? myPerson() : family && allowed().some((p) => p.id === family.id) ? family : null)
 </script>
 
-<div class="story" role="dialog" aria-modal="true" aria-label={title}>
+<div bind:this={story} class="story" role="dialog" aria-modal="true" aria-label={title} tabindex="-1">
   {#if slides.length}
     <div class="bars" aria-hidden="true">
       {#each slides as s, k (s)}<i class={{ done: k <= i }}></i>{/each}
@@ -199,7 +208,7 @@
             <div class="eyebrow">{t('Band of the year')}</div>
             <Avatar name={top.name} id={top.id} size={180} class="ring" />
             <h1>{top.name}</h1>
-            <p class="lead">{t('{plays} plays from {songs} songs', { plays: fmt(top.plays), songs: fmt(top.songs) })}</p>
+            <p class="lead">{t('{plays} from {songs}', { plays: plural(top.plays, 'play', 'plays'), songs: plural(top.songs, 'song', 'songs') })}</p>
           {:else if slide === 'bands'}
             <div class="eyebrow">{t('Most played bands')}</div>
             <ol class="rows">
@@ -303,6 +312,7 @@
     background: #1b1033;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   }
+  .story:focus { outline: none; }
   :global(html.story-open) { overflow: hidden; }
   .stage { position: relative; display: grid; place-items: center; padding: 64px 20px 76px; transition: background .5s; background: var(--story-bg); min-height: 0; overflow-y: auto; user-select: none; cursor: pointer; }
   .s-empty, .s-intro, .s-end { --story-bg: linear-gradient(150deg, #7c3aed, #c026d3 55%, #db2777); }

@@ -15,6 +15,7 @@
   import { closeSheet, toast } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
   import { openArtist, startRadio, bandPage } from '../../lib/artist.js'
+  import { takeOut, putIn } from '../../lib/welten.js'
   import { fmt, plural } from '../../lib/format.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
 
@@ -48,12 +49,8 @@
   // Music worlds: click = add / take out
   function toggleWelt(ws, w) {
     snapshot()
-    w.artists ??= []
-    w.excludedArtists ??= []
-    if (ws.state === 'manuell') { w.artists = w.artists.filter((x) => x !== a.name); ws.state = null }
-    else if (ws.state === 'automatisch') { w.excludedArtists.push(a.name); ws.state = 'herausgenommen' }
-    else if (ws.state === 'herausgenommen') { w.excludedArtists = w.excludedArtists.filter((x) => x !== a.name); ws.state = 'automatisch' }
-    else { w.artists.push(a.name); ws.state = 'manuell' }
+    if (IN(ws)) { takeOut(w, a.name, ws.inScene); ws.state = ws.inScene ? 'herausgenommen' : null }
+    else { putIn(w, a.name, ws.inScene); ws.state = ws.inScene ? 'automatisch' : 'manuell' }
     changed()
     const v = { artist: a.name, world: w.name }
     toast(ws.state === 'manuell' ? t('{artist}: {world} – added', v)
@@ -162,7 +159,7 @@
           {#each a.welten as ws (ws.id)}
             {const w = $derived(findWelt(ws.id))}
             {#if w}
-              <button class={['toggle', { on: IN(ws) }]} onclick={() => toggleWelt(ws, w)}
+              <button class={['toggle', { on: IN(ws) }]} aria-pressed={IN(ws)} onclick={() => toggleWelt(ws, w)}
                 title={STATE_TIP[ws.state] || t('not included')}>
                 <Glyph value={w.icon} size={15} class={TG} />{w.name}
                 {#if ws.state === 'automatisch'}<span class="n">{t('auto')}</span>{/if}
@@ -177,12 +174,12 @@
       <details class="fold">
         <summary>
           {t('Assign vibes')}
-          <span class="muted small font-medium">{a.stile.length ? t('· {n} assigned', { n: a.stile.length }) : t('· only needed without matching genre tags')}</span>
+          <span class="muted small font-medium">{a.stile.length ? tn(a.stile.length, '· {n} assigned', '· {n} assigned') : t('· only needed without matching genre tags')}</span>
         </summary>
         <div class="in">
           <div class="toggles">
             {#each stile as s (s.id)}
-              <button class={['toggle', { on: a.stile.includes(s.id) }]} onclick={() => toggleStil(s)}><Glyph value={s.icon} size={15} class={TG} />{s.name}</button>
+              <button class={['toggle', { on: a.stile.includes(s.id) }]} aria-pressed={a.stile.includes(s.id)} onclick={() => toggleStil(s)}><Glyph value={s.icon} size={15} class={TG} />{s.name}</button>
             {/each}
           </div>
         </div>
@@ -197,8 +194,8 @@
             <div class="member-row">
               <span class="hi"><Glyph value={p.icon || 'user'} size={18} /></span>
               <b class="flex-1">{p.name}</b>
-              <button class={['toggle', { on: likes(p) }]} onclick={() => setLike(p, 'like')}><Icon name="heart" size={15} />{t('Favorite')}</button>
-              <button class={['toggle no', { on: hates(p) }]} onclick={() => setLike(p, 'hate')}><Icon name="ban" size={15} />{t('never')}</button>
+              <button class={['toggle', { on: likes(p) }]} aria-pressed={likes(p)} onclick={() => setLike(p, 'like')}><Icon name="heart" size={15} />{t('Favorite')}</button>
+              <button class={['toggle no', { on: hates(p) }]} aria-pressed={hates(p)} onclick={() => setLike(p, 'hate')}><Icon name="ban" size={15} />{t('never')}</button>
             </div>
           {/each}
         </div>

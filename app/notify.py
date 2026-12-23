@@ -8,6 +8,7 @@ server, the ntfy app on the phone).
   week) and in early December "Your year in music".
 * For protected topics on an own server: access token in .env (NTFY_TOKEN).
 * Every event goes out at most once (state/notified.json).
+* Nothing goes out from a test server (config.sandbox()) – its copy of the data has the real topics and devices.
 * In the reader's language: a message is built by a function (make -> title, text) for every language it goes out in
   – each device in the language of its interface (webpush), a person's ntfy topic in the language of their account's
   devices, otherwise (and the administrator's topic) in the server language. Playlist names stay as in Navidrome.
@@ -20,8 +21,9 @@ import urllib.error
 import urllib.request
 
 from . import events
-from .config import STATE_DIR, load_config, load_env, load_to_write, write_atomic
+from .config import STATE_DIR, load_config, load_env, load_to_write, sandbox, write_atomic
 from .i18n import _, _s, _sn, english, said, speaking
+from .navidrome import STRAIGHT, redirect_target
 
 SENT_FILE = STATE_DIR / "notified.json"
 EVENTS = ("failed", "newMusic", "autoAssigned", "favorites", "review", "weekly", "year")
@@ -35,6 +37,14 @@ def settings(cfg=None):
     return cfg["settings"].get("notify") or {}
 
 
+def _server(st):
+    return (st.get("server") or "https://ntfy.sh").rstrip("/")
+
+
+def _token_goes_to(server):
+    return server.startswith("https://")   # never send the token unencrypted
+
+
 def wants(cfg, event):
     st = settings(cfg)
     return bool(st.get("enabled")) and (st.get("events") or {}).get(event, True)
@@ -42,10 +52,15 @@ def wants(cfg, event):
 
 def send(topic, title, message, tags=(), path="", cfg=None):
     """Send a message to a topic. path: target in Tuttiphon when tapped, e.g. "#/playlists". -> True/False"""
+    return bool(topic) and _post(topic, title, message, tags, path, cfg) is None
+
+
+def _post(topic, title, message, tags=(), path="", cfg=None):
+    """send() -> None (arrived) or the error."""
+    if sandbox():   # a test server has a copy of the real topics
+        return RuntimeError(_("Test server: notifications are not sent here."))
     st = settings(cfg)
-    if not topic:
-        return False
-    server = (st.get("server") or "https://ntfy.sh").rstrip("/")
+    server = _server(st)
     body = {"topic": topic, "title": title[:200], "message": message[:3000]}
     if tags:
         body["tags"] = list(tags)
@@ -53,14 +68,16 @@ def send(topic, title, message, tags=(), path="", cfg=None):
         body["click"] = st["url"].rstrip("/") + "/" + path.lstrip("/") if path else st["url"]
     headers = {"Content-Type": "application/json", "User-Agent": "Tuttiphon"}
     token = load_env().get("NTFY_TOKEN")
-    if token and server.startswith("https://"):   # never send the token unencrypted
+    if token and _token_goes_to(server):
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(server, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            return 200 <= r.status < 300
-    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
-        return False
+        with STRAIGHT.open(req, timeout=10):   # any other status than 2xx is an HTTPError
+            return None
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+        if isinstance(e, urllib.error.HTTPError):
+            e.close()
+        return e
 
 
 def deliver(make, tags=(), path="", cfg=None, topic=None, accounts=(), admins=False, tag=None, topic_lang=None):
@@ -90,14 +107,24 @@ def _lang_of(person):
 
 
 def test(topic=None, cfg=None, fallback=True):
-    """Test message – to the given topic or (fallback, only for administrators) the administrator's.
-    -> {"ok", "error"?}"""
+    """Test message – to the given topic or (fallback, only for administrators) the administrator's; only they are told
+    what is wrong with the server. -> {"ok", "error"?}"""
     st = settings(cfg)
     topic = topic or (st.get("topic") if fallback else None)
     if not topic:
         return {"ok": False, "error": _("No topic entered.")}
-    ok = send(topic, "Tuttiphon", _("This is what notifications from Tuttiphon look like."), ("musical_note",), cfg=cfg)
-    return {"ok": ok} if ok else {"ok": False, "error": _("The ntfy server did not accept the message.")}
+    e = _post(topic, "Tuttiphon", _("This is what notifications from Tuttiphon look like."), ("musical_note",), cfg=cfg)
+    if e is None:
+        return {"ok": True}
+    if sandbox():
+        return {"ok": False, "error": str(e)}
+    if fallback and redirect_target(e):
+        return {"ok": False, "error": _("The ntfy server redirects to {url} – please enter that address.",
+                                        url=redirect_target(e).rstrip("/"))}
+    if fallback and getattr(e, "code", None) in (401, 403) and load_env().get("NTFY_TOKEN") and not _token_goes_to(_server(st)):
+        return {"ok": False, "error": _("The ntfy server did not accept the message. The access token is only sent to an "
+                                        "address with https://.")}
+    return {"ok": False, "error": _("The ntfy server did not accept the message.")}
 
 
 # ---------------------------------------------------------------------------- once per event
@@ -131,28 +158,32 @@ def once(key, deliver=None):
 # ---------------------------------------------------------------------------- Events
 
 def after_run(entry, cfg=None):
-    """After every run: errors, new music and newly classified bands to the administrator."""
+    """After every run: errors, new music and newly classified bands to the administrator. entry: as in the history, plus
+    "final": the steps that failed and that no further try does again."""
     cfg = cfg or load_config()
     st = settings(cfg)
     if not st.get("enabled") or entry.get("dryRun"):
         return
-    again = entry.get("again")   # another try follows by itself – only its outcome is worth a message
+    again = entry.get("again")   # another try follows by itself – only its outcome is worth a message (but see "final")
     from .tasks import STEP_TITLES
     topic = st.get("topic")
 
     def to_admin(make, tags, path):   # the administrator's ntfy topic and all administrator devices
         return deliver(make, tags, path, cfg, topic=topic, admins=True)
     results = entry.get("results") or {}
-    steps = [s for s, r in results.items() if r == "fehler"]   # i18n-ignore – a state, not a text
+    steps = [s for s, r in results.items()
+             if r == "fehler" and (not again or s in entry.get("final", ()))]   # i18n-ignore – a state, not a text
     titled = lambda: [_s(STEP_TITLES[s]) if s in STEP_TITLES else s for s in steps]   # noqa: E731  i18n-ignore – N_ titles, in the reader's language
     failed = titled()   # in the server language – part of the "failed|…" key
     name = entry.get("name") or _s("Run")
-    if failed and not again and wants(cfg, "failed"):   # the same error at most once a day (the night runs repeat themselves)
+    if failed and wants(cfg, "failed"):   # the same error at most once a day (the night runs repeat themselves)
         once(f"failed|{dt.date.today()}|{'+'.join(sorted(failed))}",
              lambda: to_admin(lambda: (_s("Tuttiphon: {name} failed", name=name), _s("Errors in: {steps}", steps=", ".join(titled()))),
                               ("warning",), "#/verlauf"))
-    done = bool(results) and all(r in ("ok", "warnung") for r in results.values())   # cancelled is not done
-    # Navidrome knows the music: that counts, even if e.g. the lyrics are tried again later (that is not reported anew)
+    # Navidrome knows the music and the playlists are up to date: that counts, whatever became of the other steps – some are
+    # tried again later (that is not reported anew). Canceled is not done
+    done = (bool(results) and "abgebrochen" not in results.values()   # i18n-ignore – a state, not a text
+            and all(results.get(s, "ok") in ("ok", "warnung") for s in ("scan", "playlists")))   # i18n-ignore
     if (english(name).startswith(NEW_MUSIC_RUN) and done and (not again or results.get("scan") == "ok")
             and wants(cfg, "newMusic")):
         once(f"music|{entry.get('music') or entry.get('start')}",

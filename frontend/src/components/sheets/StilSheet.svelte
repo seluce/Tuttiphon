@@ -15,6 +15,7 @@
   import SoundEditor from '../SoundEditor.svelte'
   import { changed } from '../../lib/state.svelte.js'
   import { toast } from '../../lib/overlay.svelte.js'
+  import { wholeNumber } from '../../lib/format.js'
   import { t } from '../../lib/i18n.svelte.js'
   import { GROUP_LABEL, stilGroups, genreSuggestions, normMD, showMD } from '../../lib/richtungen.js'
 
@@ -24,18 +25,17 @@
   const f = $derived(s.filters)
   const groups = stilGroups()
   const RATINGS = $derived([['0', t('any')], ['1', '★'], ['2', '★★'], ['3', '★★★'], ['4', '★★★★'], ['5', '★★★★★']])
-  // Fold-out sections: open if something is already set there (when the sheet opens)
-  const { openTime, openSound, openEx } = untrack(() => {
+  // Fold-out sections: open if something is already set there when the sheet opens. bind:open – with a plain open={…} every
+  // change of a value in the sheet would close again what was opened by hand
+  let { openTime, openSound, openEx } = $state(untrack(() => {
     const ff = s.filters || {}, ex = s.excludeElsewhere || {}
     return {
       openTime: !!(s.season || ff.years || ff.minRating || ff.addedDays || ff.notPlayedDays || ff.loved),
       openSound: !!s.sound,
       openEx: !!(ex.albums?.length || ex.titles?.length || ex.genres?.length),
     }
-  })
+  }))
 
-  /** Number from an input field (empty → null). */
-  const numOf = (e) => (e.currentTarget.value === '' ? null : Number(e.currentTarget.value))
   /** Set a filter – 0, empty or off removes it. */
   const setF = (k) => (v) => {
     if (v == null || v === 0 || v === false) delete f[k]
@@ -59,15 +59,18 @@
     e.currentTarget.value = showMD(s.season?.[1])
     ch()
   }
+  const yearOf = (e) => wholeNumber(e.currentTarget, 0, 9999)
+  const daysOf = (e) => wholeNumber(e.currentTarget, 0, 36500)
   function yearsFrom(e) {
-    const v = numOf(e)
+    const v = yearOf(e)
     if (!v) delete f.years
     else f.years = [v, f.years?.[1] || v + 9]
     ch()
   }
   function yearsTo(e) {
-    const v = numOf(e)
+    const v = yearOf(e)
     if (f.years) f.years[1] = v || f.years[0]
+    else if (v) f.years = [v < 1900 ? 1 : 1900, v]   // only “to”: everything up to that year
     ch()
   }
 </script>
@@ -75,7 +78,7 @@
 <div class="flex gap-2.5 items-center">
   <GlyphButton value={s.icon} size={24} onpick={(v) => { s.icon = v; ch() }} />
   <input class="input flex-1 min-w-0 font-bold text-[1.1rem]" value={s.name} aria-label={t('Name')}
-    onchange={(e) => { s.name = e.currentTarget.value; ch() }} />
+    onchange={(e) => { s.name = e.currentTarget.value.trim() || s.name; e.currentTarget.value = s.name; ch() }} />
   <Select options={groups.map((g) => [g, GROUP_LABEL[g] ?? g])} value={s.group} aria-label={t('Group')} onchange={(v) => { s.group = v; ch() }} />
 </div>
 
@@ -89,7 +92,7 @@
     <Field label={t('Song title contains')}><ChipEditor items={s.titles} onchange={ch} /></Field>
   </div>
 
-  <details class="fold" open={openTime}>
+  <details class="fold" bind:open={openTime}>
     <summary><Icon name="clock" size={18} />{t('Period, years, rating')}</summary>
     <div class="in">
       <div class="frow">
@@ -108,19 +111,19 @@
         <label class="f">{t('Minimum rating')}
           <Select options={RATINGS} value={f.minRating || 0} onchange={(v) => setF('minRating')(Number(v))} />
         </label>
-        <label class="f">{t('new in the last … days')} <input class="input" type="number" value={f.addedDays ?? ''} onchange={(e) => setF('addedDays')(numOf(e))} /></label>
-        <label class="f">{t('not played for … days')} <input class="input" type="number" value={f.notPlayedDays ?? ''} onchange={(e) => setF('notPlayedDays')(numOf(e))} /></label>
+        <label class="f">{t('new in the last … days')} <input class="input" type="number" value={f.addedDays ?? ''} onchange={(e) => setF('addedDays')(daysOf(e))} /></label>
+        <label class="f">{t('not played for … days')} <input class="input" type="number" value={f.notPlayedDays ?? ''} onchange={(e) => setF('notPlayedDays')(daysOf(e))} /></label>
       </div>
       <Switch checked={!!f.loved} onchange={setF('loved')} label={t('favorites only ♥')} />
     </div>
   </details>
 
-  <details class="fold" open={openSound}>
+  <details class="fold" bind:open={openSound}>
     <summary><Icon name="waves" size={18} />{t('Sound – mood, energy, tempo')}</summary>
     <div class="in"><SoundEditor obj={s} onchange={ch} /></div>
   </details>
 
-  <details class="fold" open={openEx}>
+  <details class="fold" bind:open={openEx}>
     <summary><Icon name="ban" size={18} />{t('Hide from all other playlists')}</summary>
     <div class="in">
       <p class="muted small">{t('E.g. no Christmas songs in summer: whatever is listed here only appears in this vibe.')}</p>

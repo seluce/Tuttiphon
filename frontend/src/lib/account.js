@@ -7,11 +7,17 @@ import PasswordForm from '../pages/settings/PasswordForm.svelte'
 import { t } from './i18n.svelte.js'
 
 export async function logout() {
-  // whoever uses this device next does not get the notifications of this account (no answer: sign out all the same)
+  // whoever uses this device next does not get the notifications of this account (no answer in time: sign out all the same)
   if (supported() && Notification.permission === 'granted') {
     await Promise.race([disable({ forGood: false }), new Promise((done) => setTimeout(done, 3000))]).catch(() => {})
   }
-  try { await api('/api/logout', { body: {} }) } catch { /* does not matter */ }
+  // only the server can end the session: without its answer the account would still be open here – so say that and stay
+  try {
+    await api('/api/logout', { body: {}, timeout: 15000 })
+  } catch (e) {
+    toast(e.message, { error: true })
+    return
+  }
   location.href = '/login.html'
 }
 

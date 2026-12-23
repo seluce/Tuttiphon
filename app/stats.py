@@ -4,6 +4,7 @@ Navidrome only stores "how often" and "last" per song, no complete history. That
 top songs, music worlds, forgotten favorites), but no time series.
 """
 import datetime as dt
+import functools
 import threading
 import time
 from collections import Counter, defaultdict
@@ -11,8 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import rules
 from .config import load_env, user_password
-from .i18n import _
-from .navidrome import Navidrome, NavidromeError, account_session
+from .i18n import _, current, said
+from .navidrome import PATIENT, Navidrome, NavidromeError, account_session, answering, note_silence, patience, silent
 from .rules import ALL, BuildContext, Library
 
 _cache = {}        # account -> {"lib", "base", "marks", "loaded", "checked", "used"} (_put())
@@ -20,18 +21,27 @@ _lock = threading.Lock()
 _user_locks = {}   # per account: two simultaneous requests load the song list only once
 _seen = {}         # account -> (_marks() the prepared pages know, when) – _note()
 _revision = [0]
+_refusals = {}     # (account, language, patience()) -> (hash of address and password, error, its code, when) – _refused()
+_missed = set()    # accounts whose list a page did without because Navidrome did not answer – revision()
 MAX_AGE = 10 * 60        # seconds until Navidrome is asked whether the account has played or rated something meanwhile
 FULL_AGE = 6 * 3600      # read again at the latest after this
-KEEP, KEEP_MAX = 6 * 3600, 8   # released when nobody has needed it this long; at most so many accounts
+KEEP, KEEP_MAX = 6 * 3600, 8   # released when nobody has needed it this long; at most so many accounts …
+IN_USE = 30 * 60         # … besides those needed this recently: the pages would read them again with every visit
 PLAYS_EVERY = 3600       # new plays renew the prepared pages at most this often – stars and favorites right away
+REFUSED_AGE = 5 * 60     # so long a password Navidrome refused is not tried again
 USER_FIELDS = ("userRating", "starred", "playCount", "played")   # what differs per account
+
+
+def _within(at, seconds):
+    """Less than so many seconds ago? In the future: the clock was wrong then (after a start without network time) – no."""
+    return 0 <= time.time() - at < seconds
 
 
 def purge():
     """Release the song lists of other accounts when they have not been needed for a while."""
     with _lock:
         recent = sorted(_cache, key=lambda k: -_cache[k]["used"])
-        old = [k for i, k in enumerate(recent) if i >= KEEP_MAX or time.time() - _cache[k]["used"] > KEEP]
+        old = [k for i, k in enumerate(recent) if not _within(_cache[k]["used"], IN_USE if i >= KEEP_MAX else KEEP)]
         for k in old:
             del _cache[k]
     if old:
@@ -40,9 +50,13 @@ def purge():
 
 
 def revision():
-    """Counts up when an account turns out to have rated, favored or played something – part of what the prepared pages
-    depend on (web._base_stamp())."""
-    return _revision[0]
+    """Counts up when an account turns out to have rated, favored or played something, and when Navidrome answers again
+    after a page had to do without an account's list – part of what the prepared pages depend on (web._base_stamp())."""
+    with _lock:
+        if _missed and answering():
+            _missed.clear()
+            _revision[0] += 1
+        return _revision[0]
 
 
 def _note(key, marks):
@@ -52,7 +66,7 @@ def _note(key, marks):
     known, at = _seen.get(key, (marks, now))
     if marks and known and marks[1] == known[1] and marks[0] == known[0]:
         _seen[key] = (known, at)
-    elif (marks and known and marks[1] != known[1]) or now - at > PLAYS_EVERY:
+    elif (marks and known and marks[1] != known[1]) or not _within(at, PLAYS_EVERY):
         _revision[0] += 1
         _seen[key] = (marks, now)
     else:
@@ -64,10 +78,13 @@ def look():
     even if nobody has needed the lists meanwhile. A list that is out of date is read when it is needed."""
     env = load_env()
     with _lock:
-        due = [(k, e) for k, e in _cache.items() if time.time() - e["checked"] >= MAX_AGE]
+        due = [(k, e) for k, e in _cache.items() if not _within(e["checked"], MAX_AGE)]
     for key, e in due:
         pw = user_password(env, key)
-        marks = _marks(env, e["lib"].user, pw) if pw and e["marks"] else None
+        try:
+            marks = _marks(env, e["lib"].user, pw) if pw and e["marks"] else None
+        except NavidromeError:   # nobody answers: the others would not get an answer either
+            return
         with _lock:
             if marks or not e["marks"]:
                 _note(key, marks)
@@ -99,31 +116,37 @@ def overlay(base_lib, songs):
     return out
 
 
-def _marks(env, user, pw):
+def _marks(env, user, pw, wait=PATIENT):
     """What changes when an account plays, favors or rates a song – asked for in a second instead of reading its whole
     song list: (newest play, (newest favorite, newest star of every level)), each with the number of songs – songs
     whose files are gone included, so only the change of a number means something. None if Navidrome does not say it
-    this way (then the list is read as before)."""
+    this way (then the list is read as before). wait: seconds for each answer – NavidromeError (away) if none comes."""
     try:
-        api = account_session(env["NAV_URL"], user, pw)
+        api = account_session(env["NAV_URL"], user, pw, timeout=wait)
 
         def ask(what):
             if what == "plays":
-                row, _n = api.newest("play_date")
+                row, _n = api.newest("play_date", timeout=wait)
                 return (row or {}).get("playDate") or ""
             if what == "starred":
-                row, n = api.newest("starred_at", starred="true")
+                row, n = api.newest("starred_at", timeout=wait, starred="true")
                 fits, at = row and row.get("starred"), (row or {}).get("starredAt")
             else:   # Navidrome sorts by stars first – so every level on its own
-                row, n = api.newest("rated_at", rating=what)
+                row, n = api.newest("rated_at", timeout=wait, rating=what)
                 fits, at = row and row.get("rating") == what, (row or {}).get("ratedAt")
             if n is None or (row and not fits):
                 raise ValueError("filter not known")   # i18n-ignore – never shown
             return n, at
+        plays = ask("plays")   # on its own: if nobody answers, the others are not asked
         with ThreadPoolExecutor(max_workers=3) as pool:
-            plays, *stars = pool.map(ask, ("plays", "starred", 1, 2, 3, 4, 5))
-        return plays, tuple(stars)
-    except (NavidromeError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            stars = tuple(pool.map(ask, ("starred", 1, 2, 3, 4, 5)))
+        return plays, stars
+    except NavidromeError as e:
+        note_silence(wait, e)
+        if e.away:
+            raise
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
@@ -171,14 +194,32 @@ def _rebased(e, base):
     return _library(overlay(base, (theirs[b["id"]] for b in base.songs)), e["lib"].user, base)
 
 
-def account_list(env, user, pw, base_lib, now=False):
+def _refused(who, what):
+    """The error if Navidrome refused this password within the last REFUSED_AGE seconds, or None – then ask. The pages need
+    the list for every playlist, and Navidrome limits sign-ins for all accounts together. who: account, language of the
+    error, patience() – a run does not rely on what a page was told, it asks once itself."""
+    with _lock:
+        known, message, code, at = _refusals.get(who, (None, "", None, 0))
+    return NavidromeError(message, code) if known == what and 0 <= time.time() - at < REFUSED_AGE else None
+
+
+def accepted(user):
+    """Navidrome accepts the account's password (again), or it is a new one: what _refused() knows is out of date."""
+    with _lock:
+        for key in [k for k in _refusals if k[0] == user.lower()]:
+            del _refusals[key]
+
+
+def account_list(env, user, pw, base_lib, now=False, wait=None):
     """Song list of an account (songs_for()). As long as it has played and rated nothing since, the one in memory stays.
-    now=True: ask Navidrome right away, not only after MAX_AGE – for runs that must not miss a star set by hand."""
+    now=True: ask Navidrome right away, not only after MAX_AGE – for runs that must not miss a star set by hand – and
+    even if it has just refused the password.
+    wait: seconds the small questions may take – and none at all if Navidrome did not answer in that time just now."""
     key, base = user.lower(), base_lib.serial
 
     def in_memory():   # called under _lock
         e = _cache.get(key)
-        if e and not now and time.time() - e["checked"] < MAX_AGE and e["base"] >= base:
+        if e and not now and _within(e["checked"], MAX_AGE) and e["base"] >= base:
             e["used"] = time.time()
             return e["lib"]
         return None
@@ -191,17 +232,37 @@ def account_list(env, user, pw, base_lib, now=False):
             if lib := in_memory():
                 return lib
             e = _cache.get(key)
-        marks = None
-        if e and time.time() - e["loaded"] < FULL_AGE:
-            due = now or time.time() - e["checked"] >= MAX_AGE
-            marks = _marks(env, user, pw) if due and e["marks"] else None
+        if wait and (error := silent(wait)):   # another request has found out while this one waited
+            raise error
+        who, what = (key, current(), patience()), hash((env.get("NAV_URL"), pw))
+        if not now and (error := _refused(who, what)):
+            raise error
+        ask, marks = functools.partial(_marks, env, user, pw, wait or PATIENT), None
+        if e and _within(e["loaded"], FULL_AGE):
+            due = now or not _within(e["checked"], MAX_AGE)
+            marks = ask() if due and e["marks"] else None
             if not due or (marks and marks == e["marks"]):   # nothing new in the account
                 lib = e["lib"] if e["base"] >= base else _rebased(e, base_lib)
                 if lib is not None:
                     return _put(key, lib, max(e["base"], base), e["marks"], e["loaded"], None if due else e["checked"])
-        marks = marks or _marks(env, user, pw)   # before the songs: a play while they are read is noticed the next time
-        songs = overlay(base_lib, Navidrome(env["NAV_URL"], user, pw).iter_songs())
+        marks = marks or ask()   # before the songs: a play while they are read is noticed the next time
+        try:
+            songs = overlay(base_lib, Navidrome(env["NAV_URL"], user, pw).iter_songs())
+        except NavidromeError as e:
+            note_silence(PATIENT, e)
+            if e.code in REFUSED:
+                with _lock:
+                    _refusals[who] = what, said(e), e.code, time.time()
+            raise
         return _put(key, _library(songs, user, base_lib), base, _known_plays(marks, songs))
+
+
+def in_memory(user):
+    """Song list of an account, if it is in memory – never asks Navidrome (the search runs with every letter typed).
+    Otherwise None."""
+    with _lock:
+        e = _cache.get((user or "").lower())
+    return e["lib"] if e else None
 
 
 def rated(env, user, pw, ratings):
@@ -226,7 +287,10 @@ def rated(env, user, pw, ratings):
                 if stars:
                     s["userRating"] = stars
             songs.append(s)
-        marks = _marks(env, user, pw) if e["marks"] else None
+        try:
+            marks = _marks(env, user, pw) if e["marks"] else None
+        except NavidromeError:
+            marks = None
         if marks and marks[0] == e["marks"][0] and marks[1][0] == e["marks"][1][0] and all(
                 marks[1][n][0] == e["marks"][1][n][0] + more[n] for n in range(1, 6)):
             _put(key, _library(songs, e["lib"].user, e["lib"]), e["base"], marks, e["loaded"])
@@ -235,34 +299,70 @@ def rated(env, user, pw, ratings):
                 _cache.pop(key, None)
 
 
-AWAY_RETRY = 60   # seconds: Navidrome did not answer – the pages show the list in memory and ask again after this
-_away = {}        # account -> when
+REFUSED = (40, 41, 50)   # Subsonic: wrong password, sign-in not supported or not allowed for this account
+
+
+class NotRead(ValueError):
+    """The song list of an account could not be read right now (not reachable, an error) – unlike without a password or
+    with one Navidrome refuses (Refused), trying again helps."""
+
+    def __init__(self, message, user):
+        super().__init__(message)
+        self.user = user
+
+
+class Refused(ValueError):
+    """Navidrome refuses the stored password of an account (REFUSED)."""
+
+    def __init__(self, message, user):
+        super().__init__(message)
+        self.user = user
 
 
 def songs_for(user, base_lib, old_ok=False):
-    """Song list from a user's point of view (their plays, stars, favorites). old_ok (the pages): while Navidrome is away,
-    the list in memory – a run has to know that it did not get the current one."""
+    """Song list from a user's point of view (their plays, stars, favorites). old_ok (the pages, taste and mixes): if it
+    cannot be read right now (NotRead), the list in memory – and a page does not wait for Navidrome for long
+    (navidrome.patience(), silent()). Otherwise it says so with an error: the recap has to know that it did not get the
+    current one."""
     if base_lib.user and base_lib.user.lower() == (user or "").lower():
         return base_lib
     env = load_env()
     pw = user_password(env, user)
     if not pw:
-        raise ValueError(_("No password is stored for “{user}” – personal statistics need one.", user=user))
-    key = user.lower()
-    with _lock:
-        kept = _cache.get(key) if old_ok else None
-    if kept and time.time() - _away.get(key, 0) < AWAY_RETRY:
-        return kept["lib"]
+        e = ValueError(_("No password is stored for “{user}” – personal statistics need one.", user=user))
+        e.code = "no-password"   # goes along with the answer (web.Handler): the pages offer to store one
+        raise e
+    key, wait = user.lower(), patience() if old_ok else None
     try:
-        lib = account_list(env, user, pw, base_lib)
-        _away.pop(key, None)
-        return lib
+        if wait and (error := silent(wait)):
+            raise error
+        return account_list(env, user, pw, base_lib, wait=wait)
     except NavidromeError as e:
-        if e.away:
-            _away[key] = time.time()
-            if kept:
-                return kept["lib"]
-        raise ValueError(str(e))
+        if e.code in REFUSED:
+            raise Refused(said(e), user)
+        if old_ok:
+            with _lock:
+                if kept := _cache.get(key):
+                    kept["used"] = time.time()
+                    return kept["lib"]
+                if e.away:
+                    _missed.add(key)
+        raise NotRead(said(e), user)
+
+
+def unread(user, base_lib):
+    """The error if a run can use neither the account's current song list nor the one in memory because it cannot be read
+    right now – None if it can, and without a password that works (the shared list serves then)."""
+    if (base_lib.user or "").lower() == user.lower():
+        return None
+    try:
+        songs_for(user, base_lib)
+    except NotRead as e:
+        with _lock:
+            return None if user.lower() in _cache else e
+    except ValueError:
+        pass
+    return None
 
 
 def _since(iso):

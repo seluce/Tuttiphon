@@ -19,7 +19,7 @@
   import { api } from '../../lib/api.js'
   import { SORTS, AUSWAHL } from '../../lib/editor.js'
   import { openArtist } from '../../lib/artist.js'
-  import { fmt, debounce, plural } from '../../lib/format.js'
+  import { fmt, debounce, plural, maxSongs } from '../../lib/format.js'
   import { t } from '../../lib/i18n.svelte.js'
 
   let { d } = $props()
@@ -61,15 +61,17 @@
 
   /** Summary line of the preview (whole sentences per kind and renewal). */
   function summary(res) {
+    const bands = plural(res.artistCount, 'band', 'bands')
     if (!res.mix) {
-      const v = { n: fmt(res.count), artists: fmt(res.artistCount), limit: res.limit }
-      return res.limit && res.count > res.limit ? t('{n} songs by {artists} bands · {limit} per request, always reshuffled', v) : t('{n} songs by {artists} bands', v)
+      if (res.count == null) return t('Only Navidrome can evaluate these rules – there is no preview here.')   // favorites of an account without a password
+      const v = { songs: plural(res.count, 'song', 'songs'), bands, limit: res.limit }
+      return res.limit && res.count > res.limit ? t('{songs} by {bands} · {limit} per request, always reshuffled', v) : t('{songs} by {bands}', v)
     }
-    const v = { n: fmt(res.count), pool: fmt(res.pool), bands: fmt(res.artistCount) }
+    const v = { n: fmt(res.count), pool: fmt(res.pool), bands }
     const every = d.mix?.every || 'day'
-    return every === 'week' ? t('This week {n} of {pool} matching songs · {bands} bands · new every week', v)
-      : every === 'month' ? t('This month {n} of {pool} matching songs · {bands} bands · new every month', v)
-        : t('Today {n} of {pool} matching songs · {bands} bands · new every day', v)
+    return every === 'week' ? t('This week {n} of {pool} matching songs · {bands} · new every week', v)
+      : every === 'month' ? t('This month {n} of {pool} matching songs · {bands} · new every month', v)
+        : t('Today {n} of {pool} matching songs · {bands} · new every day', v)
   }
 
   let seq = 0
@@ -122,7 +124,7 @@
       </div>
       <div class="frow">
         <label class="f">{t('Max. songs')}<input class="input" type="number" min="10" step="10" value={d.limit || ''} placeholder={S.config.settings.limit}
-          onchange={(e) => (d.limit = e.currentTarget.value ? Number(e.currentTarget.value) : undefined)} /></label>
+          onchange={(e) => (d.limit = maxSongs(e.currentTarget) ?? undefined)} /></label>
         <label class="f">{t('Skip recently played')}<Select options={[['', t('no')], ['7', plural(7, 'day', 'days')], ['14', plural(14, 'day', 'days')], ['30', plural(30, 'day', 'days')]]}
           value={d.notPlayedDays || ''} onchange={(v) => (d.notPlayedDays = v ? Number(v) : undefined)} /></label>
       </div>
@@ -150,7 +152,7 @@
           <div class="muted small">
             {summary(r)}
           </div>
-          {#if (r.mix ? r.pool : r.count) < 15}<div class="warn-t small">{t('Rather few – maybe “all songs” instead of only hits?')}</div>{/if}
+          {#if r.few}<div class="warn-t small">{t('Rather few – maybe “all songs” instead of only hits?')}</div>{/if}
         </div>
       </div>
       <div class="arows">

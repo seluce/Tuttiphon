@@ -10,11 +10,12 @@
 * cleanup: if there is a .lrc with synced lyrics next to a .txt, the .txt goes (not next to an empty .lrc or one
   that only marks the song as instrumental)
 """
+import difflib
 import http.client
 import json
 import os
+import random
 import re
-import subprocess
 import threading
 import time
 import unicodedata
@@ -24,11 +25,12 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import progress
+from . import outage, progress
 from .config import STATE_DIR, load_to_write, read_bytes, read_text, write_atomic
+from .deezer import _BRACKETS, _FEAT, _SPLIT, _SUFFIX
 from .i18n import N_, _, _s, _sn
 from .version import VERSION
-from .opus import SKIP_DIRS, music_dir
+from .opus import SKIP_DIRS, _probe_json, music_dir
 
 USER_AGENT = f"Tuttiphon/{VERSION} ( https://github.com/seluce/tuttiphon )"   # LRCLIB asks for name, version and project page (HTTP header)
 STATE_FILE = STATE_DIR / "lyrics.json"
@@ -50,10 +52,12 @@ def load_state():
 
 
 def save_state(state):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(STATE_FILE, json.dumps(state, ensure_ascii=False))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 def stats():
@@ -112,42 +116,134 @@ def cleanup(root, log=print, dry_run=False, stop=None):
 
 # ---------------------------------------------------------------------------- providers
 
+GIVE_UP = 5       # so many songs in a row without an answer from a provider: it is not asked again in this run
+MAX_PAUSE = 120   # seconds – a provider asking for a longer pause is not asked again in this run, either
+PAUSE = 10        # "too many requests" without saying how long to wait
+
+
+class NoAnswer(Exception):
+    """The provider could not be asked – that says nothing about whether it has the lyrics."""
+
+
+class GivenUp(NoAnswer):
+    """This provider is not asked any more in this run (_Http.problem says why)."""
+
+
+class NoTime(Exception):
+    """Canceled, or the time limit comes before the provider may be asked again."""
+
+
 class _Http:
-    def __init__(self, rate):
+    """Requests to one provider: at most `rate` per second (repeats included) and at_once at the same time. A provider
+    asking for a pause (Retry-After) gets it from all threads. stop/deadline end the waiting."""
+
+    def __init__(self, rate, at_once=8):
         self._interval = 1.0 / rate
         self._next = 0.0
         self._lock = threading.Lock()
+        self._turn = threading.BoundedSemaphore(at_once)
+        self._row = 0
+        self.problem = None
+        self.stop, self.deadline = None, None
+
+    def _wait(self):
+        while True:
+            if self.stop is not None and self.stop.is_set():
+                raise NoTime
+            if self.problem:
+                raise GivenUp(self.problem)
+            with self._lock:
+                now = time.time()
+                wait = self._next - now
+                if wait <= 0:
+                    self._next = now + self._interval
+                    return
+            if self.deadline and now + wait > self.deadline:
+                raise NoTime
+            if self.stop is not None:
+                self.stop.wait(wait)
+            else:
+                time.sleep(wait)
+
+    def _later(self, seconds, why):
+        """No request before that – and none at all any more if it takes too long."""
+        with self._lock:
+            self._next = max(self._next, time.time() + seconds)
+            if seconds > MAX_PAUSE:
+                self.problem = why
+
+    def _unanswered(self, why):
+        with self._lock:
+            self._row += 1
+            if self._row >= GIVE_UP:
+                self.problem = why
+        raise NoAnswer(why)
 
     def get(self, url):
-        with self._lock:   # stay polite
-            wait = self._next - time.time()
-            self._next = max(time.time(), self._next) + self._interval
-        if wait > 0:
-            time.sleep(wait)
+        """-> JSON, or None if the provider has nothing. NoAnswer: it could not be asked. NoTime: see above."""
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-        for attempt in range(3):
-            try:
-                with urllib.request.urlopen(req, timeout=20) as res:
-                    return json.loads(res.read().decode("utf-8"))
-            except urllib.error.HTTPError as e:
-                if e.code in (400, 404):
-                    return None
-                if e.code in (429, 500, 502, 503, 504) and attempt < 2:
-                    time.sleep(3 * (attempt + 1))
-                    continue
-                raise
-            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError, http.client.HTTPException):
-                if attempt < 2:
-                    time.sleep(2 * (attempt + 1))
-                    continue
-                raise
-        return None
+        for attempt in range(1, 4):
+            with self._turn:
+                self._wait()
+                try:
+                    with urllib.request.urlopen(req, timeout=20) as res:
+                        data = json.loads(res.read().decode("utf-8"))
+                    self._row = 0
+                    return data
+                except urllib.error.HTTPError as e:
+                    if e.code in (400, 404):
+                        self._row = 0
+                        return None
+                    why, again = f"HTTP {e.code}", e.code in (429, 500, 502, 503, 504)
+                    asked = (e.headers.get("Retry-After") or "").strip() if e.headers else ""
+                    if asked.isdigit():
+                        self._later(int(asked) * random.uniform(1.05, 1.3), why)   # not all clients at the same moment
+                    elif again:
+                        self._later(PAUSE * attempt if e.code == 429 else 3 * attempt, why)
+                except (OSError, ValueError, http.client.HTTPException) as e:   # not reachable, broken off, no JSON
+                    why, again = str(getattr(e, "reason", None) or e) or type(e).__name__, True
+                    self._later(2 * attempt, why)
+            if not again or self.problem:
+                break
+        self._unanswered(why)
+
+
+_SIGNS = re.compile(r"[\W_]+")
+_NUMBER = re.compile(r"\d+|\b[ivx]{2,}\b|\b[ivx](?=\W*$)")   # Roman ones, too: "Part II", "Rocky V"
+
+
+def _lower(text):
+    """Lower case, no accents – in any script."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c)).casefold().strip()
 
 
 def _norm(text):
-    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
-    text = re.sub(r"\(.*?\)|\[.*?\]|feat\..*$|ft\..*$", "", text)
-    return re.sub(r"[^a-z0-9]+", "", text)
+    """Comparable form of a title or name in any script: lower case, no accents, brackets, "feat." or punctuation. One
+    of nothing but signs ("÷") stays as it is – never empty for a text that is not."""
+    text = _lower(text)
+    bare = re.sub(r"\(.*?\)|\[.*?\]|feat\..*$|ft\..*$", "", text)
+    return _SIGNS.sub("", bare) or bare.strip() or text
+
+
+def _title_fit(want, got):
+    """Is a hit the same song by its title? 3: the same title, 2: apart from additions (brackets, " - Remastered 2011",
+    "feat. …"), 1: spelled a little differently, 0: another song – also a longer title ("Home", "Home Sweet Home") or
+    another number ("Part 1", "Part 2")."""
+    a, b = (_lower(t).replace("&", " and ") for t in (want, got))
+    if not a or not b:
+        return 0
+    key = lambda t: _SIGNS.sub("", t) or t   # noqa: E731
+    if key(a) == key(b):
+        return 3
+    a, b = (_FEAT.sub("", _SUFFIX.sub("", _BRACKETS.sub("", t))).strip() or t for t in (a, b))
+    if key(a) == key(b):
+        return 2
+    return int(_NUMBER.findall(a) == _NUMBER.findall(b) and difflib.SequenceMatcher(None, key(a), key(b)).ratio() >= 0.85)
+
+
+def _names(text):
+    """The single names in "A feat. B & C", comparable."""
+    return {_norm(n) for n in _SPLIT.split((text or "").replace(";", ",")) if n.strip()} or {_norm(text)}
 
 
 def _result(synced=None, plain=None, instrumental=False):
@@ -163,21 +259,28 @@ class Lrclib:
     API = "https://lrclib.net/api"
 
     def __init__(self):
-        self.http = _Http(10.0)
+        self.http = _Http(1.4, at_once=1)   # it allows about 90 requests a minute and wants them one after the other
 
-    def find(self, artist, title, album, duration):
-        # One request per song: the search also finds exact hits; a matching length (±3 s) decides
+    def find(self, artist, title, album, duration, first=False):
+        """first: artist is only the first of several names in the file."""
+        # One request per song: the search also finds exact hits. It looks for the words in title and name, so other
+        # songs come back as well: the title and a matching length (±3 s) decide
         results = self.http.get(f"{self.API}/search?{urllib.parse.urlencode({'artist_name': artist, 'track_name': title})}") or []
-        best, best_score = None, 0
+        best, best_score = None, ()
         own_inst = "instrumental" in (title or "").lower()
         for r in results:
             if duration and r.get("duration") and abs(r["duration"] - duration) > 3:
                 continue
             if not own_inst and "instrumental" in (r.get("trackName") or "").lower():
                 continue   # "Song (Instrumental)" with the same length is not the vocal version
-            score = 3 if r.get("syncedLyrics") else 2 if r.get("plainLyrics") else 1 if r.get("instrumental") else 0
-            if album and _norm(r.get("albumName")) == _norm(album):
-                score += 0.5   # prefer the same album
+            fit = _title_fit(title, r["trackName"]) if r.get("trackName") else 1
+            kind = 3 if r.get("syncedLyrics") else 2 if r.get("plainLyrics") else 1 if r.get("instrumental") else 0
+            if not fit or not kind:
+                continue
+            if first and r.get("artistName") and not _names(artist) <= _names(r["artistName"]):
+                continue   # "Sam & Dave" is not looked for under "Sam Smith"
+            # the same title before a similar one, then the kind of lyrics, the same album, the same version
+            score = (fit > 1, kind, bool(album) and _norm(r.get("albumName")) == _norm(album), fit)
             if score > best_score:
                 best, best_score = r, score
         hit = best
@@ -197,20 +300,24 @@ class NetEase:
     def __init__(self):
         self.http = _Http(2.0)
 
-    def find(self, artist, title, album, duration):
+    def find(self, artist, title, album, duration, first=False):
         q = urllib.parse.urlencode({"s": f"{artist} {title}", "type": 1, "limit": 8})
         res = self.http.get(f"{self.API}/search/get?{q}") or {}
-        want_t, want_a = _norm(title), _norm(artist)
-        best = None
+        want_a = _norm(artist)
+        if not want_a:
+            return None   # nothing to compare the hits with
+        best, best_fit = None, 0
         for s in (res.get("result") or {}).get("songs") or []:
-            if _norm(s.get("name")) != want_t and not _norm(s.get("name")).startswith(want_t):
-                continue
-            if want_a and not any(want_a in _norm(a.get("name")) or _norm(a.get("name")) in want_a for a in s.get("artists") or []):
+            fit = _title_fit(title, s.get("name"))
+            if fit <= best_fit:
+                continue   # another song, or no better than the one before
+            names = [a.get("name") for a in s.get("artists") or []]
+            if not (_names(artist) <= set().union(*map(_names, names)) if first
+                    else any(n and (want_a in n or n in want_a) for n in map(_norm, names))):
                 continue
             if duration and s.get("duration") and abs(s["duration"] / 1000 - duration) > 3:
                 continue
-            best = s
-            break
+            best, best_fit = s, fit
         if not best:
             return None
         data = self.http.get(f"{self.API}/song/lyric?id={best['id']}&lv=1&kv=1&tv=-1") or {}
@@ -224,16 +331,29 @@ class NetEase:
         return _result(plain=text)
 
 
-def _clients(ly):
+def _clients(ly, stop=None, deadline=None):
     order = ly.get("providers") or DEFAULT_PROVIDERS
     made = {"lrclib": Lrclib, "netease": NetEase}
-    return [(p["id"], made[p["id"]]()) for p in order if p.get("on") and p.get("id") in made]
+    out = [(p["id"], made[p["id"]]()) for p in order if p.get("on") and p.get("id") in made]
+    for _name, client in out:
+        client.http.stop, client.http.deadline = stop, deadline
+    return out
+
+
+def _tell_given_up(clients, told, log):
+    """One warning per provider that is not asked any more. told: those already named."""
+    for name, client in clients:
+        problem = getattr(getattr(client, "http", None), "problem", None)
+        if problem and name not in told:
+            told.add(name)
+            log(_s("⚠ Lyrics: {provider} does not answer ({error}) – the next run carries on.",
+                   provider=PROVIDERS[name].split(" – ")[0], error=problem))
 
 
 def _clean_artist(name):
     # "A feat. B" is often only found under "A"
     low = name.lower()
-    for sep in (" feat. ", " feat ", " ft. ", " featuring ", " & ", ", "):
+    for sep in (" feat. ", " feat ", " ft. ", " featuring ", " & ", ", ", ";"):   # ";": several artist tags in one file
         if sep in low:
             return name[:low.index(sep)]
     return name
@@ -241,18 +361,26 @@ def _clean_artist(name):
 
 def lookup(clients, artist, title, album, duration):
     """Ask the providers one after the other; synced wins, then text, last "instrumental".
-    -> (result, provider) or (None, None)"""
-    fallback = (None, None)
+    -> (result, provider) or (None, None). NoAnswer if one of them could not be asked and no other has synced lyrics:
+    the song stays due."""
+    fallback, away = (None, None), None
     rank = lambda r: 2 if r["plain"] else 1 if r["instrumental"] else 0   # noqa: E731
     for name, client in clients:
         for a in dict.fromkeys([artist, _clean_artist(artist)]):
-            res = client.find(a, title, album, duration)
+            try:
+                res = client.find(a, title, album, duration, first=a != artist)
+            except NoAnswer as e:
+                if away is None or isinstance(away, GivenUp):
+                    away = e
+                break
             if res:
                 if res["synced"]:
                     return res, name
                 if not fallback[0] or rank(res) > rank(fallback[0]):
                     fallback = (res, name)
                 break
+    if away:
+        raise away
     return fallback
 
 
@@ -261,6 +389,8 @@ def lookup(clients, artist, title, album, duration):
 def _write(ly, audio, stem, res, dry_run):
     """-> kind ("synced"/"plain"/"instrumental"/"none"/"plain-had"/"skip") and whether a .txt was replaced."""
     lrc, txt = audio.parent / f"{stem}.lrc", audio.parent / f"{stem}.txt"
+    if res and lrc.exists():
+        return "plain-had", False   # saved by someone else during the search: theirs stays
     if res and res["synced"]:
         kind, path, text = "synced", lrc, res["synced"]
     elif res and res["instrumental"]:
@@ -337,13 +467,13 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
     """Look for missing lyrics. everything=True: also again those searched without success recently.
     budget: at most this many minutes (None = setting "budgetMinutes", 0 = no limit)."""
     ly = cfg["settings"].get("lyrics") or {}
-    clients = _clients(ly)
-    if not clients:
+    if not _clients(ly):
         log(_s("No lyrics provider turned on (Settings → Lyrics)."))
         return {"synced": 0, "plain": 0, "instrumental": 0, "notFound": 0, "errors": 0}
     todo, have_synced, have_plain, total = _plan(cfg, lib, everything)
     minutes = ly.get("budgetMinutes", 5) if budget is None else budget
     deadline = time.time() + minutes * 60 if minutes else None
+    clients = _clients(ly, stop, deadline)
     numbers = {"total": total, "synced": have_synced, "plain": have_plain, "without": total - have_synced - have_plain,
                "todo": len(todo), "minutes": minutes, "providers": ", ".join(n for n, _ in clients)}
     if minutes and dry_run:
@@ -363,18 +493,25 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
     result = {"synced": 0, "plain": 0, "instrumental": 0, "notFound": 0, "errors": 0, "upgraded": 0,
               "stopped": False, "later": 0, "by": {}}
     unprocessed = 0
+    given_up = set()   # providers
+    full = threading.Event()   # what was searched could not be saved: the rest waits for the next run
+    error = None   # … and why
     lock = threading.Lock()
 
     def one(item):
         i, audio, stem = item
         if stop is not None and stop.is_set():
             return ("stop", i, None, None)
-        if deadline and time.time() > deadline:
+        if full.is_set() or deadline and time.time() > deadline:
             return ("later", i, None, None)
         s = lib.songs[i]
         try:
             res, by = lookup(clients, s.get("artist") or s.get("displayArtist") or "", s.get("title", ""), s.get("album", ""), s.get("duration"))
             kind, up = _write(ly, audio, stem, res, dry_run)
+        except NoTime:
+            return ("stop" if stop is not None and stop.is_set() else "later", i, None, None)
+        except GivenUp:   # the other providers have nothing synced: the song stays due
+            return ("later", i, None, None)
         except Exception as e:   # network gone or the like
             return ("error", i, str(e), None)
         return (kind + ("+up" if up else ""), i, by, None)
@@ -384,6 +521,7 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
         with ThreadPoolExecutor(max_workers=max(1, int(ly.get("workers") or 6))) as pool:
             for n, (kind, i, extra, _) in enumerate(pool.map(one, todo), 1):
                 progress.at(n)
+                _tell_given_up(clients, given_up, log)
                 if kind == "stop":
                     result["stopped"] = True
                     unprocessed += 1
@@ -417,8 +555,8 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
                         songs_state[s["id"]] = [int(time.time()), kind]
                     if n % 250 == 0:
                         log(f"  … {n}/{len(todo)}")
-                        if not dry_run:
-                            save_state(state)
+                        if not dry_run and save_state(state):
+                            full.set()
     finally:
         if not dry_run:
             synced = have_synced + result["synced"] + result["instrumental"]
@@ -426,10 +564,16 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
             state["lastRun"] = time.strftime("%d.%m.%Y %H:%M")
             state["backlog"] = result["later"] + unprocessed   # what is still due in the next run
             state["summary"] = {"total": total, "synced": synced, "plain": plain, "missing": max(0, total - synced - plain)}
-            save_state(state)
+            error = save_state(state)
+    if error:
+        result["problem"] = outage.unsaved(error)
+        log(_s("⚠ Lyrics: {error}", error=result["problem"]))
     numbers = {"synced": result["synced"], "plain": result["plain"], "instrumental": result["instrumental"],
                "not_found": result["notFound"], "errors": result["errors"], "later": result["later"]}
-    if result["errors"] and result["later"]:
+    if (given_up or full.is_set()) and result["later"]:
+        log(_s("Lyrics: {synced} synced, {plain} text only, {instrumental} instrumental, {not_found} not found, "
+               "{errors} errors – {later} more follow in the next run.", **numbers))
+    elif result["errors"] and result["later"]:
         log(_s("Lyrics: {synced} synced, {plain} text only, {instrumental} instrumental, {not_found} not found, "
                "{errors} errors – {later} more follow in the next run (time limit).", **numbers))
     elif result["errors"]:
@@ -446,13 +590,10 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
 
 def _tags(path):
     """Artist, title, album, duration straight from the file (for new files Navidrome does not know yet)."""
-    try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=artist,title,album",
-                              "-of", "json", str(path)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-        fmt = json.loads(out.stdout or "{}").get("format", {})
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    tags = {k.lower(): v for k, v in (fmt.get("tags") or {}).items()}
+    data = _probe_json(path, "-select_streams", "a:0", "-show_entries", "format=duration:format_tags:stream_tags") or {}
+    fmt, tags = data.get("format") or {}, {}
+    for part in (*(data.get("streams") or []), fmt):   # Ogg (Opus, Vorbis): the tags belong to the stream
+        tags.update({k.lower(): v for k, v in (part.get("tags") or {}).items()})
     if not tags.get("title") or not tags.get("artist"):
         return None
     return tags["artist"], tags["title"], tags.get("album", ""), float(fmt.get("duration") or 0)
@@ -465,7 +606,8 @@ def fetch_files(cfg, files, log=print, stop=None, dry_run=False):
     if not ly.get("fetch", True):
         log(_s("Lyrics search is turned off in the settings."))
         return out
-    clients = _clients(ly)
+    clients = _clients(ly, stop)
+    given_up = set()   # providers
     progress.part("lyrics", len(files))
     for k, audio in enumerate(files):
         progress.at(k)
@@ -480,9 +622,13 @@ def fetch_files(cfg, files, log=print, stop=None, dry_run=False):
         try:
             res, by = lookup(clients, *tags)
             kind, _ = _write(ly, audio, stem, res, dry_run)
+        except NoTime:
+            break
         except Exception as e:
-            log(f"  ⚠ {audio.name}: {e}")
-            out["errors"] += 1
+            if not isinstance(e, GivenUp):
+                log(f"  ⚠ {audio.name}: {e}")
+            out["errors"] += 1   # the folder watch tries again later
+            _tell_given_up(clients, given_up, log)
             continue
         if kind in ("synced", "plain", "instrumental"):
             out[kind] += 1

@@ -24,6 +24,7 @@
   import { api } from '../lib/api.js'
   import { startTour } from '../lib/tour.svelte.js'
   import { clone, today } from '../lib/format.js'
+  import { smooth } from '../lib/motion.js'
   import { t } from '../lib/i18n.svelte.js'
 
   const STEPS = $derived(['Navidrome', t('Conversion'), t('Lyrics'), t('Understand music'), t('Deezer stars'), t('Automation'), t('Summary')])
@@ -56,7 +57,7 @@
   }
   $effect(() => {
     void step
-    untrack(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+    untrack(() => window.scrollTo({ top: 0, behavior: smooth() }))
   })
 
   /** Back to the home page; the tour comes afterwards if this account has not seen it yet. */
@@ -65,12 +66,10 @@
     setTimeout(() => startTour(), 900)
   }
 
-  /** Save – false if the server rejected it (save() then shows the error and reloads the configuration). */
-  async function store() {
-    const saves = S.saved   // counts successful saves
+  /** Save – false if the server did not take it (save() then says why). */
+  function store() {
     changed()
-    await save()
-    return S.saved > saves
+    return save()
   }
 
   async function skip() {
@@ -99,6 +98,7 @@
       const pipe = S.config.settings.pipeline
       const steps = (S.status?.allSteps?.map((x) => x.id) || PIPELINE).filter((id) => pipe.includes(id))
       if (await runTask(steps)) toast(t('Setup saved – the first run is starting.'))
+      else toast(t('Setup saved – but the first run could not start. Start it later with “Update everything”.'), { error: true })
     } else {
       toast(t('Setup saved ✓'))
     }
@@ -116,7 +116,7 @@
 
   <div class="stepper" {@attach showChosen(step)}>
     {#each STEPS as label, i (i)}
-      <button class={{ on: i === step, done: i < step }} disabled={i > 0 && locked} onclick={() => show(i)}>
+      <button class={{ on: i === step, done: i < step }} aria-current={i === step ? 'step' : undefined} disabled={i > 0 && locked} onclick={() => show(i)}>
         <span class="n">{i < step ? '✓' : i + 1}</span>{label}
       </button>
     {/each}

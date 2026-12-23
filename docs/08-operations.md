@@ -13,10 +13,13 @@ in [Data model](02-data-model.md).
 | Python 3 | server and runs (standard library only) | system package | `python:3.12-slim` |
 | `ffmpeg`, `ffprobe` | Opus conversion, sound analysis, reading tags of new files | install | included |
 | Pillow | designed playlist covers; without Pillow there are only “Album cover” and your own pictures | optional (`python3-pil`) | `pillow==13.0.0` |
+| mutagen | conversion to AAC, tags with several values and the embedded cover in Opus files, evening out loudness; without it conversion to Opus still works | optional (`python3-mutagen`) | `mutagen==1.48.1` |
+| cryptography | notifications through the app; without it only ntfy | optional (`python3-cryptography`) | `cryptography==51.0.1` |
 | DejaVu Sans Bold | font on designed covers; if it is missing, Pillow uses its default font | optional | `fonts-dejavu-core` |
+| WenQuanYi Micro Hei (or Noto Sans CJK), Loma | the same for Chinese, Japanese, Korean and Thai names; if they are missing, these characters are left out | optional | `fonts-wqy-microhei`, `fonts-tlwg-loma-ttf` (about 6 MB) |
 | Essentia (`essentia-tensorflow`, NumPy) and the AI models | AI sound analysis; without them the AI stays off, everything else works | usually not installed (models: `python3 app/ml_worker.py --download models`) | `essentia-tensorflow==2.1b6.dev1389`, `numpy==2.5.5`, models in `/app/models` |
 | `fpcalc` (Chromaprint) | audio fingerprints for “Same recording twice” in Check library; without it the check stays off (“not installed”) | optional (package `libchromaprint-tools`, or `TUTTIPHON_FPCALC` = path of the program) | `libchromaprint-tools` |
-| Node.js ≥ 22 with npm | building the interface (`npm run build`) | only for building | only in the build stage |
+| Node.js ≥ 22.15 with npm | building the interface (`npm run build`) | only for building | only in the build stage |
 | `curl`, `xdg-open` | `tuttiphon.sh`: is a server already running? open the browser | for `tuttiphon.sh` | `curl` for the health check |
 | music folder, Navidrome | reading and writing files, API | mount of the NAS share, e.g. via NFS (`TUTTIPHON_BASE`) | volumes, network |
 
@@ -61,8 +64,8 @@ with HTTP 503 and a note to build the interface. Structure of the frontend: [Int
 ### Menu entry
 
 `./tuttiphon.sh install-launcher` creates `~/.local/share/applications/tuttiphon.desktop`. Name “Tuttiphon”, icon
-`multimedia-player`, `Exec` points to `tuttiphon.sh` in the project folder, `Terminal=false`. A server started this way
-has no visible terminal; its output cannot be seen (the logs of the runs are still written to `logs/`).
+`multimedia-player`, `Exec` runs `tuttiphon.sh` in the project folder with `bash`, `Terminal=false`. A server started
+this way has no visible terminal; its output cannot be seen (the logs of the runs are still written to `logs/`).
 
 ### Directly with `python3`
 
@@ -94,7 +97,8 @@ instance (PC or Docker) is working right now – please try again later.” and 
 
 In the terminal with Ctrl+C. `SIGTERM` (e.g. `kill <pid>` or `docker stop`) has the same effect: if a run is in
 progress, `tuttiphon.py` cancels it (“Canceling the running task “<name>”, saving its progress …”) and waits up to
-20 s for it to save its progress; then the process ends with “Shut down.” in the server log. Otherwise, look up the
+20 s for it to save its progress; then the process ends with “Shut down.” in the server log, also when Navidrome still
+owes an answer. `tuttiphon.py run` (cron, systemd) stops the same way, with exit code 1. Otherwise, look up the
 process ID via the port and stop exactly that process:
 
 ```bash
@@ -120,7 +124,9 @@ a time (a running one is not canceled). It builds with `MODELS_REQUIRED=1`, so a
 models. Building it yourself uses the same `Dockerfile` (see [Updates](#updates)).
 
 **Publishing the first time:** GitHub creates the package `tuttiphon` as **private** with the first push. Set it to
-public once (package settings on GitHub → “Change visibility”), otherwise `docker compose pull` asks for a sign-in.
+public once (package settings on GitHub → “Change visibility”), otherwise `docker compose pull` asks for a sign-in. And
+run the workflow “AI models copy” once (Actions → “Run workflow”), while essentia.upf.edu answers: only then is there a
+copy the build can fall back on. As long as it is missing, every image build on GitHub warns about it.
 
 The image is built in two stages:
 
@@ -128,10 +134,11 @@ The image is built in two stages:
    `npm ci`, copies `frontend/` (including `svelte.config.js`, which compiles every component with runes) and runs
    `npm run build`. Result: `/src/web`, with `third-party-licenses.md` – the licenses of the bundled packages, which
    the minified files no longer carry (`build.license` in `vite.config.js`).
-2. **Runtime** (`python:3.12-slim`): installs `ffmpeg`, `curl`, `tzdata`, `fonts-dejavu-core`, `libchromaprint-tools`
-   (`fpcalc` for the audio fingerprints), Pillow 13.0.0, NumPy 2.5.5 and `essentia-tensorflow` (AI sound analysis,
-   about 700 MB extra in the image). In a layer of its own,
-   only `app/ml_worker.py` goes into the image first and downloads the AI models (`python3 app/ml_worker.py --download
+2. **Runtime** (`python:3.12-slim`): installs `ffmpeg`, `curl`, `tzdata`, `fonts-dejavu-core`, `fonts-wqy-microhei`,
+   `fonts-tlwg-loma-ttf`, `libchromaprint-tools`
+   (`fpcalc` for the audio fingerprints), Pillow 13.0.0, mutagen 1.48.1, cryptography 51.0.1, NumPy 2.5.5 and
+   `essentia-tensorflow` (AI sound analysis, about 700 MB extra in the image). In a layer of its own, only
+   `app/ml_worker.py` goes into the image first and downloads the AI models (`python3 app/ml_worker.py --download
    /app/models`, about 30 MB, with checksums) – so they are not downloaded again on updates. Each file gets three
    attempts with pauses of 10 and 30 s (`WAITS`); if essentia.upf.edu does not answer even then, the remaining files
    come from the copy in the pre-release `ai-models-v1` of the repository (`MIRROR`, one zip, the same checksums;
@@ -140,8 +147,9 @@ The image is built in two stages:
    a build of your own still finishes (note “⚠ AI models not loaded …” in the build log); the AI sound analysis then
    reports “AI models missing”. With the build argument `MODELS_REQUIRED=1` (the published image) the build stops
    instead. After that the build copies `tuttiphon.py`, `CHANGELOG.md` (for `GET /api/changelog` and “What’s new?”),
-   `LICENSE`, `THIRD-PARTY-NOTICES.md`, `app/` and the built folder `web/` to `/app` and makes everything there
-   readable for everyone (`chmod -R a+rX /app`). Node, `frontend/` and `node_modules/` are not in the finished image.
+   `LICENSE`, `THIRD-PARTY-NOTICES.md`, `app/`, the built folder `web/` and – if it was built – the
+   [plugin](#navidrome-plugin) to `/app` and makes everything there readable for everyone (`chmod -R a+rX /app`). Node,
+   `frontend/` and `node_modules/` are not in the finished image.
 
 | Entry | Value |
 |---|---|
@@ -154,8 +162,8 @@ The image is built in two stages:
 | `CMD` | `python3 tuttiphon.py serve --host 0.0.0.0 --port 8765 --no-browser` |
 
 `.dockerignore` lets only `Dockerfile`, `tuttiphon.py`, `CHANGELOG.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `app/`,
-`frontend/`, `package.json`, `package-lock.json` and `vite.config.js` into the build context, without `__pycache__` and `node_modules`. Data,
-credentials and a build from the PC thus never get into the image.
+`frontend/`, `package.json`, `package-lock.json`, `vite.config.js` and `navidrome-plugin/dist` into the build context,
+without `__pycache__` and `node_modules`. Data, credentials and a build from the PC thus never get into the image.
 
 ### `docker-compose.yaml`
 
@@ -170,7 +178,7 @@ credentials and a build from the PC thus never get into the image.
 | `user` | `"1000:1000"` | UID:GID that Tuttiphon runs as – the owner of the music files (`ls -n` in the music folder shows the numbers); overrides the image's default `USER 1000:1000` |
 | `ports` | `8765:8765` | interface at `http://<NAS-IP>:8765` |
 | `logging` | `json-file`, `max-size 10m`, `max-file 3` | container output at most 30 MB (Tuttiphon has its own logs in `config/logs/`) |
-| `mem_limit` | `2g` | upper limit; in operation about 130–300 MB, during the night analysis with the AI up to about 1.6 GB (see [Memory and CPU](#memory-and-cpu)) |
+| `mem_limit` | `2g` | upper limit; with 25,000 songs in operation about 450–700 MB, during the night analysis with the AI up to about 1.8 GB. Raise it for a larger library, e.g. `3g` from about 50,000 songs, `4g` for 100,000 (see [Memory and CPU](#memory-and-cpu)) |
 | `volumes` | see below | |
 | `environment` | `TZ`, `NAV_URL` (example `http://192.168.1.10:4533`), `MUSIC_DIR=/music`, `ARCHIVE_DIR=/archive`, `BACKUP_DIR=/backup` – no password: it is set in the browser at the first start ([below](#first-start-administrator-password)); optional (listed in [Installation → Configuration](installation.md#configuration)): `NAV_ADMIN_USER`, `NAV_ADMIN_PASS`, `NAV_PUBLIC_URL`, `LASTFM_API_KEY`, `TUTTIPHON_TRUSTED_PROXIES` (example `172.16.0.0/12`, see [Reverse proxy](#reverse-proxy-https)) | all variables: [Environment variables](01-architecture.md#environment-variables) |
 
@@ -183,7 +191,7 @@ locked). Empty values such as `NAV_ADMIN_PASS: ""` do not count; then the `.env`
 |---|---|---|---|
 | `/config` | data folder: `config.json`, `.env`, `state/`, `logs/`, `backup/`, `sicherungen/` | `./config` (next to `docker-compose.yaml`) | must be writable for `user:` |
 | `/music` | the music folder Navidrome reads (`MUSIC_DIR`), containing the playlist folder `00_SmartPlaylists/` | `/path/to/music` (to change) | Navidrome scans it. Tuttiphon writes playlists, lyrics, Opus and cover files there, and the instance status and run lock in the hidden folder `00_SmartPlaylists/.tuttiphon/`. Enter the admin access under Settings → Navidrome after the first start |
-| `/archive` | archive of the originals after conversion to Opus/AAC (`ARCHIVE_DIR`) | `/path/to/music-archive` (to change) | an existing folder, writable for `user:`, **outside the music folder**. Tuttiphon never creates it: if it is missing (not mounted) or not writable, the conversion with “original to the archive” converts nothing and says why. It may be on a different volume from the music: `opus.move_to_archive` copies as `.…part`, checks the size, renames and only then deletes the original |
+| `/archive` | archive of the originals after conversion to Opus/AAC (`ARCHIVE_DIR`) | `/path/to/music-archive` (to change) | an existing folder, writable for `user:`, **outside the music folder**. Tuttiphon never creates it: if it is missing (not mounted) or not writable, the conversion with “original to the archive” converts nothing and says why. It may be on a different volume from the music: `opus.copy_to_archive` copies as `.…part`, checks the size, has the copy written to the disk and renames it; only then the new file takes the place of the original. When it is full, no further songs are converted |
 | `/backup` | daily backups (`BACKUP_DIR`) | `./backups` (next to `docker-compose.yaml`) | create beforehand, writable for `user:`; better a folder on a different disk |
 
 The image also sets `TUTTIPHON_BASE=/nas`. It only matters for defaults and relative paths: without `MUSIC_DIR` the
@@ -202,7 +210,8 @@ Navidrome ([Architecture](01-architecture.md#what-tuttiphon-creates-and-changes-
   New files belong to this user. Find the UID/GID on the NAS with `id <user>` or `ls -n` in the music folder.
 - A mounted folder keeps the NAS permissions; `chmod 777` from the image has no effect there. So create the folder for
   `/config` beforehand and give `user:` write access. Otherwise the start ends with “The data folder /config is not
-  writable …” (code 2), and `restart: unless-stopped` restarts the container over and over.
+  writable …” (code 2), and `restart: unless-stopped` restarts the container over and over. The same goes for the files
+  in it: “… cannot be read …” after they were copied or unpacked as another user.
 - `user:` needs read and write access to the music folder (`/music`), the archive (`/archive`) and the backup folder
   (`/backup`).
 - Tuttiphon creates the shared folder `<playlist-folder>/.tuttiphon/` with permissions `0777`, the files in it with
@@ -217,12 +226,14 @@ Navidrome ([Architecture](01-architecture.md#what-tuttiphon-creates-and-changes-
 
 | Part | Memory | CPU |
 |---|---|---|
-| Server at rest | about 130–300 MB with 25,000 songs: without AI data at the lower end; with AI results (about 75 MB in memory), sound vectors and the song lists of the accounts in use (about 10–20 MB each, released after 6 hours without use) towards the upper end. For a moment up to about 100 MB more, e.g. when the AI results are read again after a save of the run (once, even with parallel requests) | low at rest. Opening the playlists the first time after a start or a new song list takes a few seconds (the rules of all music worlds are evaluated once per song list and shared with the account lists); the sound analysis uses `analysis.workers` simultaneous ffmpeg calls with `nice 10` (0 = half the number of cores) |
+| Server at rest | about 450–700 MB with 25,000 songs, AI results and four accounts; less without AI data (the results take about 75 MB in memory, the sound vectors come on top) and with fewer accounts in use (about 10–20 MB per song list, released after 6 hours without use). About 1.5–2 GB with 100,000 songs. For a moment up to about 100 MB more, e.g. when the AI results are read again after a save of the run (once, even with parallel requests) | low at rest. Opening the playlists the first time after a start or a new song list takes a few seconds (on a small NAS longer; the rules and bands of all music worlds are evaluated once per song list and shared with the account lists); the sound analysis uses `analysis.workers` simultaneous ffmpeg calls with `nice 10` (0 = half the number of cores) |
 | AI sound analysis | about 850 MB extra, only while the analysis process runs (TensorFlow and models; freed again afterwards) | separate process with `nice 10`, bound to at most `analysis.mlThreads` cores (default 2) |
 | Audio fingerprints | while the `analyse` step works on them, about 2–3 × the size of `state/fingerprints.json` extra (about 70 MB for 22,000 songs: the file, the comparison, saving) – given back afterwards | `analysis.workers` simultaneous `fpcalc` calls with `nice 19`; comparing 22,000 songs takes about 10 s |
-| Night analysis (worst case) | server as above plus the AI process and the fingerprint comparison – up to about 1.6 GB of the 2 GB of the template | |
+| Night analysis (worst case) | server as above plus the AI process and the fingerprint comparison – with 25,000 songs about 1.5–1.8 GB of the 2 GB of the template | |
 
-The template limits the container with `mem_limit: 2g`. If memory runs out and the analysis process crashes,
+The template limits the container with `mem_limit: 2g`. That is enough for about 25,000 songs; with 100,000 the first
+preparation after a start alone can exceed it, and the kernel then ends the server (exit code 137). For a larger library
+raise it, e.g. to `3g` from about 50,000 songs and `4g` for 100,000. If memory runs out and the analysis process crashes,
 Tuttiphon restarts it; after four crashes in a row the AI stops for this run (“… keeps crashing (not enough
 memory?) …”) – the server itself is not affected, because it never loads TensorFlow and the analysis process offers itself to
 the system first when memory runs out. The big first pass is done by the
@@ -274,9 +285,9 @@ health check stays green: `/login.html` is public.
    `config/setup-code.txt`. On a new installation the **setup assistant** opens next: it checks the connection to
    Navidrome (enter the admin access there if it is not in the compose file) and asks step by step what Tuttiphon
    should do – conversion (off until you choose it), lyrics, the sound analysis, Deezer stars, what runs by itself.
-   Nothing but the connection is saved before “Finish”; a first run only starts if you ask for it. Skipped or closed,
-   it is under Settings → General ([Interface](09-interface.md#setup-assistant)). An update doesn't bring it back –
-   the settings stay as they are.
+   Nothing but the connection is saved before “Finish”, and nothing runs by itself until then or until the first person is
+   there; a first run only starts if you ask for it. Skipped or closed, it is under Settings → General
+   ([Interface](09-interface.md#setup-assistant)). An update doesn't bring it back – the settings stay as they are.
 
 ### Reverse proxy (https)
 
@@ -301,9 +312,11 @@ Details: [Security](07-security.md#behind-a-reverse-proxy).
 
 `TUTTIPHON_DATA`, otherwise always `data/` in the project folder – never the project folder itself (otherwise backups
 with credentials could end up in Git). On the PC `tuttiphon.sh` sets `<project>/data`, in the container it is
-`/config`. At startup, `config.ensure_dirs()` creates the folder with `state/`, `logs/` and `backup/`, checks with `.schreibtest` whether the folder is writable, and sets `.env`,
-`state/secret` and `state/sessions.json` to permissions `0600` (if that fails, e.g. because of a different owner,
-Tuttiphon runs anyway).
+`/config`. At startup, `config.ensure_dirs()` creates the folder with `state/`, `logs/` and `backup/`, checks with `.schreibtest` whether the folder and `state/` are writable, and sets `.env`,
+`state/secret`, `state/admin_password.json` and `state/sessions.json` to permissions `0600` (if that fails, e.g. because
+of a different owner, Tuttiphon runs anyway). If `config.json` or one of
+these four cannot be read, the start ends with a message (code 2); other files and folders it has no access to are named
+in the server log (`config.locked_files()`).
 
 ### Music, playlists, archive – `config.paths()`
 
@@ -323,7 +336,8 @@ Empty values (`""`) mean “not set”. The settings validation rejects relative
 
 In addition: the playlist folder is always **inside the music folder**. If the setting points elsewhere,
 `playlists.playlist_dir()` writes to `<music>/00_SmartPlaylists`, because that is the only place where Navidrome
-reads the playlists. The archive, on the contrary, must lie **outside the music folder** (neither the music folder
+reads the playlists. If another playlist folder is set, the next run creates all playlists anew there and removes the old ones, in
+Navidrome too ([Playlists](04-playlists.md#playlist-folder)) – offline copies in the music apps are downloaded again. The archive, on the contrary, must lie **outside the music folder** (neither the music folder
 itself nor a folder inside it – the originals there would be converted again): the settings validation refuses it
 (`config.archive_in_music()`), and if the environment sets such an archive, the conversion does not run.
 
@@ -375,14 +389,17 @@ Docker app of the NAS, pull the image and recreate the project). `/config` is ke
 
 **Docker, building it yourself:** `npm run release` builds `release/` with exactly the files for the server
 (`tools/release.sh`: fixed list – `frontend/` goes in as a whole without `node_modules`, like `COPY frontend` in the
-`Dockerfile`, so `svelte.config.js` is never missing –, `LICENSE` and `THIRD-PARTY-NOTICES.md`, `docker-compose.example.yaml`
+`Dockerfile`, so `svelte.config.js` is never missing –, the built plugin `navidrome-plugin/dist/tuttiphon.ndp`, `LICENSE` and
+`THIRD-PARTY-NOTICES.md`, `docker-compose.example.yaml`
 from the template switched to `build: .` with `image: tuttiphon:local` and `pull_policy: build`, and a `README.txt`
 with date, Git state, the lines marked `CHANGE` including `user:` and `TZ`, the folders to create for `user:` before
 the first start, and the section of the current version from `CHANGELOG.md`). Beforehand, the script
 checks the following and aborts on any error: `VERSION` from `app/version.py` present, `CHANGELOG.md` has a section
-`## <VERSION> …`, `py_compile` for `app/*.py` and `tuttiphon.py`, translations complete, Python tests green,
-interface builds without errors and without warnings – the build log must contain neither “warn” nor Svelte's own
-warnings, which don't say “warn” (lines with `vite-plugin-svelte`, `a11y` or `(!)`). The logs of these checks go into a private temporary folder
+`## <VERSION> …`, `py_compile` for `app/*.py` and `tuttiphon.py`, translations complete, interface and
+Python tests green, interface builds without errors and without warnings – the build log must contain neither “warn” nor
+Svelte's own warnings, which don't say “warn” (lines with `vite-plugin-svelte`, `a11y` or `(!)`) –, the
+[plugin](#navidrome-plugin) builds (only a warning without Go and TinyGo: the release then has no plugin file). The logs
+of these checks go into a private temporary folder
 (`mktemp -d`, `tuttiphon-release.XXXXXX` under `$TMPDIR` or `/tmp`); an error message names the log file. Copy the content except `first-install/` into the project folder (your own `docker-compose.yaml` or `.yml`
 stays – the release names its template `docker-compose.example.yaml` on purpose: Docker Compose prefers a
 `docker-compose.yaml` over a `docker-compose.yml` in the same folder) and recreate the project (or `docker compose up -d --build`). `/config`
@@ -395,7 +412,8 @@ point to return to. To go back: stop the container and set `image:` to the older
 `ghcr.io/seluce/tuttiphon:<version>`; building it yourself: the `release/` folder of that version). An older version
 only works with a `config.json` of its own version – e.g. the one from the `tuttiphon-sicherung-*.zip` made before
 the update ([Built-in backup](#built-in-backup-appbackuppy)); settings changed since the update are lost. Then start
-the container again.
+the container again and reload every page and app that is still open: until then they are the newer version, and the older
+server does not take their changes.
 
 **Configuration:** An update keeps the data folder. `load_config()` adds settings the new version knows from
 `app/default_config.json` (in memory; on disk with the next save) and converts nothing: a `config.json` from a version
@@ -406,7 +424,9 @@ new setup. Read the changelog before an update: if a version asks for something 
 **Browser:** The server delivers `index.html` and `login.html` with `Cache-Control: no-cache`, and files under
 `/assets/` (content hash in the name) as `immutable` for one year; text files compressed with gzip, about a third of
 their size ([API](03-api.md#responses)). The service worker (`sw.js`) loads from the server
-first and falls back to the last loaded interface only when offline. So after an update, reloading is enough.
+first and falls back to the last loaded interface only when offline or when the reverse proxy has no Tuttiphon behind it
+(502–504, e.g. during an update) – that one starts by itself as soon as the server is back. So after an update, reloading is
+enough.
 
 ## Notifications
 
@@ -416,9 +436,9 @@ there.
 
 | Event | to | when |
 |---|---|---|
-| `failed` | administrators' devices, the administrator's topic | a step of a run ends with an error (`notify.after_run()`) |
-| `newMusic` | administrators' devices, the administrator's topic | folder watch has finished processing new music (the run “Process new music …”, recognized by its English name, `notify.NEW_MUSIC_RUN`) |
-| `autoAssigned` | administrators' devices, the administrator's topic | bands were automatically assigned to a music world |
+| `failed` | administrators' devices, the administrator's topic | a step of a run ends with an error (`notify.after_run()`) and no further try does it again by itself ([Maintenance](05-maintenance.md#another-try-by-itself)) |
+| `newMusic` | administrators' devices, the administrator's topic | new music from the folder watch is in Navidrome and the playlists are up to date, even if another step failed (the run “Process new music …”, recognized by its English name, `notify.NEW_MUSIC_RUN`) |
+| `autoAssigned` | administrators' devices, the administrator's topic | new music worlds were created during a run, or bands were automatically assigned to one |
 | `favorites` | devices of the person's account, their topic (`person.push`) | an album by a favorite band was added in the last 3 days (after the scan, once per album) |
 | `review` | devices of the person's account, their topic | in the first three days of the month, if the person has a recap playlist “Your month” |
 | `year` | devices of the person's account, their topic | “Your <year> in music” in the first week of December (1st to 7th – set up later in December, nothing comes mid-month), if the account played something this year; tapping opens the year story `#/jahr` |
@@ -438,11 +458,13 @@ Settings → Notifications → “This device”, everyone else in their profile
 device”. The browser asks for permission.
 
 - **https required:** browsers only allow this when Tuttiphon is opened via `https` (or as `localhost`). So use the
-  address via the reverse proxy, not `http://<NAS>:8765`.
+  address via the reverse proxy, not `http://<NAS>:8765`. The device has to trust its certificate: with a self-signed one,
+  browsers such as Chrome open the page after a warning, but allow no notifications (“This device” then says so).
 - **iPhone/iPad** (iOS 16.4 and later): only if Tuttiphon has been added to the home screen and is opened from there.
   **Android:** in the browser and as an installed app.
 - **Message path:** Tuttiphon sends the message to the browser's push service (Google for Chrome/Android, Mozilla,
-  Apple, Microsoft), which delivers it. It is end-to-end encrypted – the service only sees that something is coming.
+  Apple, Microsoft), which delivers it. It is end-to-end encrypted – the service only sees that something is coming
+  and from which Tuttiphon: the `https` address the device signed up at goes along as the sender's contact.
   The container needs internet access for this; the `cryptography` package is in the Docker image.
 - Tapping opens Tuttiphon on the matching page (at the address through which the device was signed up).
 - **Language:** every device gets its notifications in the language of its interface (kept when it signs up and after
@@ -466,7 +488,10 @@ Free via ntfy.sh or your own ntfy server, e.g. as another container on the NAS.
 
 Messages are sent as JSON to the server address (`{"topic", "title", "message", "tags", "click"}`). Anyone who knows a
 topic on ntfy.sh can read it – so choose one that is hard to guess. For protected topics on your own
-server, enter the access token as `NTFY_TOKEN` in the `.env` or in `docker-compose.yaml` under `environment:`.
+server, enter the access token as `NTFY_TOKEN` in the `.env` or in `docker-compose.yaml` under `environment:`. It is only
+sent to a server address with `https://` – a protected topic at `http://<NAS>:<port>` refuses the messages. Enter the
+address at which the server itself answers: a redirect (e.g. from `http` to `https`) is not followed, “Send test” names
+the right address.
 
 ## Navidrome plugin
 
@@ -502,9 +527,10 @@ sound analysis, so the Docker image – without it, the plugin answers with the 
    Tuttiphon.
 
 Check: Settings → Navidrome in Tuttiphon shows “Last request from Navidrome” after an Instant Mix – with the person
-the answer was for (when it was unclear: the family, without a family “for everyone”) – and “Plays from Navidrome” after a song (with the accounts). The answers
-follow the one listening only with the plays: the plugin needs all users allowed
-([Intelligence](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)). Problems: in
+the answer was for (when it was unclear: the family, without a family “for everyone”) – and “Plays from Navidrome” after a song (with the accounts). From
+version 0.65 on Navidrome says who asks for an Instant Mix or a radio; for the smart queue by sonic analysis, and with
+Navidrome 0.64, the answers follow the one listening from the plays. Both need all users allowed for the plugin
+([Intelligence](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)) and the names a `tuttiphon.ndp` newer than 2.6.0. Problems: in
 Navidrome's log lines with `plugin=tuttiphon` (more with `ND_PLUGINS_LOGLEVEL=debug`) – “Tuttiphon not reachable”
 (address, network between the containers), “Tuttiphon answered 401” (key: create a new one and enter it), “answered
 429” (too many wrong keys from this address – wait 10 minutes). “Last request” counts only Navidrome's questions, not
@@ -520,7 +546,8 @@ away and are dropped. Nothing needs to be done after Tuttiphon is back.
 image workflow build it, the Dockerfile copies it to `/app/plugin/`, the workflow also attaches it to the GitHub
 release. `tools/plugin-check.sh` (maintainers) runs the whole way end to end: test music made with ffmpeg, a throwaway
 Navidrome (`TUTTIPHON_NAVIDROME` or in `PATH`, port 4599) with the plugin, a throwaway Tuttiphon (port 8799) with
-made-up sound vectors, then `getSimilarSongs2`, `getSonicSimilarTracks`, `findSonicPath` and `getArtistInfo2` through
+made-up sound vectors, then `getSimilarSongs2` (for the person of the account asking, with nobody playing),
+`getSonicSimilarTracks`, `findSonicPath` and `getArtistInfo2` through
 Navidrome and a play (`scrobble`, `reportPlayback`) passed on, then `getSimilarSongs2` for the song playing, which has
 to leave out the songs just heard (the answer for the one listening, also proving that Navidrome keeps no answer) –
 never the real Navidrome or the real data. The
@@ -542,13 +569,19 @@ responsible instance, so not on the PC while a container is running) and on dema
   `state/` or `backup/` – it could only be an earlier backup) and everything in a backup folder that is a subfolder of
   `state/` or `backup/`. So a backup never contains the earlier ones. No logs. The list of backups is cached
   until the folder changes (the schedule asks every minute).
-- **File:** `tuttiphon-sicherung-YYYY-MM-DD_HHMMSS.zip`, about 0.7 MB. It contains credentials and is therefore
+- **File:** `tuttiphon-sicherung-YYYY-MM-DD_HHMMSS.zip`, from less than 1 MB for a new installation to about 16 MB with
+  25,000 songs, AI results and two years of plays. It contains credentials and is therefore
   created with permissions 600 right away (temporary file `.<name>.<pid>.<random>.tmp`, created via
   `os.open(…, O_EXCL | O_NOFOLLOW, 0o600)` – always a new file of its own, never through a link –, then renamed).
-- **Errors:** a file of `state/` that can't be read right now (e.g. being replaced on NFS) is skipped. If
-  `config.json` or `.env` exists but can't be read, the backup fails instead of being written without settings or
-  credentials: the temporary file is removed, “Back up now” reports the error, and the daily backup tries again in the
-  next minute.
+- **Errors:** what can't be read right now (e.g. being replaced on NFS) is tried again twice within 1.5 seconds
+  (`backup.WAITS`). If a file or folder of `state/` or `backup/` still can't be read, it is left out and named: in the server
+  log (daily backup), in the answer to “Back up now” and under Settings → Backup below “Latest” (the names are in the
+  comment of the ZIP). A file goes into the ZIP only after it has been read completely, so never half of it. A file dated before
+  1980 gets that year in the ZIP, which knows no earlier dates. Older backups
+  are deleted as usual – repair the access before the last complete one is gone. If
+  `config.json` is gone or can't be read, or `.env` exists but can't be read, the backup fails instead of being written without settings or
+  credentials: the temporary file is removed, “Back up now” reports the error, and the daily backup tries again an
+  hour later.
 - **Location:** `settings.backup.dir` – empty = environment variable `BACKUP_DIR` (in the template `docker-compose.yaml` `/backup`, mounted from `./backups` next to it), otherwise `<data-folder>/sicherungen`; absolute or relative to the Navidrome folder
   (`TUTTIPHON_BASE`). Recommendation: a folder on a different disk, or one that is backed up
   externally – then the backup also survives a disk failure. Not inside `state/` or `backup/` of the data folder: the
@@ -556,8 +589,29 @@ responsible instance, so not on the PC while a container is running) and on dema
   rules above keep the backups from nesting.
 - **Retention:** the newest `settings.backup.keep` (default 14); `backup.prune()` deletes older ones.
 - **Download:** Settings → Backup (`GET /api/backups/file`, admin only).
-- **Restore** (deliberately by hand): stop Tuttiphon or the container, unzip the ZIP into the data folder (`/config`),
-  overwriting existing files, and start again. Afterwards everyone signs in again once.
+- **Restore** (deliberately by hand; `tests/python/test_restore.py` goes through these steps):
+  1. Stop Tuttiphon or the container.
+  2. In the data folder (`/config`), rename the folder `state`, e.g. to `state.old`. Otherwise files newer than the backup
+     stay next to those from it, and everything played since then counts twice in the recap. An empty data folder needs
+     no such step.
+  3. Unzip the ZIP into the data folder, overwriting existing files.
+  4. Give everything to the user from `user:`, e.g. `chown -R 1000:1000 config` in the project folder – many tools unpack
+     as `root`. On the PC, unpack as the user who starts Tuttiphon.
+  5. Start again. Everyone signs in once more (`sessions.json` is not in the backup, the old one is in `state.old`). When
+     everything works, `state.old` can be deleted.
+
+  What the backup leaves out comes back by itself: the lyrics index right after the start when someone has kid-safe mode
+  on (a few minutes – until then the songs with rude lyrics known at the time of the backup are hidden; the playlists in
+  Navidrome are written again afterwards), otherwise with the first search or run; the fingerprints over the next nights.
+
+  Stars that Tuttiphon set after the backup are still in Navidrome, but the restored `deezer.json` does not know them: they
+  count as given by hand, stay as they are, and a song with 1 star drops out of the person's mixes. To put them right,
+  choose “Check everything again” with “also overwrite stars given by hand” (Settings → Deezer; about 45–60 minutes) –
+  stars really given by hand are lost with it. “Recalculate stars now” is not enough: it leaves out songs rated for the
+  first time after the backup.
+
+  Playlists made after that backup stay in Navidrome without being updated; “To review” names them and can remove them
+  ([Playlists](04-playlists.md#states)).
 
 ### What belongs in the data folder
 
@@ -573,11 +627,17 @@ responsible instance, so not on the PC while a container is running) and on dema
 | `state/managed_playlists.json` | which playlist files belong to Tuttiphon | **yes** |
 | `backup/` | originals of taken-over handmade playlists and overwritten third-party files | yes |
 | `state/history.jsonl`, `logs/` | history and logs of the runs | optional |
+| `state/eigene-cover/` | uploaded custom playlist covers | **yes** – cannot be restored |
+| `state/sound_vectors.json` | sound vectors of the AI (sound similarity) | **yes** – without it the AI analyzes all songs again |
+| `state/lautstaerke.json` | measured loudness per song | **yes** – rebuilding takes hours |
+| `state/push.json`, `state/push_keys.json` | devices with notifications and the key pair for them (permissions 0600) | yes – without them every device signs up again by itself the next time Tuttiphon is opened on it |
+| `state/plugin_key.json` | key of the Navidrome plugin (only its hash) | yes – without it a new key has to be entered in Navidrome |
+| `state/kidsafe.json` | what kid-safe mode knew before | yes – it keeps songs with rude lyrics out until the lyrics index is built again |
 | `state/lyrics.json` | when each song was last searched | optional (without it: searched again) |
 | `state/bands.json`, `state/lastfm.json` | similar bands and tags from ListenBrainz, MusicBrainz, Deezer and Last.fm, valid for 30 days | optional (fetched again – what Last.fm delivered only with a key) |
 | `state/mixes.json`, `daily.json`, `night.json`, `watch.json`, `watch_files.json` | today's mix selection, last daily refresh, what is left of the night analysis, state of the folder watch and the files it has seen | optional |
 | `state/auto_assigned.json` | bands that the classification has already assigned to a music world automatically | optional – without it, a band that was taken out again can be classified automatically again |
-| `state/audio.defekt-….json`, `state/ml.defekt-….json` | damaged result files of the sound analysis or the AI, set aside | no – for rescuing by hand, can be deleted afterwards |
+| `config.defekt-….json`, `*.defekt-…` in `state/` and its folders | damaged files, set aside | no – for rescuing by hand, can be deleted afterwards; not in the built-in backup |
 | `state/mix_history.json` | selection of the last periods per mix (otherwise those not yet evaluated are missing for learning) | optional |
 | `state/selfcheck.json` | result of the last self-check | optional (recreated at the next scan) |
 | `state/secret` | key for the session cookies (permissions 0600) | optional – without it Tuttiphon creates a new one, and everyone has to sign in again |
@@ -586,7 +646,9 @@ responsible instance, so not on the PC while a container is running) and on dema
 | `setup-code.txt` | one-time setup code, only until the password is set (permissions 0600) | no – not in the built-in backup; a new one is created when needed |
 | `state/navidrome_users.json` | account list last read from Navidrome (roles when Navidrome is not reachable) | no – fetched again |
 | `state/install_id` | ID of this installation ([Multiple instances](#multiple-instances)) | no – not in the built-in backup; created again |
+| `state/liedtexte.db*`, `state/fingerprints.json` | lyrics index, audio fingerprints | no – not in the built-in backup; built again by themselves |
 | `state/cache/` | image cache, artist info | no – pure cache |
+| the rest of `state/` (`covers.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
 
 Not to be backed up are the instance status files (`instance-*.json`) and the lock file `task.lock` in the shared
 folder – normally `<playlist-folder>/.tuttiphon/`, so not in the data folder at all; as a fallback `state/`.
@@ -601,9 +663,12 @@ by hand; the history then no longer shows a log for old runs.
 
 ### Migration
 
-Copy `config.json`, `.env` and `state/` into the new data folder (e.g. from `data/` on the PC to `/config`). If the
-target runs a **different** Navidrome with a new database, the stored song IDs no longer match. This affects,
-among others, `deezer.json`, `audio.json`, `ml.json`, `lyrics.json`, `mixes.json`, `mix_history.json`, `feedback/` and
+Stop the old Tuttiphon for good first – two of them with separate settings write into the same playlist folder. Then
+[restore](#built-in-backup-appbackuppy) a built-in backup in the new data folder, or copy `config.json`, `.env`, `state/` and
+`backup/` there (e.g. from `data/` on the PC to `/config`), without `state/install_id`: with the same ID in both places the
+notice “Tuttiphon is running twice” does not appear ([Multiple instances](#multiple-instances)). As after a restore, all
+files must belong to the user from `user:`. If the target runs a **different** Navidrome with a new database, the stored
+song IDs no longer match. This affects, among others, `deezer.json`, `audio.json`, `ml.json`, `lyrics.json`, `mixes.json`, `mix_history.json`, `feedback/` and
 `plays/`. Afterwards, run Deezer “Check everything again” and Lyrics “Search all missing now” once; the night analysis
 catches up on the sound analysis and AI sound analysis.
 
@@ -638,7 +703,8 @@ minute during a run (`TaskRunner._run()`), so that long runs are not considered 
   value for the moment and reads it again later – a new ID would look like another installation. It is not part of
   backups (`backup.SKIP_STATE`): a copy restored elsewhere is another installation and gets its own ID.
 - `instances.others()` reads the files of the others: an instance counts as active if its status is younger than 180 s.
-  Files older than 7 days are deleted in the process; broken or foreign files (no JSON object, `ts` not a number) are
+  Files older than 7 days are deleted in the process, as are those from more than 7 days in the future (written while the
+  clock was wrong; from one day on they no longer count); broken or foreign files (no JSON object, `ts` not a number) are
   skipped. With `foreign_only=True` it also skips status files with the
   own installation ID under another instance ID – the own installation is not “a second Tuttiphon”, e.g. the container
   from before an update with a different host name or a `tuttiphon.py run` of the same installation.
@@ -681,7 +747,7 @@ configuration.
 | Source | Content |
 |---|---|
 | History (interface, `GET /api/history`) | the last 60 runs from `state/history.jsonl`: name, steps, result per step, summary, log file, dry run. A run that was stopped hard has no entry, only its log file. |
-| Logs (`logs/`, `GET /api/log?file=…`) | one file per run: `<YYYY-MM-DD_HHMMSS>_<steps>.log`, lines `[HH:MM:SS] …`. Starts with “▶ <name> – <time>”, per step “━━ <title> ━━” and the duration, at the end “■ Done. …”. The API returns at most the last 400,000 characters. |
+| Logs (`logs/`, `GET /api/log?file=…`) | one file per run: `<YYYY-MM-DD_HHMMSS>_<steps>.log`, lines `[HH:MM:SS] …`. Starts with “▶ <name> – <date time>” (the date as usual in the server language), per step “━━ <title> ━━” and the duration, at the end “■ Done. …”. The API returns at most the last 400,000 characters. |
 | Live log (`GET /api/task`) | the current run with step and new lines; for users without lines |
 | Status (`GET /api/status`) | Navidrome reachable?, version, scan state, storage locations (present/writable), other instances (with `running`), daily refresh, folder watch |
 | Server log (standard output; Docker: `docker logs tuttiphon` or UGOS → Container → Log) | short lines with date and time: startup with version and storage locations, runs in short form, sign-ins, unexpected errors, daily backup, shutdown – see [below](#server-log). The server does not log requests. With `tuttiphon.py run`, the whole log of the run (without timestamps) goes to standard output. |
@@ -712,17 +778,17 @@ logs in `logs/` and in the interface stay in the server language. Lines glued to
 
 | When | Lines | Code |
 |---|---|---|
-| Startup | “Tuttiphon <version> is starting[ in the Docker container]”, then indented per storage location “Data/Music/Playlists/Archive/Backups: <path> – writable \| NOT writable \| created when needed \| MISSING”, “Navidrome: <NAV_URL>” (or “address missing …”, possibly with “– admin access not entered yet”), “AI sound analysis: ready” or the reason, “Daily at <dailyAt>: <mode> · night analysis <from>–<to> · folder watch on” (the last two only if turned on). In the container then “Ready – port 8765”; on the PC instead (without timestamp) “Tuttiphon is running at http://…/ (Ctrl+C quits)”. If the overview fails: “(Startup overview not possible: …)” | `tuttiphon.py`, `web.startup_report()` |
+| Startup | “Tuttiphon <version> is starting[ in the Docker container]”, then indented per storage location “Data/Music/Playlists/Archive/Backups: <path> – writable \| NOT writable \| created when needed \| MISSING”, “Navidrome: <NAV_URL>” (or “address missing …”, possibly with “– admin access not entered yet”), “AI sound analysis: ready” or the reason, “Daily at <dailyAt>: <mode> · night analysis <from>–<to> · folder watch on” (the last two only if turned on). In the container then “Ready – port 8765”; on the PC instead (without timestamp) “Tuttiphon is running at http://…/ (Ctrl+C quits)”. Files Tuttiphon has no access to: “⚠ Not accessible in the data folder: <files> – everything in it must belong to the user Tuttiphon runs as …”. If the overview fails: “(Startup overview not possible: …)” | `tuttiphon.py`, `web.startup_report()` |
 | Run | every non-indented, non-empty line of the run log, in English: “▶ <name> – <date time>”, “━━ <step> ━━”, messages from the steps (e.g. “Scan finished: …”, “Classification: …”), “❌ …”, “⏸ Short pause for “…” …”, “■ Done. <step>: <result>, …”. Indented detail lines are only in `logs/` | `TaskRunner.log()` (only in the server, not with `run`) |
-| Sign-in | “Signed in: <account>”, “Sign-in failed: <name>” (only failed attempts that count), “Sign-in blocked (too many failed attempts): <name>”; the local administrator is called “Local administrator” (`web._who()`), a wrong setup code “setup code” | `Handler._login()`, `Handler._limited()` |
+| Sign-in | “Signed in: <account>”, “Sign-in failed: <name>” (only failed attempts that count), “Sign-in blocked (too many failed attempts): <name>”; the local administrator is called “Local administrator” (`web._who()`), a wrong setup code “setup code”. “⚠ The password of <account> could not be stored for statistics and stars: …” – the sign-in itself worked | `Handler._login()`, `Handler._limited()`, `auth.login()` |
 | Setup | “No administrator password yet – open Tuttiphon in the browser and set it with the setup code.” followed by a line of its own “Setup code: XXXX-XXXX  (also in setup-code.txt in the data folder)” – at every start while the setup is pending, as soon as setup mode begins while running (e.g. after deleting `state/admin_password.json`) and when the setup page is opened (at most every 2 minutes); “Setup: the password of the local administrator is set.”; “The password of the local administrator was changed.” (Settings → Users & permissions) | `tuttiphon.py`, `localadmin.announce()`, `Handler._setup()`, `Handler._admin_password()` |
 | Error | “⚠ Error at <method> <path>: <type>: <text>” for every request that ends with `500` | `Handler._handle()` |
-| Background | “⚠ In the background: <type>: <text> – trying again later.” – the same problem of a scheduled job once a day; “⚠ New music (<n> files): tried several times without success – the regular runs catch up.” | `web._safe()`, `watch._give_up()` |
-| Backup | “Backup created: <file> (<n> KB) in <folder>” – only the daily one, not “Back up now” | `web._backup_daily()` |
+| Background | “⚠ In the background: <type>: <text> – trying again later.” – the same problem of a scheduled job once a day; “⚠ New music (<n> files): tried for a week without success – “Update everything” catches up.” | `web._safe()`, `watch._give_up()` |
+| Backup | “Backup created: <file> (<n> KB) in <folder>” – only the daily one, not “Back up now”; “⚠ Not in the backup, because Tuttiphon cannot read it: <files>” right after it; “Backup failed: <error>” (once a day, tried again every hour) | `web._backup_daily()` |
 | Shutdown | “Canceling the running task “<name>”, saving its progress …” (only if a run is in progress), “Shut down.” | `tuttiphon.py` |
 
 `tuttiphon.py` prints its warning before the start without a timestamp (with `--unsafe-no-password` and no password:
-no sign-in), and the message when the data folder is not writable (code 2). A `config.json` that is damaged or from a
+no sign-in), and the message when the data folder is not writable or a file in it is not readable (code 2). A `config.json` that is damaged or from a
 version before Tuttiphon 2.0 ends the start with “✕ …” (code 1).
 
 ### Common errors
@@ -730,11 +796,12 @@ version before Tuttiphon 2.0 ends the start with “✕ …” (code 1).
 | Message / symptom | Cause | Fix |
 |---|---|---|
 | “The data folder … is not writable” at startup, code 2 | data folder missing or with wrong permissions; in the container, `/config` is not writable for `user:` | create the folder, set permissions for the UID:GID from `user:` |
+| “… cannot be read (Permission denied). The files in the data folder must belong to the user Tuttiphon runs as …” at startup, code 2 | `config.json`, `.env`, `state/secret`, `state/admin_password.json` or `state/sessions.json` belongs to another user, e.g. after a backup was unpacked as `root` | `chown -R 1000:1000 config` in the project folder, with the numbers from `user:` |
 | HTTP 421 “Access only via 127.0.0.1 – or set an administrator password (Settings → Users & permissions).” | without a password and not bound to a network address, only the host `127.0.0.1`/`localhost`/`::1` is allowed | open via `127.0.0.1`, set a password (Settings → Users & permissions), or add the name to `TUTTIPHON_HOSTS` |
-| Sign-in page asks for a setup code – where is it? | no administrator password yet ([setup mode](07-security.md#setup-mode)) | in the container log (`docker logs tuttiphon`, line “No administrator password yet – … setup code XXXX-XXXX …”, repeated at every start) and in `setup-code.txt` in the data folder (`config/` next to `docker-compose.yaml`) |
+| Sign-in page asks for a setup code – where is it? | no administrator password yet ([setup mode](07-security.md#setup-mode)) | in the container log (`docker logs tuttiphon`, line “Setup code: XXXX-XXXX …”, repeated at every start) and in `setup-code.txt` in the data folder (`config/` next to `docker-compose.yaml`) |
 | Password of the local administrator forgotten | – | delete `state/admin_password.json` in the data folder – within about 10 s Tuttiphon is back in setup mode and logs a new code (on the PC without network binding: no sign-in until a new one is set) |
 | HTTP 503 “the interface has not been built yet” | `web/index.html` is missing | `npm run build` or `./tuttiphon.sh` |
-| “Tuttiphon: the interface needs Node.js (npm run build).” | no `npm` and no build present | install Node.js ≥ 22 |
+| “Tuttiphon: the interface needs Node.js (npm run build).” | no `npm` and no build present | install Node.js ≥ 22.15 |
 | “Another Tuttiphon instance (PC or Docker) is working right now – please try again later.” (interface: HTTP 400; `run`: code 1) | another instance reports `running` or holds `task.lock` in the shared folder | wait; check whether a `run` or a second instance is still running (`GET /api/status`, “To review”). The status of a crashed instance no longer counts after 180 s, and its lock ends with its process ([Multiple instances](#multiple-instances)). |
 | HTTP 400 “A task is already running.” | a run is already in progress in this process | wait for it to finish or cancel it |
 | “Navidrome address missing – Settings → Navidrome”, “Navidrome address invalid (…) – it starts with http:// or https://” / “Navidrome admin access missing” | `NAV_URL` is missing or does not start with `http(s)://`, or the admin access is not set. `navidrome._check_url()` reports this as `NavidromeError` before a connection is attempted; the interface runs anyway | enter the address (with `http://`) and the admin under Settings → Navidrome, or `NAV_URL` in `docker-compose.yaml` |
@@ -743,52 +810,62 @@ version before Tuttiphon 2.0 ends the start with “✕ …” (code 1).
 | “Navidrome not reachable (…)” | `NAV_URL` wrong, Navidrome off, network | test the address under Settings → Navidrome |
 | “Credentials incomplete for user '…'” | `NAV_URL`, admin name or admin password missing | Settings → Navidrome or `.env`/compose |
 | “Navidrome error 40: … (user …)” | wrong password for this account | enter the password again |
+| “The account “…” is not an administrator in Navidrome.”, “Navidrome error 50: … (user …)” at the scan, “Navidrome API GET /api/user: HTTP 403” | the admin access is an ordinary Navidrome account | enter an administrator of Navidrome under Settings → Navidrome (or in the compose file), or make the account one there |
+| “Navidrome’s address redirects to …” | the address is one the reverse proxy leads on from, e.g. from `http` to `https` – what Tuttiphon sends is lost on the way | enter the address named, or Navidrome's address in the local network |
+| “Not Navidrome but another page answers at …” | a sign-in page (SSO) in front of Navidrome that lets only `/rest` through | use Navidrome's address in the local network, or let `/auth` and `/api` through as well |
 | “Music folder missing: … (Settings → Storage locations)”, “Music folder … not found” | music folder not mounted or wrong path | check the NFS mount or the volume for `/music` (and `MUSIC_DIR`), [Storage locations](#storage-locations) |
 | “⚠ …: 20 songs in a row could not be read (…) – the next run carries on” | the music folder is not reachable (share gone, not mounted) | check the mount; nothing is marked as broken, the analysis carries on by itself |
 | “⚠ …: the results could not be saved (…) – the next run carries on”, “⚠ The history cannot be written: …” | usually: disk full | make room in the data folder; the analysis carries on by itself |
 | “The music folder is empty – it is probably not mounted right now.” | the folder watch knew files, but finds none | check the mount |
 | “Navidrome does not report a single song right now – the playlists stay as they are.” | Navidrome is just starting, or its music folder is not mounted | usually nothing – it is tried again; otherwise check Navidrome's library |
+| “… playlists stay as they are because an account cannot be read right now …” | Navidrome did not give away the song list of this account (timeout, an error) while a new edition was due | usually nothing – it is tried again; if it stays: check the account's password and Navidrome's log |
+| “… playlists could not be updated in the playlist folder.” | the playlist folder does not take the files: mounted read-only, wrong owner or permissions, disk full – the lines above it in the run log give the reason per playlist | make the folder writable for the user from `user:`; it is tried again, otherwise the next run catches up |
 | “ffmpeg, ffprobe missing – please install” | not installed on the PC | install `ffmpeg` |
 | Settings → Intelligence: “Essentia is not installed (included in the Docker image).” | AI sound analysis on the PC without `essentia-tensorflow` | normal on the PC; the AI runs in the container |
 | “AI models missing (n files) – rebuild the image.” | the download during the image build (partly) failed | rebuild the image, check the build log for “⚠ …: checksum does not match” or network errors |
+| “⚠ Not in the backup, because Tuttiphon cannot read it: …”, the same under Settings → Backup | files or folders in the data folder belong to another user or have no read permission, or the disk has errors | give everything in the data folder to the user from `user:` (`chown -R 1000:1000 config` in the project folder); with “Input/output error” in other messages check the disk |
 | “⚠ AI sound analysis: the analysis process keeps crashing (not enough memory?) …” | the AI process was killed four times in a row, usually by the memory limit – or by the watchdog because it hung on one song for longer than 600 s | check `mem_limit` (the AI needs about 850 MB extra), lower `analysis.mlThreads`; the rest follows in the next run |
 | “To review”: ““…”: Navidrome shows n instead of m songs” | the [self-check](05-maintenance.md#self-check) after the scan: for mixes, Navidrome does not find entries of the `.m3u` (paths); for smart playlists, Navidrome evaluates the rules differently from Tuttiphon | mix: check the folder name of the playlist folder and the paths, have it rewritten; smart playlist: look at the rules, save again; if it persists, compare the evaluation in `rules.Library` with Navidrome |
 | “⚠ not in Navidrome yet: …”, “Some playlists are missing in Navidrome – having them read in again.” | Navidrome has not read in the file (yet). Tuttiphon resets the file's modification time and scans a second time. | if it persists: is the playlist folder in Navidrome's library? Does the folder have the same name? |
 | “Could not read file paths from Navidrome”, “No file paths were found for the mix …” | mixes need the real paths from the native API | check the admin access and reachability |
 | “No password for “…””, “No user available for rating” (Deezer) | `NAV_PASS_<ACCOUNT>` is missing for the accounts | enter the password under Settings → Navidrome |
-| “No accounts selected for rating” (Deezer) | no account is checked under Settings → Deezer stars (`settings.deezer.users` empty) | check at least one account |
+| “No accounts selected for rating” (Deezer) | there are people, but no account is checked under Settings → Deezer stars (`settings.deezer.users` empty) | check at least one account |
 | Reading on the share briefly fails with `PermissionError`/EACCES; API response HTTP 503 “A file was not accessible just now – please try again in a moment.” | NFS briefly reports EACCES while a file is being replaced | `read_text()`/`read_bytes()` try four times (pauses 0.15/0.3/0.45 s); if it still fails, the API answers with 503 instead of 403. If the error persists, the permissions really are wrong. |
 | Files on the share with permissions `---------` (000), unreadable afterwards | happens on the NAS share when a file is written without explicit permissions | Tuttiphon writes with `write_atomic()`: create the temporary file `.<name>.<pid>.<thread>.<random>.tmp` right away with the target permissions (0664 on the music share, 0640 in the data folder, `.env` 0600), write, set permissions, rename, set permissions again. Your own code must do the same. Repair affected files with `chmod 664`. |
 | hidden `.….tmp` or `.….part` files (e.g. `.Song.flac.opus.encode.….part`, `.cover.jpg.cover.….part`) are left behind | writing or converting was interrupted hard (crash, power failure, `docker kill`, or `docker stop` after `stop_grace_period` has expired) | they may be deleted. Opus converts again in the next run; Deezer saves every 200 songs, the sound analysis and the AI every 2 minutes. |
 | “⚠ Sound analysis: the results file was damaged – set aside as audio.defekt-….json, starting over.” (likewise “⚠ AI sound analysis: …” with `ml.defekt-….json`) | `state/audio.json` or `state/ml.json` did not contain valid JSON | Tuttiphon sets the file aside instead of overwriting it, and analyzes again. To rescue the work: stop Tuttiphon, copy the file back from the last [backup](#backup), start again. |
 | “⚠ Deezer: the file with the ranks was damaged – set aside as deezer.defekt-….json.” (the step stops), likewise “⚠ Recap: …”, “⚠ Mixes learn: …”, “⚠ Lyrics index damaged …” | `state/deezer.json`, a file in `state/plays/<account>/`, `state/feedback/`, `state/mix_history.json` or `state/liedtexte.db` was damaged | set aside instead of overwritten ([Data model](02-data-model.md)); the next run starts with a fresh state – the lyrics index is built anew right away. To rescue: copy the file back from the last [backup](#backup) |
-| at startup “✕ The configuration …/config.json is damaged and cannot be read (…)”, Tuttiphon does not start | `config.json` is no valid JSON (e.g. edited by hand) or has the wrong structure | correct the file, or replace it with the `config.json` from a backup (`tuttiphon-sicherung-*.zip`), then start again. If it happens while Tuttiphon is running, it keeps working with the last good state, copies the damaged file to `config.defekt-….json` and writes the good state back with the next save |
+| at startup “✕ The configuration …/config.json is damaged and cannot be read (…)”, Tuttiphon does not start | `config.json` is no valid JSON, not saved as UTF-8 (e.g. edited by hand) or has the wrong structure | correct the file, or replace it with the `config.json` from a backup (`tuttiphon-sicherung-*.zip`), then start again. If it happens while Tuttiphon is running, it keeps working with the last good state, copies the damaged file to `config.defekt-….json` and writes the good state back with the next save |
 | “⚠ managed_playlists.json was damaged – set aside as managed_playlists.defekt-….json.” (likewise `auto_assigned.json`, `push.json`, `sessions.json`, `notified.json`, `mixes.json`, `lyrics.json` and others → `<name>.defekt-….json`) | the file named in `state/` did not contain valid JSON | set aside instead of overwritten ([Data model](02-data-model.md#managed_playlistsjson)); files with the Tuttiphon marker still count as Tuttiphon's own. To rescue: copy the file back from the last [backup](#backup) |
 | “⚠ The configuration …/config.json is gone – Tuttiphon keeps working with the last good state and writes it back with the next save.” | `config.json` was deleted or moved while Tuttiphon is running, or the share was briefly empty | nothing to do – the next save writes the file again ([Data model](02-data-model.md#version-and-damaged-files)); to write it right away, change any setting |
 | at startup “✕ The configuration …/config.json is from a version before Tuttiphon 2.0 and cannot be read by this one. …”, Tuttiphon does not start | `config.json` has a `version` below `CONFIG_VERSION` (13) – nothing is converted, the file stays untouched ([Data model](02-data-model.md#version-and-damaged-files)) | move the file away and start with a new setup, or go back to the version that wrote it ([Updates](#updates)) |
 | “⚠ Playlist “…” cannot be built: …” in the server log, the playlist shows an error | a playlist has a value that can't be built (e.g. a minimum length as text, edited by hand) | open the playlist and save it again with a valid value, or delete it; the other playlists are written as usual, its file stays |
+| “⚠ <playlist>: too many rules – Navidrome reads at most 100 KB per smart playlist. …”, the run ends with errors | its rules – bands, or in kid-safe mode one rule per explicit title – are longer than Navidrome reads of a file | choose fewer music worlds or turn it into a mix; until then its previous file stays |
 
 ### Testing without risk
 
 Never test against the real data. `tools/testserver.sh <port> <work-dir> [--auth [--user <account>]] [--web <dir>]
-[--family]` copies `data/` once into the work folder (in a Git worktree without `data/`, the data of the main folder;
+[--family] [--samples]` copies `data/` once into the work folder (in a Git worktree without `data/`, the data of the main folder;
 `TUTTIPHON_TEST_DATA` in `dev.local.env` or the environment names another data folder to copy, e.g. an unpacked
 backup), `--family` gives the copy a family entry if it has none (only in its configuration, no Navidrome account),
+`--samples` (with `--auth`) gives the user account a playlist of the first music world and one in the trash for the browser tests,
 turns off auto-apply and folder watch there, and starts a server with `TUTTIPHON_NO_SCHEDULER=1` on
-`127.0.0.1:<port>`. It puts the instance status and run lock into the work folder with
-`TUTTIPHON_SHARED_DIR=<work-dir>/shared`, not into the real playlist folder. Playlist files go into
+`127.0.0.1:<port>`. If something already runs on that port, it ends with an error before copying anything. It puts the
+instance status and run lock into the work folder with `TUTTIPHON_SHARED_DIR=<work-dir>/shared`, not into the real
+playlist folder. Playlist files go into
 `<work-dir>/sandbox` (`TUTTIPHON_SANDBOX`; the first time it copies the real playlist folder there, so the states match),
 and Navidrome is only read: the `scan` step is skipped, and every call that would change something there is refused
-with an error. With `--auth` it gives the copy a
-random administrator password with `localadmin.set_password()` if the copy has none yet (as if set in the browser),
-and prints session cookies for the local administrator and a user account
+with an error. No notification goes out either, although the copy has the real ntfy topics and devices: `notify._post()`
+and `webpush.send()` send nothing, the test buttons say so. With `--auth` it gives the copy a random administrator
+password with `localadmin.set_password()` if the copy has none yet (as if set in the browser), and prints session
+cookies for the local administrator and a user account
 (`--user <account>`, otherwise `TUTTIPHON_TEST_USER` from `dev.local.env`, otherwise the first account with the role
 “user” in the copied configuration).
 
 The test server works with a copy of the data, but reads the **real** Navidrome and the **real**
-music folder. Playlists and Navidrome are protected (above); lyrics, covers in album folders, conversions and the
-archive are not. So don't trigger any writing actions there: no runs, no takeover, no covers, no Deezer without dry
-run. Even with auto-apply off, a test server can apply on its own (kid-safe mode after new rude songs, see
+music folder. Playlists, Navidrome and people's phones are protected (above); lyrics, covers in album folders,
+conversions and the archive are not. So don't trigger any writing actions there: no runs, no takeover, no covers, no
+Deezer without dry run. Even with auto-apply off, a test server can apply on its own (kid-safe mode after new rude songs, see
 [Data model](02-data-model.md#state)) – that only writes into its sandbox. Because the test server has its own
 shared folder, no real instance locks it either. Stop it via the PID (see [Stopping](#stopping)).
 The browser tests use the same approach ([Interface](09-interface.md)).

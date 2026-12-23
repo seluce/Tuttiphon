@@ -12,7 +12,8 @@ How sign-in, roles and the filters for users work in detail is described in
 - `ThreadingHTTPServer` from the standard library, each request in its own thread. There is no access log
   (`log_message()` is empty); only sign-ins and unexpected errors (`500`) go into the server log, see
   [08 – Server log](08-operations.md#server-log). Hanging connections are closed after 30 s
-  (`Handler.timeout`).
+  (`Handler.timeout`). Answers go out in pieces of 64 KB (`CHUNK`) and the limit applies to each: a slow download gets
+  everything, only a client that stands still is dropped.
 - `GET`, `POST` and `PUT` are supported, `HEAD` like `GET` without the content (e.g. for uptime checks). Other methods
   (`OPTIONS`, `DELETE` …) are answered by `http.server` itself with `501` and an HTML error page – so there are no CORS
   preflight requests either.
@@ -58,11 +59,12 @@ state files, though (e.g. `/api/rueckblick` records the current play counts, `/i
 
 ### Errors
 
-All errors from routes come as `{"error": "<text>"}`; `_handle()` does the mapping:
+All errors from routes come as `{"error": "<text>"}` – with a `code` next to it where a page reacts to the error (only
+[Statistics](#statistics)); `_handle()` does the mapping:
 
 | Status | Trigger |
 |---|---|
-| `400` | `ValueError`, `KeyError`, `RuntimeError`, `NavidromeError`, `StopIteration` – domain errors (“Playlist not found”, “A task is already running.”, “Another Tuttiphon instance … is working right now …”), missing required fields (with `KeyError` the key is in the text, e.g. `"'id'"`), errors from Navidrome |
+| `400` | `ValueError`, `KeyError`, `RuntimeError`, `NavidromeError`, `StopIteration` – domain errors (“Playlist not found”, “A task is already running.”, “Another Tuttiphon instance … is working right now …”), missing required fields (with `KeyError` the key is in the text, e.g. `"'id'"`), errors from Navidrome – users only read “Navidrome cannot be reached right now – please try again later.” instead of addresses and error numbers |
 | `401` | no valid session for `/api/…`, `/img/…`, `/live/…`, `/cover` → `{"error": "login"}` (also after signing out, for an account with role `none` and in setup mode); wrong credentials at `/api/login`; wrong setup code or weak password at `/api/setup` |
 | `302` | no valid session for all other non-public paths → `Location: /login.html` |
 | `403` | path in `ADMIN_ONLY` without the admin role (`"Only administrators may do this."`), `PermissionError` without an error number (someone else's person/playlist), missing `X-Tuttiphon` header (`"forbidden"`, also at `/api/login` and `/api/setup`) |
@@ -120,7 +122,7 @@ The “Users” column in the tables below lists what the server leaves out for 
 | POST | `/api/me/password` | signed in | [Session](#session) |
 | POST | `/api/seen` | signed in (own account only) | [Session](#session) |
 | GET | `/api/config` | signed in (filtered) | [Configuration](#configuration) |
-| PUT | `/api/config` | signed in (filtered) | [Configuration](#configuration) |
+| PUT | `/api/config`, `/api/config/changes` | signed in (filtered) | [Configuration](#configuration) |
 | GET | `/api/status` | signed in (filtered) | [Library & status](#library--status) |
 | GET | `/api/home` | signed in | [Library & status](#library--status) |
 | GET | `/api/library` | signed in | [Library & status](#library--status) |
@@ -143,6 +145,7 @@ The “Users” column in the tables below lists what the server leaves out for 
 | POST | `/api/snapshot` | own | [Playlists](#playlists) |
 | POST | `/api/takeover/preview` | Admin | [Playlists](#playlists) |
 | POST | `/api/takeover` | Admin | [Playlists](#playlists) |
+| POST | `/api/strays/remove` | Admin | [Playlists](#playlists) |
 | POST | `/api/mapping` | Admin | [Playlists](#playlists) |
 | GET | `/api/suggestions` | signed in (filtered) | [Suggestions](#suggestions) |
 | GET | `/api/taste` | signed in | [Suggestions](#suggestions) |
@@ -249,7 +252,8 @@ The “Users” column in the tables below lists what the server leaves out for 
 | Endpoint | Access | Parameters | Response |
 |---|---|---|---|
 | `GET /api/config` | signed in | – | the configuration as in `config.json` ([02](02-data-model.md)), prepared by `auth.view_config()`, plus `rev`: its revision, which changes with every change of the file (also in `GET /api/task` as `config` – so a page notices what others changed) |
-| `PUT /api/config` | signed in | Body: `{"changes": {…}}` – only what was changed – or the **complete** configuration | `{"ok": true}` |
+| `PUT /api/config/changes` | signed in | Body: `{"changes": {…}}` – only what was changed. The interface saves here: version 2.6.0 does not know the address and answers `404`, while on `/api/config` it takes any body for the complete configuration | `{"ok": true}` |
+| `PUT /api/config` | signed in | Body: the **complete** configuration (`{"changes": {…}}` works here too) | `{"ok": true}` |
 
 On `GET`, users get (`auth.view_config()`):
 
@@ -274,9 +278,12 @@ undoes what another person, another device or the server changed meanwhile:
 | `dismissed`, `ignored` | `{"add": […], "remove": […]}` – for users their own lists |
 
 `how` is `true` (the value in `item`; missing there: the field is removed) or `{"add", "remove"}` for a list of names
-(bands, albums …). Sending the same changes twice gives the same result (the answer to the first attempt got lost). A changed
-item that was deleted elsewhere meanwhile comes back: a change wins over a deletion. Anything else → `400`. A complete
-configuration (without `changes`: scripts, a page from before an update) replaces the current one.
+(bands, albums …); with empty `fields` nothing changes. If such a list is a single value by now (the music worlds of a
+playlist, reduced to one elsewhere), the value in `item` replaces it. Sending the same changes twice gives the same result
+(the answer to the first attempt got lost). A changed item that was deleted elsewhere meanwhile comes back, at the end: a
+change wins over a deletion.
+Anything else → `400`. A complete configuration (without `changes`: scripts, a page from before an update) replaces the
+current one.
 
 After that the rules are the same for both:
 
@@ -285,10 +292,11 @@ After that the rules are the same for both:
 - **Users:** only their own things: `save_from_ui()` applies `auth.merge_user_changes()` under the lock to
   the current server state (details in [07](07-security.md#writing-merge_user_changes)). Anything they didn't
   receive (other people, the remaining settings) therefore stays unchanged. More than 200 playlists for one account
-  (counting the ones they may edit) → `400` (“You can have at most …”).
+  (counting the ones they may edit) → `400` (“You can have at most …”), likewise more than 2,000,000 characters
+  altogether (“Request too large”).
 
 In both cases `normalize_playlists()` then turns every playlist with a sound filter into a mix
-([02](02-data-model.md#playlists)). Then `validate_config()` checks the result (`400` with `"config: …"` or
+([02](02-data-model.md#playlists)) and drops lists sent as `null` (`normalize_persons()` a person's `prefix`, `likes` and `dislikes`). Then `validate_config()` checks the result (`400` with `"config: …"` or
 `"Settings: …"`). After saving, `AutoApply.schedule()` schedules the auto-apply in 8 s (only if
 `settings.autoApply` is on), and `schedule_warm()` precomputes the expensive pages in the background. Changes that
 don't come through a save (a run, a refresh of the song list, midnight) are noticed by the warm-up watcher
@@ -298,12 +306,12 @@ don't come through a save (a run, a refresh of the song list, midnight) are noti
 
 | Endpoint | Access | Parameters | Response | Users |
 |---|---|---|---|---|
-| `GET /api/status` | signed in | – | `env` (`url`, `webUrl`, `admin`, `adminOk`, `users[{name, ok, key, rejected, stars}]`, `auth`, `publicUrl`, `lastfm`, `ntfyToken`, `locked`), `deezer`, `steps`, `allSteps`, `daily`, `watch`, `paths`, `instance{docker, others[{host, docker, running}]}`, `navidrome{ok, version, scan}` or `{ok: false, error}`, `plugin` (bool: the Navidrome plugin has a key and is in use – a request or a play since the start, or live plays of the last 30 days), `names` (`all`, `hits`, `everything`: the names the server language gives generated playlists – the interface names new ones the same way); for an administrator without a person of their own (the local administrator) also `listener` – the person whose account played the most in the last 30 days (`web._listener()`, `null` if nobody), whom statistics and “Played this week” show first | only `navidrome{ok, version, scan}`, `env{users (own accounts only), auth, webUrl, lastfm}`, `daily`, `instance{docker, others: []}`, `plugin`, `names`; `steps`/`allSteps` empty |
+| `GET /api/status` | signed in | – | `env` (`url`, `webUrl`, `admin`, `adminOk`, `users[{name, ok, key, rejected, stars}]`, `auth`, `publicUrl`, `lastfm`, `ntfyToken`, `locked`), `deezer`, `steps`, `allSteps`, `daily`, `watch`, `paths`, `instance{docker, others[{host, docker, running}]}`, `version` (Tuttiphon's), `navidrome{ok, version, scan, admin}` or `{ok: false, error}` – `admin`, for administrators only: whether the stored admin access is an administrator in Navidrome (`null` = no telling right now; `_admin_known()`, asked once an hour) –, `plugin` (bool: the Navidrome plugin has a key and is in use – a request or a play since the start, or live plays of the last 30 days), `names` (`all`, `hits`, `everything`: the names the server language gives generated playlists – the interface names new ones the same way); for an administrator without a person of their own (the local administrator) also `listener` – the person whose account played the most in the last 30 days (`web._listener()`, `null` if nobody), whom statistics and “Played this week” show first | only `navidrome{ok, version, scan}`, `env{users (own accounts only), auth, webUrl, lastfm}`, `daily`, `instance{docker, others: []}`, `version`, `plugin`, `names`; `steps`/`allSteps` empty |
 | `GET /api/home` | signed in | – | `{"newAlbums", "favNew", "songs", "albums", "artists", "playlists", "personen"}` (numbers, `playlists` = active playlists of all people). Each album carries `fav`: by a favorite band of the signed-in account's person (administrators without one: the family's, otherwise the first person's – `web._default_person()`, `rules.favorite_artists()`); those from the last 45 days come first, `favNew` counts them | `fav` from one's own person |
-| `GET /api/library` | signed in | `refresh=1` reloads the library from Navidrome | Index: `artists[[name, songs, id]]`, `genres`, `albums`, `songs`, `suffix`, `mp3Albums`, `loved`, `played`, `similar`, `untagged`, `autoArtists`, `weltInfo`, `scenes`, `ratingsExact`, `ratingSource`, `deezer` | unfiltered |
-| `GET /api/welt` | signed in | `id` of the music world | `members`, `songs`, `covers`, `artists`, `memberList[{name, id, songs, auto}]`, `similar`, `playlists`, `excluded`, `scene`, `forMe` | `playlists` visible ones only; `forMe` always from one's own account |
+| `GET /api/library` | signed in | `refresh=1` reloads the library from Navidrome | Index: `artists[[name, songs, id]]`, `genres`, `albums`, `songs`, `suffix`, `mp3Albums`, `similar`, `untagged`, `autoArtists`, `weltInfo`, `scenes`, `ratingsExact`, `ratingSource`, `deezer` | unfiltered |
+| `GET /api/welt` | signed in | `id` of the music world | `members`, `songs`, `covers`, `artists`, `memberList[{name, id, songs, auto, inScene}]`, `similar`, `playlists`, `excluded[{name, id, inScene}]`, `scene`, `forMe` | `playlists` visible ones only; `forMe` always from one's own account |
 | `GET /api/welt/neu` | Admin | `id` of the music world | Preview for “Rebuild”: `name`, `icon` (from the scene), `before`, `after` (bands), `dropped`, `added`, `renamed[[old, new]]` – changes nothing; without a scene `400` | – |
-| `GET /api/artist` | signed in | `name` | `name`, `id`, `songs`, `albums`, `genres`, `welten[{id, state}]`, `stile`, `likedBy`, `dislikedBy`, `playlists`, `bio`, `similar`, `plays`, `tags`, `missing` (`[name, value, MusicBrainz ID or ""]`), `sound`, `soundsLike`, `known` (a source of the band knowledge was asked for this band), `scenes`, `rating`, `top` (the five most played songs as song rows, see [below](#songs--listening-in)) | `playlists` only visible active ones; `likedBy`/`dislikedBy` only one's own person; `top` without songs hidden by kid-safe mode |
+| `GET /api/artist` | signed in | `name` | `name`, `id`, `songs`, `albums`, `genres`, `welten[{id, state, inScene}]`, `stile`, `likedBy`, `dislikedBy`, `playlists`, `bio`, `similar`, `plays`, `tags`, `missing` (`[name, value, MusicBrainz ID or ""]`), `sound`, `soundsLike`, `known` (a source of the band knowledge was asked for this band), `scenes`, `rating`, `top` (the five most played songs as song rows, see [below](#songs--listening-in)) | `playlists` only visible active ones; `likedBy`/`dislikedBy` only one's own person; `plays` and the order of `top` from the signed-in account's own song list – without a stored password `plays` is `0` and the average rating decides; `rating` = average stars; `top` without songs hidden by kid-safe mode |
 
 - `env.users` in `/api/status` lists every person's account plus the accounts Deezer sets stars for
   (`web.accounts_ok()`, each name once, case-insensitive); `ok` means “password stored”, `rejected` “stored, but
@@ -325,6 +333,9 @@ don't come through a save (a run, a refresh of the song list, midnight) are noti
   users shows “Your favorites here” from it ([09](09-interface.md#music-world-for-users)).
 - `welten[].state` in `/api/artist`: `manuell` (assigned by hand), `herausgenommen` (taken out), `automatisch`
   (automatic) or `null`.
+- `inScene` in `/api/welt` and `/api/artist`: the scene brings this band into the world by itself
+  (`rules.scene_artists()`) – also if it was added by hand or taken out; always `false` without a scene or `autoScene`.
+  The interface needs it to take a band out or back in for real ([09](09-interface.md#music-worlds-sorted-by-listening)).
 - `sound` in `/api/artist` (`classify.artist_profile()`, `null` without analyzed songs): `{songs, bpm, energy, dance,
   valence, moods, styles}` – medians over the band's songs (merged features; songs without the value don't
   count), the up to three most frequent
@@ -345,12 +356,16 @@ don't come through a save (a run, a refresh of the song list, midnight) are noti
 | `POST /api/preview` | signed in | Body: a playlist definition (fields as in `config.json`), plus optionally `config` (the whole configuration instead of the stored one), `date` (`YYYY-MM-DD`, reference date), `sampleSize` (default 15) | preview; for a smart playlist also `canGrow` – whether albums can join it every week (`fresh.can_grow()`), so the editor offers “Add something new every week” | computed with the server state; from `config` only one's own person counts, the family as stored, other people without `likes`/`dislikes`/`push` (`_preview_config()`); only for their own person and the family's when they may change its playlists (`_guard_preview()`); `together` only as saved for that playlist `id`, otherwise removed |
 | `POST /api/counts` | signed in | Body: `welt`, `person`, `hits`, `minRating`, optional `config` | `{"*": n, "<style-id>": n, …}` – song count per vibe | like `/api/preview` (their own person or the family); only `welt`, `person`, `hits`, `minRating` count, never `together` |
 | `POST /api/snapshot` | own | Body `{"id"}` | `{"name", "count"}` | own playlists only |
-| `POST /api/takeover/preview` | Admin | Body `{"file"}` (handmade `.nsp`) | `{"file", "name", "originalCount", "limit", "mapping"}` | – |
+| `POST /api/takeover/preview` | Admin | Body `{"file"}` (handmade `.nsp`), optional `person` as for `/api/takeover` | `{"file", "name", "originalCount", "limit", "mapping", "kidSafe"}` – `kidSafe`: explicit songs will stay out, because this person has kid-safe mode on | – |
 | `POST /api/takeover` | Admin | Body `{"file", "mode", "person"}`, `mode` = `unveraendert` (default, keeps the original rules) or `baukasten` (maps them to music world × vibe); `person` = the owner – without it the signed-in administrator's own person, otherwise the family, otherwise the first person (`web._default_person()`) | `{"ok": true, "playlist": {…}}` | – |
+| `POST /api/strays/remove` | Admin | Body `{"files"}`: own files that belong to no playlist any more ([04](04-playlists.md#states)); others are left out | `{"ok": true, "count"}` – the next run removes them; `400` while a run writes the playlists | – |
 | `POST /api/mapping` | Admin | Body `{"rules", "name", "person"}` | `{"mapping": null}` or `{"mapping": {…, "count", "describe"}}` | – |
 
 - **Preview** (`rules.preview()`): `name`, `count`, `limit`, `nsp`, `topArtists`, `artistCount`, `covers`, `color`,
-  `sample`, `summary`; for mixes additionally `pool` and `mix: true`.
+  `sample`, `summary`; for mixes additionally `pool` and `mix: true`. `few`: so few songs that the page advises to loosen the
+  selection; `ownerCount` (smart playlists): the count behind it, for rules on plays or favorites from the owner's own
+  song list, `null` if that is not known – with fewer than 15 songs from there for all others too. `count` is `null` (and `sample` empty) for rules taken
+  over unchanged that only Navidrome can evaluate, likewise in `GET /api/playlists`.
 - `config` in `/api/preview` and `/api/counts` (`_preview_config()`): admins compute with the configuration sent
   along, i.e. including changes that haven't been saved yet. Users compute with the stored state;
   from their `config` the server takes only their own person (the fields of `auth.PERSON_FIELDS`, a stored kid-safe
@@ -358,20 +373,20 @@ don't come through a save (a run, a refresh of the song list, midnight) are noti
   counts reveal no preferences or dislikes of others. `_guard_preview()` keeps `together` only as saved for the
   playlist `id` the request names: a user can't put other people into a family mix to query their taste.
 - `state` per playlist: `neu` (new), `aktuell` (up to date), `geändert` (changed), `scan`, `entfernen` (remove),
-  `fehler` (error) – or, for playlists that aren't active, the status itself. `navidrome` is `{id, owner, public, songCount}`
-  or `null`, `cover` `{style, v}` or `null`. Meaning of the states: [04 – Playlists](04-playlists.md).
+  `ruht` (resting until its season), `fehler` (error) – or, for playlists that aren't active, the status itself.
+  `navidrome` is `{id, owner, public, songCount}` or `null`, `cover` `{style, v}` or `null`. Meaning of the states: [04 – Playlists](04-playlists.md).
 - `/api/snapshot` creates a new, fixed playlist in Navidrome with the current selection (via the admin account,
   owner = the person's account; private, the family's public). Empty playlist → `400`.
 - `/api/takeover` changes `config.json` and schedules the auto-apply. Errors: `400` “… is not a handmade playlist
-  (any more)”, and without any person `400` “Please add a person first – every playlist belongs to one.”
+  (any more)”, “The rules of … cannot be read” (damaged, without rules or not readable right now), and without any person `400` “Please add a person first – every playlist belongs to one.”
 
 ## Suggestions
 
 | Endpoint | Access | Parameters | Response | Users |
 |---|---|---|---|---|
-| `GET /api/suggestions` | signed in | optional `person` | list of suggestions (`key`, `kind`, `person`, `group`, `score`, `title`, `name`, `count`, `core` – part of the core set, listed first …) | without `person`: only suggestions they can take – for their own person and, unless only administrators may change the family's playlists (`settings.familyEdit`), for the family (`auth.editable_persons()`); no new music worlds (`kind: scene`), without the ones they hid; with `person`: their own person or the family (otherwise `403`), their own hide list |
+| `GET /api/suggestions` | signed in | optional `person` | list of suggestions (`key`, `kind`, `person`, `group`, `score`, `title`, `name`, `count`, `core` – part of the core set, listed first …) | without `person`: only suggestions they can take – for their own person and, unless only administrators may change the family's playlists (`settings.familyEdit`), for the family (`auth.editable_persons()`); no new music worlds (`kind: scene`) and nothing with other people as members (`playlist.together`), without the ones they hid; with `person`: their own person or the family (otherwise `403`), their own hide list |
 | `GET /api/inbox` | signed in | – | “To review”: list `{key, level, title, text, actions[]}` ([04](04-playlists.md#to-review-inbox)); if another installation's instance has checked in, an `instance` entry comes first | their own, simple list from `user_inbox()` (create profile, preferences, first playlist, store password) without the items they ignored |
-| `GET /api/matrix` | signed in | optional `date` (`YYYY-MM-DD`) | `{"counts": {"<world>\|<style>": n}, "activeSeason": [...]}` | unfiltered |
+| `GET /api/matrix` | signed in | optional `date` (`YYYY-MM-DD`) | `{"counts": {"<world>\|<style>": n}, "activeSeason": [...]}`; `null` = depends on the person (favorites) | unfiltered |
 | `GET /api/missing` | own | optional `person` (default: the account's person; administrators without one: the family, otherwise the first person) | `{"seeds", "missing[{artist, score, because, mbid}]", "sources"}` (`mbid`: the band's MusicBrainz ID for the link to ListenBrainz, may be empty; `sources`: ListenBrainz or Deezer turned on, or a Last.fm key) | own person or the family |
 | `GET /api/taste` | signed in | `person` or `me=1` | `{available, enough, basis, artists, welten, moods, styles, disliked, sound, hasAccount}` – taste from plays, favorites and stars set by hand ([Intelligence](06-intelligence.md#taste-per-account-apptastepy)); `sound`: the [sound taste](06-intelligence.md#sound-taste-appsoundtastepy) is active | own person, the family or own account only |
 | `GET /api/search` | signed in | `q` (at least 2 characters, otherwise everything is empty) | `{songs, styles, moods, instruments, themes, combos, lyrics}` – songs by title, AI music styles with bands, moods with song count and matching sound vibe, AI instruments and themes with song count, combo suggestions as a mix, matches in the lyrics | `combos` with one's own person |
@@ -382,13 +397,15 @@ don't come through a save (a run, a refresh of the song list, midnight) are noti
 name bands that the classification assigned to a music world on its own within the last 14 days
 ([04](04-playlists.md#to-review-inbox)).
 
-**`/api/search` in detail** (`api_search()`; the interface searches bands, playlists, music worlds and people itself):
+**`/api/search` in detail** (`api_search()`; the interface searches bands, playlists, music worlds and people itself).
+Titles and labels are compared as one types them on any keyboard (`scenes.searchable()`, in the interface `searchable()` in
+`lib/format.js`): without capitals, accents and typographic signs – “don't” finds “Don’t”, “deja vu” finds “Déjà vu”.
 
 | Part | Content |
 |---|---|
-| `songs` | up to 8 songs whose title contains `q` (case-insensitive); titles starting with `q` first, then by plays. Per song `{id, title, artist, album, albumId, artistId}` |
+| `songs` | up to 8 songs whose title contains `q`; titles starting with `q` first, then by the account's own plays (only if its song list is in memory, `stats.in_memory()`), then by average rating. Per song `{id, title, artist, album, albumId, artistId}` |
 | `styles` | up to 4 AI music styles whose ID contains `q`, with up to 8 bands in which the style has a strength of at least 0.4: `{style, bands: [{name, id}]}` |
-| `moods` | moods from `audio.MOODS` whose label or key contains `q`: `{id, label, count, stil, stilName}` – `stil` is a sound vibe whose sound filter requires exactly this one mood, otherwise `null` |
+| `moods` | moods from `audio.MOODS` whose label or key contains `q` or that `q` names on its own (“ruhige Musik”, “without vocals”, [04](04-playlists.md#combined-search)): `{id, label, count, stil, stilName}` – `stil` is a sound vibe whose sound filter requires exactly this one mood, otherwise `null` |
 | `instruments` | from 3 characters: up to 4 instruments of the AI whose search word (`ml.INSTRUMENT_WORDS`, in all interface languages, e.g. “Klavier”, “Gitarre”, “strings”), label or ID fits `q`: `{id, label, ids, count}` – `ids` = the instruments searched for together (e.g. all guitars), `count` = songs that clearly contain one of them (strength ≥ 0.2); instruments without songs are left out (`ml.search_instruments()`) |
 | `themes` | from 3 characters: up to 4 themes of the AI whose search word (`ml.THEME_WORDS`, in all interface languages, e.g. „Weihnachten“, „Filmmusik“, „episch“, “dark”), label or ID fits `q`: `{id, label, ids, count}` – `count` = songs in which the AI hears the theme (`ml.THEME_PRESENT`); themes without songs are left out (`ml.search_themes()`). Empty when a music world's name contains `q` (the world wins). If a vibe stands for the theme (the delivered one linked by `ml.THEME_VIBES` or one whose name fits the search word: „Weihnachten“, „Sommer“), also `stil`, `stilName` and as `count` the songs of a mix of that vibe over the whole library (`web._search_themes()`) |
 | `combos` | up to 3 mix suggestions from a recognized mood, music world, vibe, instrument and theme: `{title, playlist, count}` – with an instrument, `playlist.sound.instruments` holds its `ids`, with a theme `playlist.sound.themes` (`_search_combos()`, see [04](04-playlists.md#combined-search)) |
@@ -405,29 +422,31 @@ other indented lines are appended to the previous item. `levels` runs parallel t
 
 | Endpoint | Access | Parameters | Response | Users |
 |---|---|---|---|---|
-| `GET /api/task` | signed in | `since` = last known line number | `{"running", "name", "steps", "step", "pos", "durations", "elapsed", "progress", "results", "startedAt", "finishedAt", "lines[{n, t, text}]", "auto": {"due", "waiting"}, "config"}` – `config`: the revision of the [configuration](#configuration); `startedAt` (Unix time) tells one run from the next; `pos` the index of the step at work (a step can come twice), `durations` seconds per step (`null`: not run yet), `elapsed` seconds since the start, `progress` the part at work `{part, done, total, elapsed, left, until}` (see below) – all three `null` without a run | `lines` empty |
-| `POST /api/task` | Admin (function) | Body: `steps` (default: the steps of “Update everything”), optional `deezer_mode` (`new`, `missing`, `full`, `recalc`), `dry_run`, `full_scan`, `overwrite_manual`, `lyrics_all`, `lyrics_full`, `analyse_full` | run status like `GET /api/task` | `403` |
+| `GET /api/task` | signed in | `since` = last known line number | `{"running", "name", "steps", "step", "pos", "durations", "elapsed", "progress", "results", "again", "startedAt", "finishedAt", "logId", "lines[{n, t, text}]", "auto": {"due", "waiting"}, "config"}` – `config`: the revision of the [configuration](#configuration); `startedAt` (Unix time) tells one run from the next; `again`: the run failed and another try follows by itself; `logId` changes with every start of Tuttiphon – the line numbers then count from 1 again; `pos` the index of the step at work (a step can come twice), `durations` seconds per step (`null`: not run yet), `elapsed` seconds since the start, `progress` the part at work `{part, done, total, elapsed, left, until}` (see below) – all three `null` without a run | `lines` empty |
+| `POST /api/task` | Admin (function) | Body: `steps` (default: the steps of “Update everything”), optional `deezer_mode` (`new`, `missing`, `full`, `recalc`, `refresh`), `dry_run`, `full_scan`, `overwrite_manual`, `lyrics_all`, `lyrics_full`, `analyse_full` | run status like `GET /api/task` | `403` |
 | `POST /api/task/cancel` | Admin | – | `{"ok": true}` | – |
 | `POST /api/apply/now` | signed in (deliberately open to everyone: this is how users apply their own changes) | – | run status | `lines` empty |
 | `GET /api/history` | Admin | – | up to 60 runs `{start, end, name, steps, results, summary, log, dryRun}` | – |
 | `GET /api/log` | Admin | `file` = name of a log file from the history | `{"file", "text"}` (the last 400,000 characters) | – |
 
-- `POST /api/task` cancels a scheduled auto-apply before starting. `/api/apply/now` starts the steps
+- `POST /api/task` cancels a scheduled auto-apply once a run with `playlists` and `scan` has started (not a dry run); any
+  other run and a refused start leave it alone. `/api/apply/now` starts the steps
   `playlists` + `scan` (“Apply playlists in Navidrome”). If a run is in progress whose remaining steps can all be
   paused (`flac`, `lyrics`, `cover`, `analyse`, `deezer`), it briefly halts that run with `RUNNER.pause_for()`: the response is
   then the status of the still running, now pausing run; the apply starts right after it, and then
   the paused run continues as “… (continued)” ([05](05-maintenance.md#short-pause-for-an-apply-pause_for)).
   It cancels the auto-apply only once the run has actually started or the pause is queued – if the
   start fails (run can't be paused, another instance), the auto-apply stays scheduled. `/api/task/cancel` stops the current run including
-  its subprocesses and cancels the auto-apply; a night analysis does not start again this night, not even after a restart.
+  its subprocesses, drops the rest of a run paused for an apply and cancels the auto-apply; a night analysis does not start again this night, not even after a restart.
 - `progress` (`app/progress.py`): `part` is an id the interface names – `maintenance`, `flac`, `lyrics`, `cover`,
   `bands`, `lastfm`, `audio`, `ml`, `loudness`, `classify`, `fingerprints`, `learn`, `playlists`, `scan`, `sync`,
   `lyricsindex`, `selfcheck`, `deezer`; `done` and `total` items (`total` `null` where it is not known, e.g. the scan:
   `done` = files read so far); `left` seconds still to go at the pace so far – only after 20 s and 3 items, at most
   until `until` (Unix time by which the part stops at the latest: time limit or night window), otherwise `null`.
 - `deezer_mode` `missing` rates only songs that weren't found so far; without `deezer_mode` the setting
-  `settings.deezer.pipelineMode` applies (where `missing` is called “new + not found”).
-- Errors: unknown steps or Deezer mode → `400`; something is already running → `400 "A task is already running."`;
+  `settings.deezer.pipelineMode` applies (where `missing` is called “new + not found”). `refresh` is the nightly batch
+  ([modes](05-maintenance.md#modes)); the interface has no button for it.
+- Errors: unknown steps or Deezer mode, no step chosen for “Update everything” → `400`; something is already running → `400 "A task is already running."`;
   another instance (PC or Docker) is working right now → `400` “Another Tuttiphon instance (PC or Docker) is working
   right now – please try again later.” – then nothing has started and there is no history entry;
   `/api/log` with a name outside the log folder → `400 "Log not found"`.
@@ -446,9 +465,11 @@ other indented lines are appended to the previous item. `levels` runs parallel t
   person (`web._default_person()`). Users may ask for their own person and the family (`_own_person()`, otherwise
   `403`). A user without a person yet and without `person` → `400` (“Unknown person”).
 - Both need the Navidrome password of the person's account (the family's is stored when it is set up); otherwise
-  `400` “No password is stored for ‘…’ …”. Unknown person or period → `400`.
-- `/api/rueckblick` first records the current play counts if the last snapshot is older than 30 minutes. Background:
-  [06 – Intelligence](06-intelligence.md). `weekdays`: plays per weekday, Monday first (listening days). For `jahr`
+  `400` “No password is stored for ‘…’ …” with `"code": "no-password"` (the pages then offer to store one). If
+  Navidrome refuses the stored one, users read “The password stored for ‘…’ no longer works …”, administrators
+  Navidrome's error. Unknown person or period → `400`.
+- `/api/rueckblick` first records the current play counts if the last snapshot is older than 30 minutes (`lastSnapshot`:
+  with the offset of the server's time zone). Background: [06 – Intelligence](06-intelligence.md). `weekdays`: plays per weekday, Monday first (listening days). For `jahr`
   `hours`: plays per hour of the day 0–23 in the year (`listenclock.year_hours()` – the hours kept per day plus the
   moments of the days not kept yet; without a stored password only the plugin's plays) – the year story `#/jahr`
   shows both.
@@ -456,7 +477,11 @@ other indented lines are appended to the previous item. `levels` runs parallel t
   to 50 of the most played songs of the period as a fixed playlist in Navidrome, in the person's account – private,
   for the family public (`playlists.save_fixed()`); users for their own person and the family's when they may change
   its playlists (`_own_person(…, write=True)`): “<prefix>Recap 09/14–10/13/2026” or “<prefix>Recap 2026” →
-  `{name, count}`. Nothing played → `400 "Nothing has been played in this period yet."`
+  `{name, count}`. Nothing played → `400 "Nothing has been played in this period yet."` With kid-safe mode on for the
+  person, explicit songs stay out, whoever keeps it (`rules.rude()`); nothing left → `400 "Kid-safe mode leaves out all
+  songs played in this period."` That account already has a playlist of
+  this name → `400 "“…” already exists in Navidrome."` (`save_fixed(…, once=True)`, one at a time). If handing it over to the
+  account fails, the playlist just created is deleted again.
 
 ## Settings & credentials
 
@@ -465,22 +490,22 @@ All endpoints in this section are admin-only – except `POST /api/notify/test` 
 | Endpoint | Parameters | Response |
 |---|---|---|
 | `PUT /api/env` | Body `{"<KEY>": "value" \| null}` | `{"ok": true}` |
-| `POST /api/env/test` | Body optional `url`, `user`, `password` (if missing: the stored values; a stored password only together with the stored `NAV_URL`) | `{"ok": true, "version"}` or `{"ok": false, "error"}` |
+| `POST /api/env/test` | Body optional `url`, `user`, `password`, `admin` (if missing: the stored values; a stored password only together with the stored `NAV_URL`) | `{"ok": true, "version"}` or `{"ok": false, "error"}` |
 | `POST /api/paths/check` | Body `{"music", "playlists", "archive"}` (proposed locations) | per folder `{path, source, exists, writable}`, for `playlists` and `archive` additionally `insideMusic`; an archive that is the music folder or inside it → 400 with `error` |
 | `POST /api/lastfm/test` | Body optional `key` (otherwise the stored key) | `{"ok": true, "tags"}` or `{"ok": false, "error"}` |
-| `GET /api/users` | – | `[{name, admin, fullName}]` of the Navidrome accounts; Navidrome unreachable → `400 {"error"}` |
-| `GET /api/accounts` | – | `[{name, fullName, navidromeAdmin, role, override, lastLogin, person, family, passwordStored, passwordRejected}]` – `person`: the id of the account's person or `null` (`auth.own_person()`), `family`: it is the family's account (its role is always `none`) |
+| `GET /api/users` | – | `[{name, admin, fullName}]` of the Navidrome accounts; Navidrome unreachable or without an answer for 15 s → `400 {"error"}` |
+| `GET /api/accounts` | – | `[{name, fullName, navidromeAdmin, role, override, lastLogin, person, family, passwordStored, passwordRejected}]` – `person`: the id of the account's person or `null` (`auth.own_person()`), `family`: it is the family's account (its role is always `none`); `lastLogin`: with the offset of the server's time zone; without an answer from Navidrome within 15 s the accounts last known |
 | `POST /api/family` | Body `{"name"?, "account"?}` – or `{"name"?, "account", "existing": true, "password"?}` for an account Navidrome already has | `{"person", "account", "password"}` – sets up the family (see below); with `existing` without `"password"` |
 | `PUT /api/accounts` | Body `{"user", "role"}`, `role` = `admin`, `user`, `none` or `null` (remove the override) | `{"ok": true}` |
 | `POST /api/admin-password` | Body `{"current", "password"}` – `current` only needed once a password is set | `{"ok": true}`, for the local administrator itself (and on the PC without sign-in) with `Set-Cookie: tuttiphon=…` – see below |
 | `GET /api/intel` | – | `{"bands", "lastfm", "audio", "ml", "classify", "stile", "moods", "fingerprints"}` – status of the similar bands and tags, Last.fm, sound analysis, AI sound analysis, classification and audio fingerprints (see below) |
-| `GET /api/opus/info` | `refresh=1` searches anew instead of using the cache | `{"ffmpeg", "aac", "musicDir", "archiveDir", "pending", "sample"}` – `aac`: whether mutagen is available (needed for AAC) or with `error` |
+| `GET /api/opus/info` | `refresh=1` searches anew instead of using the cache | `{"ffmpeg", "aac", "musicDir", "archiveDir", "pending", "sample", "loudness"}` – `aac`: whether mutagen is available (needed for AAC); `loudness` `{available, why, songs, measured, written, external}`: whether evening out loudness is possible (otherwise the reason `why`) and how many songs are measured, carry Tuttiphon's values or already had values of their own. If the music folder cannot be read or is missing, `error` instead of `pending` and `sample` |
 | `GET /api/lyrics/stats` | – | summary of the last lyrics run plus `lastRun`, `backlog` |
 | `GET /api/deezer/ranks` | – | `{"bucket", "counts", "notFound", "total", "perNight", "listenbrainz", "defaults"}` – rank distribution for the star levels (`deezer.rank_histogram()`: songs per 10,000 ranks, not found on Deezer, all checked songs, songs the nightly refresh checks again, songs with a rank from ListenBrainz) |
-| `GET /api/backups` | – | `{"enabled", "keep", "dir", "path", "exists", "writable", "items": [{name, size, time}], "last"}` – built-in backup |
-| `POST /api/backups/now` | – | `{"name", "size", "files"}` – back up now |
+| `GET /api/backups` | – | `{"enabled", "keep", "dir", "path", "exists", "writable", "items": [{name, size, time}], "last"}` – built-in backup; `time` with the offset of the server's time zone; `last` (= the first item) also has `skipped`, the names of what could not be read for it |
+| `POST /api/backups/now` | – | `{"name", "size", "files", "skipped"}` – back up now |
 | `GET /api/backups/file` | `name` (only `tuttiphon-sicherung-…zip` from the backup folder) | the ZIP file as a download (`Content-Disposition: attachment`); unknown name → `400` |
-| `GET /api/kinderschutz` | – | `{"index": {songs, running, error}, "songs": [{id, title, artist, album, artistId, allowed, words}], "persons": [names with kid-safe mode]}` – all songs detected as explicit, including allowed ones; `words` = the words found `[[word, count], …]` (most frequent first, at most 3, `liedtext.rude_words()`) |
+| `GET /api/kinderschutz` | `status` (`1`: only `index`, while lyrics are being read in) | `{"index": {songs, running, error}, "songs": [{id, title, artist, album, artistId, allowed, words}], "persons": [names with kid-safe mode]}` – all songs detected as explicit, including allowed ones; `words` = the words found `[[word, count], …]` (most frequent first, at most 3, `liedtext.rude_words()`) |
 | `POST /api/liedtexte/update` | – | `{"ok": true}` – read lyrics in the background (`liedtext.update_soon()`) |
 | `GET /api/pflege` | – | `{"songs", "albums", "checks": [{id, title, text, count, items: [{artist, artistId, album, albumId, title, detail}]}], "fingerprints"}` – check the library (`pflege.report()`), up to 60 entries per check. The check `aufnahme` (same recording twice, only after a comparison) also has `level: "info"`, `progress: {done, total}` and per item `similarity` and `copies: [{id, title, artist, album, albumId, format, bitRate, duration, path}]` ([06](06-intelligence.md#check-library-apppflegepy)); `fingerprints` = `fingerprint.stats()` as in `/api/intel` |
 | `POST /api/notify/test` | Body optional `topic`; with `person` for that person's topic | `{"ok": true}` or `{"ok": false, "error"}` – test message via ntfy |
@@ -505,7 +530,11 @@ All endpoints in this section are admin-only – except `POST /api/notify/test` 
 - `POST /api/env/test`: the address must start with `http://` or `https://`. If it differs from the
   stored `NAV_URL` and `password` is missing, the server responds `{"ok": false, "error": "For a new address, please
   enter the password as well."}` – stored passwords are only sent to the configured address. Without `user`,
-  `NAV_ADMIN_USER` applies.
+  `NAV_ADMIN_USER` applies. With `url` (the connection form) it also signs in to Navidrome's own API: an address that
+  redirects (`error` names the target) or a proxy that lets only `/rest` through is no working connection. With
+  `admin: true` (also the connection form) the account has to be an administrator in Navidrome – everyone may ping, but
+  scans, the accounts and the owners of playlists need one: `error` “The account “…” is not an administrator in
+  Navidrome.” Without both (people's passwords) only the Subsonic `ping` – it does not count towards Navidrome's sign-in limit.
 - `PUT /api/accounts`: for one's own account the server refuses with `400` to set the role to `user`/`none` and –
   if the account is not an administrator in Navidrome – to remove the override (`role: null`); both would cost the
   account its own admin role. Unknown role → `400`. The role `none` additionally ends all sessions of the account
@@ -515,23 +544,26 @@ All endpoints in this section are admin-only – except `POST /api/notify/test` 
   double click never creates two accounts. `400` “There already is a family.” if there is one. `name`: spaces
   collapsed, at most 60 characters, default “Family” in the server language (`config.FAMILY_NAME`). `account`:
   default the slug of the name (`config.slug()`); it must be 2–40 letters, digits, `.`, `-`, `_` (`FAMILY_ACCOUNT`) –
-  otherwise `400` “Please choose an account name of 2 to 40 letters …” –, and no person may use it yet (`400` ““…”
-  already belongs to a person – please choose another name.”). Before creating anything, the server reads Navidrome's
+  otherwise `400` “Please choose an account name of 2 to 40 letters …” –, and no person may use it – or the same key for
+  the stored password (`config.pass_key()`) – yet (`400` ““…” already belongs to a person – please choose another
+  name.”). If that key comes from the environment, it would win over the new password: `400` “NAV_PASS_… is set in
+  docker-compose.yaml or as an environment variable – please choose another account name.” Before creating anything, the server reads Navidrome's
   accounts (`NativeApi.users()`) and refuses (`400` “Navidrome already has an account “…” – please choose another
-  name.”) a name Navidrome already has (case-insensitive), a name whose key for the stored password
-  (`config.pass_key()`) is the same as an existing account's (“anna.lena” and “anna-lena” would share
-  `NAV_PASS_ANNA_LENA`), and a name whose key is already in `.env`; if the list can't be read, `400` “Navidrome could
-  not create the account: …”. Tuttiphon then creates the account as the Navidrome administrator
+  name.”) a name Navidrome already has (case-insensitive) and a name whose key is the same as an existing account's
+  (“anna.lena” and “anna-lena” would share `NAV_PASS_ANNA_LENA`); if the list can't be read, `400` “Navidrome could
+  not create the account: …”. A password left in `.env` by an account that is gone, e.g. an earlier family's, is
+  replaced. Tuttiphon then creates the account as the Navidrome administrator
   (`NativeApi.create_user()`: `POST /api/user` with `userName`, `name`, a random `password` from
   `secrets.token_urlsafe(18)`, `isAdmin: false`); errors `400` “Navidrome could not create the account: …”. The
-  password goes to `.env` as `NAV_PASS_<ACCOUNT>` (so its stars, plays and recap work like any account's), the account
-  list is reloaded, and the entry is added inside `update_config()`, which checks once more that there is no family
-  yet (set up in another tab in between → `400` “There already is a family.”): id `familie` (`familie-2` … if taken),
+  password goes to `.env` as `NAV_PASS_<ACCOUNT>` (so its stars, plays and recap work like any account's) before that: if
+  only Navidrome's answer gets lost, the account is found in its list with this password and the setup carries on
+  (`_created_anyway()`); if it is not there, the key is removed again; if there is no telling, it stays, so that taking the
+  account over (`existing`, below) works without the password. The account list is reloaded, and the entry is added
+  inside `update_config()`, which checks once more that there is no family yet (set up in another tab in between → `400`
+  “There already is a family.”): id `familie` (`familie-2` … if taken),
   `user` = the account, `family: true`, `prefix: ""`, `icon: "i:home"`, `clean: true`, empty likes and dislikes; a
-  list in `settings.deezer.users` gets the account. The server log says “Family set up: Navidrome account …”. If
-  `deezer` is part of “Update everything” (`tasks.pipeline()`), a Deezer run (`deezer_mode: "new"`) gives the new
-  account the stars of the songs rated before (`deezer._catch_up()`; while a task runs, the next Deezer run does
-  it). Only this answer carries the password – shown once, for shared devices; nobody signs in
+  list in `settings.deezer.users` gets the account. The server log says “Family set up: Navidrome account …”. Its stars
+  follow by themselves ([Maintenance](05-maintenance.md#accounts-for-the-stars)). Only this answer carries the password – shown once, for shared devices; nobody signs in
   to Tuttiphon with it.
   With `"existing": true` the family takes an account Navidrome already has (`_family_existing()`, e.g. the one in the
   car) instead: no `FAMILY_ACCOUNT` check and no `create_user()`. The account must be in `NativeApi.users()` (`400`
@@ -594,13 +626,14 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
 | `POST /api/song/journey/keep` | own | body `from`, `to` | `{name, count}` – the same journey as a fixed playlist in Navidrome |
 | `GET /api/sound/catalog` | signed in | – | `{"available", "instruments": [{id, label, songs}], "themesAvailable", "themes": [{id, label, songs}]}` – the 40 instruments of the AI with label in the page's language and the number of songs of the library that clearly contain them, the same for the nine offered themes (songs in which the AI hears the theme); `available` / `themesAvailable` = the AI has recognized instruments / themes at all (`ml.sound_catalog()`) |
 | `GET /api/soundmap` | signed in (filtered) | – | the sound map: `{"state": "ready", "scale", "points": {id, x, y, band, title, world}, "bands", "worlds": [{id, name, icon}], "building"}` – otherwise `{"state": "preparing" \| "none" \| "few", "analysed", "needed"}` |
-| `GET /api/soundmap/heard` | signed in | – | `{"ids": [song ID …]}` – the songs the account's person has played; `null` without a person of one's own or when Navidrome can't be read |
+| `GET /api/soundmap/heard` | signed in | – | `{"ids": [song ID …]}` – the songs the account's person has played; `null` without a person of one's own. When the plays can't be read (Navidrome away, no stored password) → `400` with the reason |
 | `POST /api/soundmap/area` | signed in (filtered) | body `ids` (the marked songs) | `{"like": [{id, title, artist}], "area": [band …], "songs", "bands"}` – the examples of a mix from this area and its biggest bands |
 | `GET /api/stream` | signed in | `id`, `f=mp3` for browsers without Opus | audio from Navidrome (`stream`), otherwise `400` |
 
 - **Song row** (`Library.describe()` + `rules._with_sound()`, also in `sample` of `/api/playlist`/`/api/preview` and
   `top` of `/api/artist`): `id`, `title`, `artist`, `artistId`, `album`, `year`, `cover`, `duration`, `genres`,
-  `rating` and – if analyzed – `bpm`, `energy`, `moods`.
+  `rating` (the account's own stars when the row comes from its own song list, the average stars from the shared one) and – if
+  analyzed – `bpm`, `energy`, `moods`.
 - `/api/song`: `synced` are the lines of synced lyrics `[[ms, text], …]` (from 3 lines on) from Navidrome's
   `getLyricsBySongId` – from the `.lrc` next to the file or embedded –, otherwise `null`; without a lyrics index,
   `lyrics` comes from there.
@@ -618,8 +651,8 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
   with sound vectors – bands that sound alike), with one's own person (`_default_person()` – the account's person, administrators without one the family's, otherwise the first person's: dislikes, kid-safe mode),
   without a minimum rating; ordered by `classify.rank_like()`: with sound vectors mainly by sound similarity to the
   song (songs without a vector after those that sound alike), plus arousal, mood and tempo, some randomness; at most
-  3 songs by the band itself and 2 per other band, then shuffled. No playlist is created; “Keep as radio mix” in the
-  interface creates one.
+  3 songs by the band itself and 2 per other band, then shuffled. No playlist is created; “Keep as mix” in the
+  interface creates a mix from this example song ([Interface](09-interface.md)).
 - `/api/song/journey` (“Sound journey”): `JOURNEY_SONGS` = 25 songs from `from` to `to` – the plugin's path
   (`sonic.path()`, see [Intelligence](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)), but in the view of
   one's own person (`_default_person()`, `who`): their dislikes, kid-safe mode only as their own profile says
@@ -629,12 +662,12 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
   vectors are) and saves it as a fixed playlist in Navidrome, in the account's person's name – private, for the
   family public (`playlists.save_fixed()`, `_own_person(…, write=True)` as with the recap):
   “<prefix>Sound journey: <start> → <end>”, comment “From “…” by … to “…” by …, step by step in sound (Tuttiphon)”.
-  A playlist of that name in Navidrome already → `400`; an account without a person → `400 "Unknown person"`.
+  A playlist of that name in this account already → `400`; an account without a person → `400 "Unknown person"`.
 - `/api/soundmap` ([Intelligence](06-intelligence.md#sound-map-appsoundmappy)): columns instead of one object per song
   – `points.band` is an index into `bands` (the main artist), `points.world` into `worlds` (the first music world in
   their order that holds the band, `-1` none). Coordinates 0 … `scale`. It starts building a map if none is there or
   one is due (`soundmap.prepare()`) and answers `"preparing"` until the first is done (the page asks again);
-  `"none"`: no songs analysed by the AI, `"few"`: fewer than `needed`. Songs kid-safe mode hides from the account's
+  `"none"`: no songs analyzed by the AI, `"few"`: fewer than `needed`. Songs kid-safe mode hides from the account's
   person are left out.
 - `POST /api/soundmap/area` (“Keep as mix” on the sound map): splits the marked songs (at most 100,000, unknown ids
   and songs kid-safe mode hides left out) into areas by sound – one per 25 songs (`MAP_PER_EXAMPLE`), 1 …
@@ -645,6 +678,7 @@ Each device registers itself (`lib/push.js`); the signed-in account always appli
 - `/api/stream`: fetches the audio via the admin account (`Navidrome.stream()`) and passes it through in chunks – the
   credentials stay on the server. The default is the original file (`format=raw`) with `Range` passed through
   (response `206` with `Content-Range`, seeking works); with `f=mp3` Navidrome transcodes to MP3 at 192 kbit/s (no seeking).
+  The browser cannot fetch the rest of that form later, so a paused song may stand still for 15 minutes (`PAUSE`).
   Navidrome doesn't count this as a play – statistics, recap and taste stay untouched.
 - Song IDs must match `^[A-Za-z0-9_-]{1,64}$` and be in the song list, otherwise `400 "This song no longer
   exists."`. **Kid-safe mode:** if the account's person has it on, all three respond with `403` for songs with
@@ -687,18 +721,20 @@ Song ids are Navidrome's; what may come and how it is chosen: [Intelligence](06-
 
 | Endpoint | Parameters | Response |
 |---|---|---|
-| `GET /api/sonic/similar` | `id` (song), `count` (1–200, default 50) | `{"songs": [{"id", "title", "artist", "album", "durationMs", "similarity"}], "ms"}` – songs that sound like it (Instant Mix, song radio, `getSonicSimilarTracks`) |
-| `GET /api/sonic/artist` | `id` (artist) or `name`, `count` | `{"songs": …}` – artist radio |
-| `GET /api/sonic/album` | `id` (album) or `name` + `artist`, `count` | `{"songs": …}` – songs like the album, not from it |
-| `GET /api/sonic/artists` | `id` or `name`, `count` (default 20) | `{"artists": [{"id", "name"}], "ms"}` – similar bands, never the band itself |
-| `GET /api/sonic/path` | `from`, `to` (songs), `count` (2–200, default 25) | `{"songs": …}` – both ends included (`findSonicPath`); empty without sound vectors for both |
+| `GET /api/sonic/similar` | `id` (song), `count` (1–500, default 50), `user`? | `{"songs": [{"id", "title", "artist", "album", "durationMs", "similarity"}], "ms"}` – songs that sound like it (Instant Mix, song radio, `getSonicSimilarTracks`) |
+| `GET /api/sonic/artist` | `id` (artist) or `name`, `count`, `user`? | `{"songs": …}` – artist radio |
+| `GET /api/sonic/album` | `id` (album) or `name` + `artist`, `count`, `user`? | `{"songs": …}` – songs like the album, not from it |
+| `GET /api/sonic/artists` | `id` or `name`, `count` (1–200, default 20) | `{"artists": [{"id", "name"}], "ms"}` – similar bands, never the band itself |
+| `GET /api/sonic/path` | `from`, `to` (songs), `count` (2–200, default 25) | `{"songs": …}` – both ends included (`findSonicPath`); without any sound for one of the two songs the first half comes from the similar songs of the start, the second from those of the end; empty only when one of the two songs is unknown |
 
-Unknown song or band: an empty list. Another `<what>`: `400`.
+`user`: the account asking (Navidrome says it from 0.65 on, not with its `sonicSimilarity` questions) – the answer is then
+for its person, or for the family if no person has the account or it is blocked. Without it Tuttiphon recognizes the one
+listening from the plays. Unknown song or band: an empty list. Another `<what>`: `400`.
 
 `POST /api/sonic/listen` (the plugin as Navidrome's scrobbler, no `X-Tuttiphon` header needed – the key is the
 protection): body `{"event": "start" | "play" | "report", "user", "id", "time"?, "position"?, "state"?, "player"?,
-"duration"?}` – `time` (Unix seconds) only for `play` (when the song started; older than 120 days or more than an hour
-ahead: `{"ok": false}`), otherwise the time of arrival; `position` and `duration` (the song's length) in seconds
+"duration"?}` – `time` (Unix seconds) only for `play` (when the song started or, depending on the player, ended; older
+than 120 days or more than an hour ahead: `{"ok": false}`), otherwise the time of arrival; `position` and `duration` (the song's length) in seconds
 (0–86,400), `state` one of `starting`, `playing`, `paused`, `stopped`, `expired`. `{"ok": true}` – the same play once
 more (Navidrome retrying) is kept once; `{"ok": false}` and nothing kept for an account without a person in Tuttiphon
 or blocked by an administrator (`accounts.<account>.role: "none"`, `listen.allowed()` – the family's account, which can
@@ -708,7 +744,7 @@ an empty, unprintable or longer than 100 characters user, an empty song: `400`; 
 
 | Endpoint | Access | Parameters | Response |
 |---|---|---|---|
-| `GET /api/plugin` | admin | – | `{"key": bool, "keyAt", "lastCall", "calls", "lastFor", "lastForAt", "lastGuess", "vectors", "live": {"lastEvent", "events", "accounts"}, "queue": [{"name", "songs", "heard"}], "file": bool, "version"}` – `lastCall`/`calls` and `live` since Tuttiphon started (memory only; times with time zone), `lastFor`: the name of the person the last answer with similar songs was for – the family's name when it was unclear who listens, `null` when it was unclear and there is no family (an answer for everyone), `lastForAt`: when (other requests – covers, biographies – are for nobody), `lastGuess`: that person was a guess from the plays, `queue`: per person with at least 100 songs from the smart queue in the last eight weeks the share not skipped (0–1; worked out in the background, at first empty), `file`: the plugin file is part of this installation |
+| `GET /api/plugin` | admin | – | `{"key": bool, "keyAt", "lastCall", "calls", "lastFor", "lastForAt", "lastGuess", "vectors", "live": {"lastEvent", "events", "accounts"}, "queue": [{"name", "songs", "heard"}], "file": bool, "version"}` – `lastCall`/`calls` and `live` since Tuttiphon started (memory only; times with time zone), `lastFor`: the name of the person the last answer with similar songs was for – the family's name when it was unclear who asks, `null` when it was unclear and there is no family (an answer for everyone), `lastForAt`: when (other requests – covers, biographies – are for nobody), `lastGuess`: that person was a guess from the plays, `queue`: per person with at least 100 songs from the smart queue in the last eight weeks the share not skipped (0–1; worked out in the background, at first empty), `file`: the plugin file is part of this installation |
 | `POST /api/plugin/key` | admin | `{}` | `{"key": "tp_…"}` – a new key, shown once (only its SHA-256 is stored in `state/plugin_key.json`); the old one stops working |
 | `POST /api/plugin/key/remove` | admin | `{}` | `{"ok": true}` |
 | `GET /plugin/tuttiphon.ndp` | admin | – | the plugin as a download (`application/octet-stream` – with `application/zip` browsers save it as `tuttiphon.ndp.zip`; it is a zip inside all the same, as every `.ndp`); `404` if this installation has none |

@@ -106,8 +106,8 @@ export default {
     'Audiovingerafdrukken maken',
   'Independent of the AI sound analysis. About 3 KB per song – not part of the backup, they renew themselves.':
     'Onafhankelijk van de AI-klankanalyse. Ongeveer 3 KB per nummer – geen deel van de back-up, ze vernieuwen zichzelf.',
-  '{label}: {n} songs':
-    '{label}: {n} nummers',
+  '{label}: {songs}':
+    '{label}: {songs}',
   'Tempo: mostly between {low} and {high} BPM, median {median}.':
     'Tempo: meestal tussen {low} en {high} BPM, mediaan {median}.',
   'Turn on sound analysis':
@@ -283,8 +283,16 @@ export default {
     'Rondleiding starten',
   'Hidden items':
     'Verborgen items',
-  '{suggestions} suggestions · {tips} tips are hidden. Suggestions come back on their own after half a year.':
-    '{suggestions} suggesties · {tips} tips zijn verborgen. Suggesties komen na een half jaar vanzelf terug.',
+  '{suggestions} · {tips} are hidden. Suggestions come back on their own after half a year.':
+    '{suggestions} · {tips} zijn verborgen. Suggesties komen na een half jaar vanzelf terug.',
+  'suggestion':
+    'suggestie',
+  'suggestions':
+    'suggesties',
+  'tip':
+    'tip',
+  'tips':
+    'tips',
   'show again':
     'weer tonen',
   'Open, free lyrics database – fast, synced lyrics and plain text.':
@@ -345,8 +353,8 @@ export default {
     'dagen later',
   'Simultaneous requests':
     'Gelijktijdige verzoeken',
-  'LRCLIB is a community project – better go easy.':
-    'LRCLIB is een gemeenschapsproject – doe het dus rustig aan.',
+  'Applies to NetEase. LRCLIB is always asked for one song at a time.':
+    'Geldt voor NetEase. LRCLIB wordt altijd voor één nummer tegelijk bevraagd.',
   'Cleanup':
     'Opruimen',
   'Delete duplicate lyrics':
@@ -359,10 +367,14 @@ export default {
     'Ook recente missers opnieuw proberen',
   '“Search all missing now” runs without a time limit and can be stopped at any time. For the lyrics to appear in Navidrome, a scan is needed afterwards. With “Update everything” this happens automatically.':
     '“Nu alle ontbrekende zoeken” draait zonder tijdslimiet en kan altijd worden gestopt. Om de songteksten in Navidrome te laten verschijnen, is daarna een scan nodig. Met “Alles bijwerken” gebeurt dat automatisch.',
-  '{band}: {songs} blocked again':
-    '{band}: {songs} weer geblokkeerd',
-  '{band}: {songs} allowed':
-    '{band}: {songs} toegestaan',
+  '{band}: {n} song blocked again':
+    '{band}: {n} nummer weer geblokkeerd',
+  '{band}: {n} songs blocked again':
+    '{band}: {n} nummers weer geblokkeerd',
+  '{band}: {n} song allowed':
+    '{band}: {n} nummer toegestaan',
+  '{band}: {n} songs allowed':
+    '{band}: {n} nummers toegestaan',
   'Lyrics are being read in the background':
     'Songteksten worden op de achtergrond ingelezen',
   'Lyrics search & kid-safe mode':
@@ -403,8 +415,8 @@ export default {
     'Toegestaan',
   '{shown} of {songs} · {bands}':
     '{shown} van {songs} · {bands}',
-  '{songs} by {bands} · {allowed} allowed':
-    '{songs} van {bands} · {allowed} toegestaan',
+  '{songs} by {bands} · {n} allowed':
+    '{songs} van {bands} · {n} toegestaan',
   'Nothing found.':
     'Niets gevonden.',
   ' · {n} allowed':
@@ -443,8 +455,12 @@ export default {
     'Deezer kent voor bijna elk nummer een populariteitsrang van 0 tot ongeveer 1 miljoen – hoe hoger, hoe populairder. Tuttiphon maakt daar sterren van – en “Alleen de hits” neemt de nummers met de meeste sterren.',
   '{stars} from rank':
     '{stars} vanaf rang',
-  '{k} stars: {n} songs · {pct}%':
-    '{k} sterren: {n} nummers · {pct}%',
+  '{stars}: {songs} · {pct}%':
+    '{stars}: {songs} · {pct}%',
+  'star':
+    'ster',
+  'stars':
+    'sterren',
   'no stars':
     'geen sterren',
   'This is how {n} songs with a known Deezer rank are distributed; {missing} were not found on Deezer.':
@@ -453,6 +469,8 @@ export default {
     'Zo zijn {n} nummers met een bekende Deezer-rang verdeeld.',
   '{n} of them were rated by their ListenBrainz listeners.':
     'Daarvan zijn er {n} beoordeeld op basis van hun luisteraars op ListenBrainz.',
+  '{n} of them was rated by its ListenBrainz listeners.':
+    'Daarvan is er {n} beoordeeld op basis van de luisteraars op ListenBrainz.',
   'Defaults':
     'Standaardwaarden',
   'Recalculate stars now':
@@ -509,6 +527,8 @@ export default {
     'Toch opslaan?',
   'The connection does not work with these details right now.':
     'De verbinding werkt op dit moment niet met deze gegevens.',
+  'Please enter the server address and the admin user.':
+    'Voer het serveradres en de beheerdersgebruiker in.',
   'Connection saved ✓':
     'Verbinding opgeslagen ✓',
   'Connection':
@@ -611,6 +631,8 @@ export default {
     'nog niemand',
   'Protected topics on your own server: enter an access token as NTFY_TOKEN in the .env or in docker-compose.':
     'Beveiligde topics op je eigen server: voer een toegangstoken in als NTFY_TOKEN in de .env of in docker-compose.',
+  ' It is only sent to an address with https://.':
+    ' Het wordt alleen naar een adres met https:// gestuurd.',
   ' A token is stored.':
     ' Er is een token opgeslagen.',
   'What to notify about?':
@@ -621,8 +643,8 @@ export default {
     'Het wachtwoord van de lokale beheerder wijzig je onder Instellingen → Gebruikers & rechten.',
   'New for you this week':
     'Deze week nieuw voor jou',
-  'On Mondays to the person, if they have “Discovered for you” or “Album of the week”.':
-    'Op maandag naar de persoon, als die “Ontdekt voor jou” of “Album van de week” heeft.',
+  'On Mondays to the person, if they have “Discovered for you”, “Album of the week” or “Mixtape of the week”.':
+    'Op maandag naar de persoon, als die “Ontdekt voor jou”, “Album van de week” of “Mixtape van de week” heeft.',
   'Navidrome plugin':
     'Navidrome-plugin',
   'With the plugin, Navidrome asks Tuttiphon for similar songs and passes every play on: Instant Mix, song and artist radio in the music apps and Symfonium’s smart queue then follow the sound of your own music files – also for bands that other services hardly know. Needs Navidrome 0.64 or later.':
@@ -667,8 +689,8 @@ export default {
     'Schakel in Navidrome onder <b>Settings → Plugins</b> “Tuttiphon” in, voer het adres en de sleutel in en geef het vrij voor <b>alle gebruikers</b> (voor de afspeelbeurten). Het liefst het adres in het thuisnetwerk, bijv. <code>http://&lt;NAS&gt;:8765</code> – geen https-adres via een reverse proxy, die Navidrome kan weigeren. Deze browser bereikt Tuttiphon op <code>{address}</code>.',
   'Music apps that ask Navidrome for similar songs – for Instant Mix or song radio – then get them from Tuttiphon. In Symfonium, turn on <b>“Use similar tracks for Radio Mix”</b> for the Navidrome server (Manage media providers → the server) and choose <b>“Sonic Analysis”</b> for the smart queue in the player.':
     'Muziek-apps die Navidrome om vergelijkbare nummers vragen – voor Instant Mix of nummerradio – krijgen ze dan van Tuttiphon. Schakel in Symfonium voor de Navidrome-server <b>“Use similar tracks for Radio Mix”</b> in (“Manage media providers” → de server) en kies in de speler <b>“Sonic Analysis”</b> voor de slimme wachtrij.',
-  'Navidrome does not say who is asking. If the song is playing on exactly one account – or only one account is playing – the answer is for that person: without their dislikes, without what they just heard or rated 1 star, what they often skip comes later, and after two songs of a band other bands come first. Otherwise for the family – without a family for everyone. Children’s music only for children’s songs, and without songs with explicit lyrics as soon as a person has kid-safe mode or is a child profile.':
-    'Navidrome zegt niet wie er vraagt. Speelt het nummer op precies één account – of speelt er maar één account –, dan geldt het antwoord voor die persoon: zonder wat die liever niet hoort, zonder wat die net heeft gehoord of 1 ster heeft gegeven; wat die vaak overslaat, komt later, en na twee nummers van een band komen eerst andere bands. Anders geldt het voor het gezin – zonder gezin voor iedereen. Kindermuziek alleen bij kinderliedjes, en zonder nummers met grove teksten zodra een persoon de kindveilige modus heeft of een kinderprofiel is.',
+  'For Instant Mix and radio, Navidrome says who is asking from version 0.65 on; otherwise Tuttiphon sees it from the plays – when the song is playing on exactly one account or only one account is playing. The answer is for that person: without their dislikes, without what they just heard or rated 1 star, what they often skip comes later, and after two songs of a band other bands come first. When it is unclear, it is for the family – without a family for everyone. Children’s music only for children’s songs, and without songs with explicit lyrics as soon as a person has kid-safe mode or is a child profile.':
+    'Bij Instant Mix en radio zegt Navidrome vanaf versie 0.65 wie er vraagt; anders ziet Tuttiphon het aan de afspeelbeurten – als het nummer op precies één account speelt of er maar één account speelt. Het antwoord geldt voor die persoon: zonder wat die liever niet hoort, zonder wat die net heeft gehoord of 1 ster heeft gegeven; wat die vaak overslaat, komt later, en na twee nummers van een band komen eerst andere bands. Is het onduidelijk, dan geldt het voor het gezin – zonder gezin voor iedereen. Kindermuziek alleen bij kinderliedjes, en zonder nummers met grove teksten zodra een persoon de kindveilige modus heeft of een kinderprofiel is.',
   'Create a new key?':
     'Een nieuwe sleutel maken?',
   'The old key stops working – enter the new one in Navidrome afterwards.':

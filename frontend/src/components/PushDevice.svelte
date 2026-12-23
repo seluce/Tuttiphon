@@ -11,7 +11,8 @@
   let busy = $state(false)
   // Settings → Notifications: the main switch (right away, even before it is saved)
   const enabled = $derived(!!S.config?.settings?.notify?.enabled)
-  const load = () => pushState().then((s) => (st = s)).catch((e) => (st = { supported: false, why: 'fehler', error: e.message }))
+  const load = () => pushState().then((s) => (st = s))
+    .catch((e) => { if (!st?.supported) st = { supported: false, why: 'fehler', error: e.message } })   // what is there stays
   load()
 
   async function run(fn, done) {

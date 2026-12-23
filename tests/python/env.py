@@ -110,6 +110,20 @@ def reset_caches():
     inst = sys.modules.get("app.instances")
     if inst is not None:
         inst._state.update(dir=None, at=0.0, install=None)
+    nav = sys.modules.get("app.navidrome")
+    if nav is not None:   # Navidrome answers, and a test is not a run (one before may have called TaskRunner._run() itself)
+        nav.ask_again()
+        nav._local.run = False
+    sta = sys.modules.get("app.stats")
+    if sta is not None:   # no password was refused
+        sta._refusals.clear()
+    ops = sys.modules.get("app.opus")
+    if ops is not None:   # nothing has just been converted
+        ops.RECENT.clear()
+    lyr = sys.modules.get("app.liedtext")
+    if lyr is not None:   # what kid-safe mode knew before
+        lyr.KIDSAFE_FILE.unlink(missing_ok=True)
+        lyr._kept["ids"] = None
 
 
 def clear_dir(path):
@@ -123,3 +137,4 @@ def clear_dir(path):
                 shutil.rmtree(child)
             else:
                 child.unlink()
+    PLAYLISTS.mkdir(parents=True, exist_ok=True)   # lies in the music folder – the next test expects it

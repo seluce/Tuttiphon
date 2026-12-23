@@ -13,7 +13,7 @@
   import { api } from '../../lib/api.js'
   import { toast } from '../../lib/overlay.svelte.js'
   import { openArtist } from '../../lib/artist.js'
-  import { fmt, plural } from '../../lib/format.js'
+  import { fmt, plural, searchable } from '../../lib/format.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
 
   /** The allowed songs – always fresh from S.config, because “Undo” replaces S.config as a whole */
@@ -25,8 +25,22 @@
 
   /** null = loading, false = error */
   let data = $state.raw(null)
-  const load = () => api('/api/kinderschutz').then((d) => { data = d }).catch(() => { data = false })
+  const load = () => api('/api/kinderschutz').then((d) => { data = d }).catch(() => { data ||= false })   // what is there stays
   load()
+  // while the lyrics are being read in: ask how far it is, also after a failed answer, until it is over or the page is
+  // left – the songs are loaded again at the end
+  let asked = $state(0)
+  $effect(() => {
+    asked
+    if (!data?.index?.running) return
+    const timer = setTimeout(async () => {
+      const d = await api('/api/kinderschutz?status=1').catch(() => null)
+      if (d?.index.running) data = { ...data, index: d.index }
+      else if (d) await load()
+      asked++
+    }, 4000)
+    return () => clearTimeout(timer)
+  })
 
   const allowSet = $derived(new Set(S.config.settings.kinderschutz?.allow || []))
   const allowed = (id) => allowSet.has(id)
@@ -44,12 +58,12 @@
   let limit = $state(15)
   const groups = $derived.by(() => {
     if (!data) return []
-    const term = q.trim().toLowerCase()
+    const term = searchable(q.trim())
     const by = new Map()
     for (const s of data.songs) {
       const ok = allowSet.has(s.id)
       if ((filter === 'erlaubt' && !ok) || (filter === 'gesperrt' && ok)) continue
-      if (term && ![s.artist, s.title, s.album, ...s.words.map((w) => w[0])].some((x) => (x || '').toLowerCase().includes(term))) continue
+      if (term && ![s.artist, s.title, s.album, ...s.words.map((w) => w[0])].some((x) => searchable(x).includes(term))) continue
       if (!by.has(s.artist)) by.set(s.artist, { artist: s.artist, artistId: s.artistId, songs: [] })
       by.get(s.artist).songs.push(s)
     }
@@ -77,8 +91,9 @@
     if (allOk) S.config.settings.kinderschutz.allow = list.filter((id) => !ids.has(id))
     else for (const id of ids) if (!allowSet.has(id)) list.push(id)
     changed()
-    const songs = plural(g.songs.length, 'song', 'songs')
-    toast(allOk ? t('{band}: {songs} blocked again', { band: g.artist, songs }) : t('{band}: {songs} allowed', { band: g.artist, songs }), { undo: true })
+    const n = g.songs.length, band = g.artist
+    toast(allOk ? tn(n, '{band}: {n} song blocked again', '{band}: {n} songs blocked again', { band })
+      : tn(n, '{band}: {n} song allowed', '{band}: {n} songs allowed', { band }), { undo: true })
   }
   async function reindex() {
     try {
@@ -88,7 +103,7 @@
       return
     }
     toast(t('Lyrics are being read in the background'))
-    setTimeout(load, 4000)
+    data = { ...data, index: { ...data.index, running: true } }
   }
 </script>
 
@@ -122,7 +137,7 @@
           </div>
           <div class="tiny muted">
             {#if narrowed}{t('{shown} of {songs} · {bands}', { shown: fmt(shown), songs: plural(counts.songs, 'song', 'songs'), bands: plural(groups.length, 'band', 'bands') })}
-            {:else}{t('{songs} by {bands} · {allowed} allowed', { songs: plural(counts.songs, 'song', 'songs'), bands: plural(counts.bands, 'band', 'bands'), allowed: fmt(counts.allowed) })}{/if}
+            {:else}{tn(counts.allowed, '{songs} by {bands} · {n} allowed', '{songs} by {bands} · {n} allowed', { songs: plural(counts.songs, 'song', 'songs'), bands: plural(counts.bands, 'band', 'bands') })}{/if}
           </div>
           {#if !groups.length}
             <p class="muted small">{t('Nothing found.')}</p>
@@ -136,7 +151,7 @@
                 <button type="button" class="flex-1 min-w-0 text-left cursor-pointer flex items-center gap-2" aria-expanded={open} onclick={() => flip(g)}>
                   <span class="min-w-0 flex-1">
                     <span class="ell block font-semibold">{g.artist}</span>
-                    <span class="tiny muted ell block">{plural(g.songs.length, 'song', 'songs')}{g.allowed ? t(' · {n} allowed', { n: fmt(g.allowed) }) : ''}{g.words.length ? ` · ${g.words.join(', ')}` : ''}</span>
+                    <span class="tiny muted ell block">{plural(g.songs.length, 'song', 'songs')}{g.allowed ? tn(g.allowed, ' · {n} allowed', ' · {n} allowed') : ''}{g.words.length ? ` · ${g.words.join(', ')}` : ''}</span>
                   </span>
                   <Icon name={open ? 'up' : 'down'} size={16} class="muted shrink-0" />
                 </button>

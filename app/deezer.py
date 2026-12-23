@@ -40,8 +40,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import progress
 from .config import STATE_DIR, load_config, rating_users, read_text, user_password, write_atomic
-from .i18n import _, _s, _sn, said
-from .navidrome import Navidrome, NavidromeError
+from .i18n import _, _s, _sn, join, said
+from .navidrome import NO_SUCH_DATA, Navidrome, NavidromeError
 
 STATE_FILE = STATE_DIR / "deezer.json"
 API = "https://api.deezer.com/search"
@@ -49,7 +49,10 @@ RATE = 9.0          # requests per second (Deezer allows 50 per 5 s)
 WORKERS = 4
 LB_API = "https://api.listenbrainz.org/1/popularity/recording"
 LB_BATCH = 1000     # recording IDs per request (ListenBrainz' limit)
-DOWN = "down"       # lookup result: Deezer did not answer
+DOWN = "down"       # lookup result: a service that could have known did not answer
+BUSY = (4, 700)     # Deezer's error codes for "not now": quota exceeded, service busy
+NO_DATA = 800       # … and for "there is nothing"
+MB_GIVE_UP = 5      # MusicBrainz failed this often in a row: left out for the rest of the run
 _MBID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
@@ -112,78 +115,109 @@ def rank_histogram():
             "listenbrainz": sum(1 for e in entries.values() if e.get("r") and e.get("src") == "lb")}
 
 
+class Stopped(Exception):
+    """The run was canceled while a service was being asked."""
+
+
+def _wait(seconds, stop=None):
+    """Pause before a request – a canceled run neither waits nor asks again (Stopped)."""
+    if stop is None:
+        time.sleep(seconds)
+    elif stop.wait(seconds):
+        raise Stopped
+
+
 class DeezerClient:
-    def __init__(self, rate=RATE):
+    def __init__(self, rate=RATE, stop=None):
         self._interval = 1.0 / rate
         self._next = 0.0
         self._lock = threading.Lock()
+        self._stop = stop
 
     def _throttle(self):
         with self._lock:
             now = time.monotonic()
             wait = self._next - now
             self._next = max(now, self._next) + self._interval
-        if wait > 0:
-            time.sleep(wait)
+        _wait(max(0.0, wait), self._stop)
 
-    def _get(self, query):
+    def _ask(self, url, one_song=False):
+        """Deezer's answer – {} if it has nothing there. No answer, the quota or a busy service does not mean that: it is
+        asked again, ConnectionError after six attempts. Any other error counts the same, except with one_song (the
+        address of a single song): there it only says something about this song – {}."""
         for attempt in range(6):
             self._throttle()
-            url = f"{API}?{urllib.parse.urlencode({'q': query})}"
             try:
                 with urllib.request.urlopen(url, timeout=20) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-            except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
-                time.sleep(2 * (attempt + 1))
+                if not isinstance(data, dict):
+                    raise ValueError("not an answer of Deezer")   # i18n-ignore
+            except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException) as e:
+                if one_song and isinstance(e, urllib.error.HTTPError) and e.code != 429 and e.code < 500:
+                    return {}
+                _wait(2 * (attempt + 1), self._stop)
                 continue
-            if "error" in data:            # e.g. quota exceeded (code 4)
-                time.sleep(5)
-                continue
-            return data.get("data") or []
+            if "error" not in data:
+                return data
+            code = data["error"].get("code") if isinstance(data["error"], dict) else None
+            if code == NO_DATA or one_song and code not in BUSY:
+                return {}
+            _wait(5, self._stop)
         raise ConnectionError(_("Deezer does not respond (tried several times)"))
 
+    def _get(self, query):
+        return self._ask(f"{API}?{urllib.parse.urlencode({'q': query})}").get("data") or []
+
     def best_rank(self, song):
-        """Best rank among the hits whose band and title match the song – or None."""
+        """Best rank among the hits whose band and title match the song – or None. A hit with exactly this title comes
+        before a merely similar one: “Love” must not get the rank of “Love Story”."""
         artists = artist_names(song)
         title = song.get("title") or ""
         clean = _BRACKETS.sub("", title).strip() or title
+        core = core_title(title)
         main = artists[0] if artists else ""
         queries = [f'artist:"{main}" track:"{clean}"', f"{main} {title}"]
         if clean != title:
             queries.append(f"{main} {clean}")
         queries += [f'artist:"{a}" track:"{clean}"' for a in artists[1:3]]
         for q in dict.fromkeys(queries):
-            hits = [h for h in self._get(q)[:10] if matches(song, h)]
-            best = max((int(h.get("rank") or 0) for h in hits), default=0)
-            if best > 0:
-                return best
+            answer = self._get(q)   # the most popular first: the exact title may stand far below
+            exact = [h for h in answer
+                     if core in (core_title(h.get("title")), core_title(h.get("title_short"))) and matches(song, h)]
+            hits = [h for h in answer[:10] if matches(song, h)]
+            for group in (exact, hits):
+                best = max((int(h.get("rank") or 0) for h in group), default=0)
+                if best > 0:
+                    return best
         return None
 
     def rank_by_isrc(self, isrc):
-        """Rank of the song with exactly this ISRC – or None."""
-        self._throttle()
-        try:
-            with urllib.request.urlopen(f"https://api.deezer.com/track/isrc:{urllib.parse.quote(isrc)}", timeout=20) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
-            return None
-        return int(data.get("rank") or 0) or None if isinstance(data, dict) and "error" not in data else None
+        """Rank of the song with exactly this ISRC – or None. ConnectionError if Deezer does not answer."""
+        got = self._ask(f"https://api.deezer.com/track/isrc:{urllib.parse.quote(isrc)}", one_song=True)
+        return int(got.get("rank") or 0) or None
 
 
 class MusicBrainz:
     """ISRCs of a recording via its MusicBrainz ID – at most one request per second (MusicBrainz rule)."""
 
-    def __init__(self):
+    def __init__(self, stop=None):
         self._lock = threading.Lock()
         self._next = 0.0
+        self._stop = stop
+        self._failed, self._why = 0, ""   # in a row, and the last error
+
+    @property
+    def gone(self):
+        return self._failed >= MB_GIVE_UP
 
     def isrcs(self, mbid):
+        """[] if MusicBrainz has none – ConnectionError if it does not answer (from MB_GIVE_UP times on without asking)."""
         if not re.fullmatch(r"[0-9a-f-]{36}", mbid or ""):
             return []
+        if self.gone:
+            raise ConnectionError(self._why)
         with self._lock:
-            wait = self._next - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
+            _wait(max(0.0, self._next - time.monotonic()), self._stop)
             self._next = time.monotonic() + 1.1
         from .version import VERSION
         req = urllib.request.Request(f"https://musicbrainz.org/ws/2/recording/{mbid}?inc=isrcs&fmt=json",
@@ -191,17 +225,24 @@ class MusicBrainz:
                                               "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
-                return [x for x in (json.loads(resp.read().decode("utf-8")).get("isrcs") or []) if isinstance(x, str)][:3]
-        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
-            return []
+                data = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code != 429 and e.code < 500:   # e.g. 404: does not know it
+                self._failed = 0
+                return []
+            self._failed, self._why = self._failed + 1, str(getattr(e, "reason", None) or e)
+            raise ConnectionError(self._why) from e
+        self._failed = 0
+        return [x for x in (data.get("isrcs") if isinstance(data, dict) else None) or [] if isinstance(x, str)][:3]
 
 
 class ListenBrainz:
     """Listeners per recording by its MusicBrainz ID – free and without a key, up to 1000 IDs per request
     (ListenBrainz allows 30 requests per 10 s; a run asks once per 200 songs at most)."""
 
-    def __init__(self, attempts=4):
-        self.attempts = attempts
+    def __init__(self, attempts=4, stop=None):
+        self.attempts, self._stop = attempts, stop
+        self._pause = 0   # seconds before the next request
 
     def listeners(self, mbids):
         """{recording ID: number of listeners} for the IDs ListenBrainz has listeners for. ConnectionError if
@@ -218,6 +259,8 @@ class ListenBrainz:
     def _post(self, ids):
         from .bandinfo import USER_AGENT
         for attempt in range(self.attempts):
+            _wait(self._pause, self._stop)
+            self._pause = 0
             req = urllib.request.Request(LB_API, data=json.dumps({"recording_mbids": ids}).encode("utf-8"),
                                          headers={"User-Agent": USER_AGENT, "Content-Type": "application/json",
                                                   "Accept": "application/json"})
@@ -226,7 +269,7 @@ class ListenBrainz:
                     data = json.loads(resp.read().decode("utf-8"))
                     left, reset = resp.headers.get("X-RateLimit-Remaining"), resp.headers.get("X-RateLimit-Reset-In")
                 if str(left or "").isdigit() and int(left) <= 1 and str(reset or "").isdigit():
-                    time.sleep(min(10, int(reset)))
+                    self._pause = min(10, int(reset))
                 return data if isinstance(data, list) else []
             except urllib.error.HTTPError as e:
                 if e.code == 400:   # an ID ListenBrainz does not accept: nothing to learn from this batch
@@ -234,9 +277,9 @@ class ListenBrainz:
                 if e.code not in (429, 500, 502, 503, 504):
                     raise ConnectionError(f"ListenBrainz: HTTP {e.code}") from e
                 reset = e.headers.get("X-RateLimit-Reset-In") if e.headers else None
-                time.sleep(min(10, int(reset)) if str(reset or "").isdigit() else 2 * (attempt + 1))
+                self._pause = min(10, int(reset)) if str(reset or "").isdigit() else 2 * (attempt + 1)
             except (urllib.error.URLError, TimeoutError, ValueError, ConnectionError, http.client.HTTPException):
-                time.sleep(2 * (attempt + 1))
+                self._pause = 2 * (attempt + 1)
         raise ConnectionError(_("ListenBrainz does not respond (tried several times)"))
 
 
@@ -250,11 +293,16 @@ _AND = r"\s(?:and|und|et|y|e|en|i)\s"   # i18n-ignore: data
 _SPLIT = re.compile(r"\s*(?:,|&|\+|/|\bfeat\.?|\bft\.?|\bfeaturing\b|" + _AND + r"|\bx\b|\bvs\.?)\s*", re.I)
 
 
+# Latin letters that are no letter + accent for Unicode – and "&"
+_LETTERS = str.maketrans({"&": "and", "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "đ": "d", "ð": "d",   # i18n-ignore
+                          "þ": "th", "ı": "i"})   # i18n-ignore
+
+
 def _fold(text):
-    """Lower case, without accents, apostrophes and punctuation: “Du wirst mich niemals heulen seh’n” ≈ “… sehn”."""
+    """Lower case, without accents, apostrophes and punctuation: “Du wirst mich niemals heulen seh’n” ≈ “… sehn”.
+    Letters of every script stay."""
     text = unicodedata.normalize("NFKD", (text or "").lower())
-    text = "".join(c for c in text if not unicodedata.combining(c)).replace("&", "and").replace("ß", "ss")   # i18n-ignore
-    return re.sub(r"[^a-z0-9]+", "", text)
+    return re.sub(r"[\W_]+", "", "".join(c for c in text if not unicodedata.combining(c)).translate(_LETTERS))
 
 
 def core_title(title):
@@ -283,13 +331,17 @@ def _same(a, b):
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
 
 
+def _alike(a, b, fold):
+    """Do two names or titles match? Those without a single letter or digit (“( )”, “???”) only if they are equal."""
+    x, y = fold(a), fold(b)
+    return _same(x, y) if x or y else bool(a and b) and a.strip().lower() == b.strip().lower()
+
+
 def matches(song, hit):
     """Does the Deezer hit belong to this song? Band and title have to match."""
-    band = _fold((hit.get("artist") or {}).get("name"))
-    if not any(_same(_fold(n), band) for n in artist_names(song)):
-        return False
-    want = core_title(song.get("title"))
-    return any(_same(want, core_title(hit.get(k))) for k in ("title", "title_short") if hit.get(k))
+    band = (hit.get("artist") or {}).get("name")
+    return (any(_alike(n, band, _fold) for n in artist_names(song))
+            and any(_alike(song.get("title"), hit.get(k), core_title) for k in ("title", "title_short")))
 
 
 def main_artist(song):
@@ -401,6 +453,32 @@ def stats(state=None, songs=None):
     return out
 
 
+def caught_up(state):
+    """The accounts that have the stars of the songs rated before – those known before this was remembered count as done."""
+    known = state.get("caughtUp")
+    return known if isinstance(known, list) else sorted({u for e in state.get("songs", {}).values() for u in (e.get("u") or {})})
+
+
+def newcomers(env, cfg, created=()):
+    """The accounts that are to get stars, have a password and do not have those of the songs rated before yet. created:
+    accounts Navidrome has only just got – what is noted under such a name was an earlier one's."""
+    users = [u for u in rating_users(env, cfg) if user_password(env, u)]
+    known = caught_up(load_state()) if users else ()
+    return [u for u in users if u in created or u not in known]
+
+
+def _created_again(state, users):
+    """An account that was removed in Navidrome and created again under its name (the family set up anew) has none of the
+    stars noted for it: it counts as new (_catch_up())."""
+    for user, (_nav, current) in users.items():
+        if user in state["caughtUp"] and current and not any(current.values()):
+            noted = [e["u"] for e in state["songs"].values() if user in (e.get("u") or {})]
+            for stars in noted:
+                del stars[user]
+            if noted:
+                state["caughtUp"].remove(user)
+
+
 def _catch_up(songs, done, entries, state, users, dry_run, overwrite_manual, result, log, stop):
     """Accounts new to the stars (a new person, the family's new account – not in state["caughtUp"]): the stars of the
     songs rated before, from the saved ranks – in every run, whatever its mode, until done. A star set by hand in that
@@ -433,6 +511,8 @@ def _catch_up(songs, done, entries, state, users, dry_run, overwrite_manual, res
                 try:
                     nav.set_rating(song["id"], e["s"])
                 except NavidromeError as err:   # Navidrome briefly gone: the rest next time
+                    if err.code == NO_SUCH_DATA:   # in a library this account does not have: nothing to do there
+                        continue
                     log(_s("  ⚠ {artist} – {title}: star for {user} not set ({error})", artist=song.get("artist"),
                            title=song.get("title"), user=user, error=err))
                     return
@@ -455,8 +535,7 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     log(_sn(len(songs), "{n} song in Navidrome.", "{n} songs in Navidrome."))
 
     state = _load_for_run(log)
-    # accounts that have Tuttiphon's stars (_catch_up): those known before this was remembered count as done
-    state.setdefault("caughtUp", sorted({u for e in state.get("songs", {}).values() for u in (e.get("u") or {})}))
+    state["caughtUp"] = caught_up(state)
 
     users = {}
     for user in rating_users(env, cfg):
@@ -473,9 +552,13 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
             if auth.wrong_password(e):   # the interface then asks for the password again
                 auth.note_password(user, False)
     if not users and not dry_run:
-        if not rating_users(env, cfg):
+        if rating_users(env, cfg):
+            raise RuntimeError(_("No user available for rating – passwords are missing (Settings → Navidrome)."))
+        if cfg.get("personen"):
             raise RuntimeError(_("No accounts selected for rating (Settings → Deezer stars)."))
-        raise RuntimeError(_("No user available for rating – passwords are missing (Settings → Navidrome)."))
+        # a new installation: the first run often comes before the first person
+        log(_s("There are no people yet – the ranks are saved, the stars follow as soon as there are people."))
+    _created_again(state, users)
 
     before = {user: dict(current) for user, (_nav, current) in users.items()}
     entries = state["songs"]
@@ -497,8 +580,8 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
                 state["full"] = full
             log(_s("Full check started – it can be stopped at any time and continued later."))
         else:
-            log(_s("Continuing the full check (started {date}).",
-                   date=dt.datetime.fromtimestamp(full["started"]).strftime("%d.%m.%Y %H:%M")))
+            log(_s("Continuing the full check (started {date:%Y-%m-%d %H:%M}).",
+                   date=dt.datetime.fromtimestamp(full["started"])))
         todo = [s for s in songs if (entries.get(s["id"], {}).get("t") or 0) < full["started"]]
     if max_songs:
         todo = todo[:max_songs]
@@ -511,28 +594,34 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     else:
         log(_sn(len(todo), "To rate: {n} song ({label})", "To rate: {n} songs ({label})", label=label))
     result = {"processed": 0, "found": 0, "notFound": 0, "set": 0, "kept": 0, "cleared": 0, "isrc": 0, "top": 0,
-              "lb": 0, "skipped": 0, "stopped": False}
+              "lb": 0, "skipped": 0, "away": False, "stopped": False}
 
-    deezer = DeezerClient(rate=float(dz.get("rate") or RATE))
-    mb = MusicBrainz()
-    lb = ListenBrainz() if dz.get("listenbrainz", True) is not False and mode != "recalc" else None
-    down = {"deezer": False, "lb": False}   # a service that stopped answering: left out for the rest of the run
+    deezer = DeezerClient(rate=float(dz.get("rate") or RATE), stop=stop)
+    mb = MusicBrainz(stop=stop)
+    lb = ListenBrainz(stop=stop) if dz.get("listenbrainz", True) is not False and mode != "recalc" else None
+    down = {"deezer": False, "lb": False, "mb": False}   # a service that stopped answering: left out for the rest of the run
     down_lock = threading.Lock()
     native = None
     started = time.time()
     boost_on = bool(dz.get("topBoost", True))
     boosted = top_songs(songs, entries, thresholds) if boost_on else set()
 
-    def mbid_of(song):   # Subsonic does not deliver the MusicBrainz ID – Navidrome's own API does
+    def mbid_of(song):
+        """The recording's MusicBrainz ID or "" – Subsonic does not deliver it, Navidrome's own API does (NavidromeError
+        if that does not answer)."""
         nonlocal native
         try:
             if native is None:
                 from .navidrome import native_session
                 native = native_session(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
             d = native._request("GET", f"/api/song/{urllib.parse.quote(song['id'])}")
-            return d.get("mbzRecordingID") or d.get("mbzRecordingId")
-        except (NavidromeError, ValueError, KeyError, TypeError):
-            return None
+            return d.get("mbzRecordingID") or d.get("mbzRecordingId") or ""
+        except NavidromeError as e:
+            if e.code == 404:   # the song is gone
+                return ""
+            raise
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return ""
 
     def gone(service, error):
         """The first time a service does not answer: say so once – the rest of the run does without it."""
@@ -541,8 +630,11 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
                 return
             down[service] = True
         if service == "deezer":
+            result["away"] = True
             log(_s("⚠ Deezer does not answer ({error}) – for the rest of this run ListenBrainz rates the songs Deezer "
                    "has no rank for yet; the others stay as they are.", error=error))
+        elif service == "mb":
+            log(_s("⚠ {source} does not answer – left out for this run: {error}", source="MusicBrainz", error=error))
         else:
             log(_s("⚠ ListenBrainz does not answer ({error}) – it is left out for the rest of this run.", error=error))
 
@@ -550,10 +642,19 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
         """(song, Deezer rank or None or DOWN or "stop", ISRC, recording ID for ListenBrainz)"""
         if stop is not None and stop.is_set():
             return song, "stop", None, None
-        if mode == "recalc":   # look nothing up – take the saved rank
-            return song, entries[song["id"]]["r"], None, None
-        prev = entries.get(song["id"]) or {}
-        mbid = None
+        if mode == "recalc":   # look nothing up – take the saved rank, as it was delivered
+            entry = entries[song["id"]]
+            return song, entry.get("d") or entry["r"], None, None
+        try:
+            return search(song, entries.get(song["id"]) or {})
+        except Stopped:
+            return song, "stop", None, None
+
+    def search(song, prev):
+        """lookup() for a song with this entry so far. What a service could not be asked about is not "not found": a song
+        with a rank stays as it is, a new one comes again in the next run. One that was not found before has nothing to
+        lose – it stays not found, otherwise the same songs would come first in every refresh."""
+        rank, mbid = DOWN, None
         if not down["deezer"]:
             try:
                 rank = deezer.best_rank(song)
@@ -565,18 +666,28 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
                 if rank:
                     return song, rank, None, None
                 known = prev.get("i")   # fallback: exactly via the ISRC
-                if not known:
-                    mbid = mbid_of(song)
-                for isrc in [known] if known else mb.isrcs(mbid):
-                    rank = deezer.rank_by_isrc(isrc)
-                    if rank:
-                        return song, rank, isrc, None
-                if lb is None or down["lb"]:
-                    return song, None, None, None
-                return song, None, None, mbid or mbid_of(song)
-        if prev.get("r") and prev.get("src") != "lb":
-            return song, DOWN, None, None   # Deezer's rank stays – no stand-in for it
-        return song, DOWN, None, (mbid_of(song) if not down["lb"] else None)
+                try:
+                    if not known:
+                        mbid = ""   # asked for only once
+                        mbid = mbid_of(song)
+                    for isrc in [known] if known else mb.isrcs(mbid):
+                        rank = deezer.rank_by_isrc(isrc)
+                        if rank:
+                            return song, rank, isrc, None
+                except ConnectionError as e:
+                    if mb.gone:
+                        gone("mb", e)
+                    rank = DOWN if prev.get("r") or not prev else None
+                except NavidromeError as e:   # a new one comes again only if Navidrome is gone, not without admin access
+                    rank = DOWN if prev.get("r") or e.away and not prev else None
+        if lb is None or down["lb"] or rank == DOWN and prev.get("r") and prev.get("src") != "lb":
+            return song, rank, None, None   # no stand-in for a rank from Deezer
+        if mbid is None:
+            try:
+                mbid = mbid_of(song)
+            except NavidromeError:
+                rank = DOWN if prev.get("r") else rank
+        return song, rank, None, mbid
 
     def second(rows):
         """ListenBrainz for the songs of a portion Deezer did not find or could not be asked about – one request."""
@@ -589,6 +700,8 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
             except ConnectionError as e:
                 gone("lb", e)
                 heard = {}
+            except Stopped:   # those it was asked about come again in the next run
+                return [(r[0], "stop", None, None) if r[1] in (None, DOWN) and r[3] else (*r[:3], None) for r in rows]
         out = []
         for song, rank, isrc, mbid in rows:
             if rank in (None, DOWN) and mbid in heard:
@@ -642,7 +755,7 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
         parts.append(_sn(result["skipped"], "{n} song left for the next run", "{n} songs left for the next run"))
     if result["top"]:
         parts.append(_sn(result["top"], "{n} top track highlighted", "{n} top tracks highlighted"))
-    log(_s("Deezer done: {details}.", details=", ".join(parts)))
+    log(_s("Deezer done: {details}.", details=join(", ", parts)))
     return result
 
 
@@ -686,11 +799,15 @@ def _process(todo, pool_lookup, entries, users, mode, dry_run, overwrite_manual,
                 if rank == "stop":
                     result["stopped"] = True
                     continue
-                if rank == DOWN:   # no source could say anything: the entry stays, the song comes again next time
+                old = entries.get(song["id"])
+                if rank != DOWN:
+                    _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, log, thresholds,
+                           boosted=boosted, isrc=isrc, src=src, lb=lb)
+                # no source could say anything, or Navidrome did not take the star: as it was, comes again next time
+                if entries.get(song["id"]) is old:
                     result["skipped"] = result.get("skipped", 0) + 1
-                    continue
-                _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, log, thresholds,
-                       boosted=boosted, isrc=isrc, src=src, lb=lb)
+                    if old is None:   # the nightly refresh does not know it
+                        result["away"] = True
             done = chunk_start + len(chunk)
             if not dry_run:
                 save_state(state)
@@ -712,6 +829,7 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
     artist = song.get("artist") or song.get("displayArtist") or ""
     boost = song["id"] in boosted
     prev = entries.get(song["id"], {})
+    delivered = prev.get("d") if mode == "top" else rank
     if rank and prev.get("r") and mode not in ("top", "recalc") and prev.get("src") == (src if src == "lb" else None):
         rank = steady(int(rank), prev["r"], thresholds)
     stars = _stars(rank, thresholds, boost) if rank else None
@@ -722,6 +840,8 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
         entry["i"] = isrc or prev["i"]
     if src == "lb" and stars is not None:
         entry["src"] = "lb"
+    if delivered and stars is not None and delivered != rank:   # held back by steady(): recalculating uses this one
+        entry["d"] = delivered
     if boost:
         entry["b"] = 1
     if mode == "top":
@@ -745,6 +865,8 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
                     try:
                         nav.set_rating(song["id"], 0)
                     except NavidromeError as e:
+                        if e.code == NO_SUCH_DATA:   # see below
+                            continue
                         log(_s("  ⚠ {artist} – {title}: star for {user} not removed ({error})", artist=artist,
                                title=song.get("title"), user=user, error=e))
                         return
@@ -766,6 +888,8 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
                 try:
                     nav.set_rating(song["id"], stars)
                 except NavidromeError as e:   # Navidrome briefly gone: this song again in the next run
+                    if e.code == NO_SUCH_DATA:   # in a library this account does not have: only the others get it
+                        continue
                     log(_s("  ⚠ {artist} – {title}: star for {user} not set ({error})", artist=artist,
                            title=song.get("title"), user=user, error=e))
                     return
@@ -777,5 +901,5 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
             # the annotations in brackets are translated one by one and appended to the line
             log(f"  {'★' * stars}{'☆' * (5 - stars)}  {'lb' if src == 'lb' else 'r'}:{rank:<7} {artist} – {song.get('title')}"
                 + ("  " + _s("(before {stars}★)", stars=prev["s"]) if changed else "")
-                + (f"  ({'; '.join(notes)})" if notes else ""))
+                + ("  (" + join("; ", notes) + ")" if notes else ""))
     entries[song["id"]] = entry

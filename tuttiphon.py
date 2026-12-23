@@ -8,15 +8,30 @@
   python3 tuttiphon.py run --dry-run                     dry run: only show, change nothing
 """
 import argparse
+import os
 import signal
 import sys
 import threading
+import time
 import webbrowser
 
 sys.dont_write_bytecode = True   # no __pycache__ folders on the NAS
 
 from app.i18n import _s, english  # noqa: E402
 from app.tasks import PIPELINE, STEP_TITLES, TaskRunner, pipeline  # noqa: E402
+
+
+def interrupt(*_args):
+    """SIGTERM (docker stop, systemd, kill): like Ctrl+C – cancel the running task so it saves its progress."""
+    raise KeyboardInterrupt
+
+
+def cancel(runner, say):
+    """Cancel the running task, if there is one, and wait until it has saved its progress."""
+    if runner.running():
+        say(_s("Canceling the running task “{name}”, saving its progress …", name=runner.name))
+        runner.cancel()
+        runner.thread.join(timeout=20)
 
 
 def main():
@@ -31,7 +46,7 @@ def main():
     p_serve.add_argument("--unsafe-no-password", action="store_true", help="start on the network even without a password (not recommended)")
 
     p_run = sub.add_parser("run", help="run steps directly (without the interface)")
-    p_run.add_argument("steps", nargs="*", choices=PIPELINE + ["all"], default=["all"],
+    p_run.add_argument("steps", nargs="*", choices=PIPELINE + ["all"], default="all",   # not a list: Python 3.12 refuses it
                        help=", ".join(f"{k} = {v}" for k, v in STEP_TITLES.items()))
     p_run.add_argument("--deezer-mode", choices=["new", "missing", "full", "recalc"], default=None,
                        help="new = new songs only, missing = songs not found, again, full = all (can be continued), "
@@ -43,23 +58,30 @@ def main():
                        help="dry run: only show what would happen – nothing is written, Navidrome is not scanned")
 
     args = parser.parse_args()
+    sys.stdout.reconfigure(errors="replace")   # a file name that is not valid UTF-8: a "?" in the log, not the end of a run
     from app.config import ensure_dirs
     problem = ensure_dirs()
     if problem:
         print("✕ " + english(problem), flush=True)   # the console (docker logs) is always English
         return 2
     if args.cmd == "run":
-        steps = pipeline() if "all" in args.steps else args.steps
         from app import instances
         instances.use_cli_id()   # do not overwrite the report of a server on the same machine
         runner = TaskRunner(echo=True)
+        signal.signal(signal.SIGTERM, interrupt)
         try:
-            runner.start(steps, background=False, deezer_mode=args.deezer_mode, overwrite_manual=args.overwrite_manual,
+            steps = pipeline() if "all" in args.steps else args.steps
+            runner.start(steps, deezer_mode=args.deezer_mode, overwrite_manual=args.overwrite_manual,
                          full_scan=args.full_scan, dry_run=args.dry_run, lyrics_all=args.lyrics_all)
-        except RuntimeError as e:   # e.g. another instance is working right now
+            while runner.running():   # not thread.join(): interrupted, it takes the thread for ended
+                time.sleep(0.2)
+        except (RuntimeError, ValueError) as e:   # another instance is working right now, config.json is damaged …
             print("✕ " + english(e), flush=True)
             return 1
-        return 0 if all(r == "ok" for r in runner.results.values()) else 1
+        except KeyboardInterrupt:
+            cancel(runner, lambda text: print(english(text), flush=True))
+            return 1
+        return 0 if all(runner.results.get(s) == "ok" for s in steps) else 1
 
     from app.web import serve
     host = getattr(args, "host", "127.0.0.1")
@@ -75,7 +97,7 @@ def main():
     url = f"http://{shown}:{port}/"
     from app import events
     from app.instances import IN_DOCKER
-    from app.web import startup_report
+    from app.web import start_schedule, startup_report
     try:
         for line in startup_report():
             events.say(line)
@@ -89,20 +111,20 @@ def main():
         code, created = localadmin.setup_code()
         if not created:   # a new one was announced right away – an existing one again at every start
             localadmin.announce(code)
+    start_schedule()
     if not getattr(args, "no_browser", False):
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-    def terminate(*_args):   # docker stop / restart: like Ctrl+C – cancel the running task so it saves its progress
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, terminate)
+    signal.signal(signal.SIGTERM, interrupt)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         from app.web import RUNNER
-        if RUNNER.running():
-            events.say(_s("Canceling the running task “{name}”, saving its progress …", name=RUNNER.name))
-            RUNNER.cancel()
-            RUNNER.thread.join(timeout=20)
+        cancel(RUNNER, events.say)
         events.say(_s("Shut down."))
+        if not RUNNER.running():   # everything is saved – Python would still wait for questions Navidrome does not answer
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(0)
     return 0
 
 

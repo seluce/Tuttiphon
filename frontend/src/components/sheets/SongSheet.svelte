@@ -19,7 +19,7 @@
   import { mmss } from '../../lib/format.js'
   import { keyName } from '../../lib/sound.svelte.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
-  import { player, isCurrent, playTrack, playAt, playList, continueWith } from '../../lib/player.svelte.js'
+  import { player, isCurrent, playTrack, playAt, continueWith } from '../../lib/player.svelte.js'
   import { smooth } from '../../lib/motion.js'
 
   let { track } = $props()
@@ -104,9 +104,9 @@
       const r = await api(`/api/song/journey?from=${encodeURIComponent(track.id)}&to=${encodeURIComponent(x.id)}`)
       if (dest?.id === x.id) journey = r.songs
     } catch (e) {
-      journeyError = e.message
+      if (dest?.id === x.id) journeyError = e.message
     } finally {
-      journeyBusy = false
+      if (dest?.id === x.id) journeyBusy = false   // (another destination was picked meanwhile: its way is still being found)
     }
   }
   async function keepJourney() {
@@ -175,7 +175,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mt-1">
           <span class="hint">{t('From “{start}” to “{end}” – each song sounds a little more like the destination.', { start: s.title, end: dest.title })}</span>
           <div class="btns">
-            <button class="btn sm" onclick={() => playList(journey, 0, journeyName)}><Icon name="play" size={15} />{t('Play')}</button>
+            <button class="btn sm" onclick={() => continueWith(journey[0], journey, journeyName)}><Icon name="play" size={15} />{t('Play')}</button>
             {#if canKeep}<button class="btn sm" disabled={keeping} onclick={keepJourney}><Icon name="pin" size={15} />{t('Keep as playlist')}</button>{/if}
           </div>
         </div>

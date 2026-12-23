@@ -37,7 +37,8 @@ The server has exactly one `TaskRunner` (`RUNNER` in `app/web.py`). All triggers
 | Auto-apply | `playlists`, `scan` | Applied automatically | `AutoApply._fire()` (during a running run via `pause_for()`) |
 | Daily refresh | `playlists`, `scan` or `pipeline()` | Daily refresh / Daily refresh (everything) | `daily_loop()` |
 | Folder watch | depending on the settings, see below | Process new music (N files) | `watch.check()` |
-| Night analysis | `analyse` with `night_until` | Sound analysis (at night) | `_night_analysis()`, see [below](#night-analysis) |
+| A new account that gets stars | `deezer` with `deezer_mode: "new"`, `playlists`, `scan` – only `deezer` while there are no ranks yet or without auto-apply | Stars for a new account | `stars_for_new_accounts()`, see [below](#accounts-for-the-stars) |
+| Night analysis | `cover`, `deezer`, `analyse` – whatever is due –, with `night_until` | Sound analysis (at night) / Refresh Deezer (at night) / Missing covers (at night) | `_night_analysis()`, see [below](#night-analysis) |
 | Continuation after a pause | the steps that were still open when the run was paused | name of the paused run + “ (continued)” | `TaskRunner._continue()`, see [Short pause](#short-pause-for-an-apply-pause_for) |
 | Command line | arguments or `pipeline()` | automatic | `tuttiphon.py run` |
 
@@ -46,7 +47,7 @@ Without a given name, `_start()` names the run as follows: exactly the steps of 
 the option, the mode from the settings, `deezer_pipeline_mode()`) “Deezer: new songs”, “… new + not found”, “… songs
 not found, once more”, “… full check” or “… recalculate stars”; otherwise the step titles joined with “ + ”.
 
-`start()` checks for unknown steps (`ValueError`) and whether a run is already in progress (`RuntimeError` “A task is
+`start()` checks for unknown steps and for none at all (`ValueError`) and whether a run is already in progress (`RuntimeError` “A task is
 already running.”). Then it acquires the lock against other instances (see [below](#lock-against-concurrent-runs));
 if that fails, it ends with `RuntimeError` “Another Tuttiphon instance (PC or Docker) is working right now – please
 try again later.”. Checking, locking and starting happen under `start_lock`, so that a double click does not start two
@@ -90,10 +91,12 @@ When a step reports `warnung`:
 | `cover` | the services did not answer (`problem`) |
 | `analyse` | a part failed or could not finish: music folder not reachable, results not saved, the AI process keeps crashing … – the other parts still ran |
 | `scan` | stopped waiting for the scan after 4 h, or playlists are still missing after the second scan |
+| `deezer` | songs were left for the next run because Deezer did not answer, or new songs because MusicBrainz or Navidrome did not (`away` and `skipped` in the summary) – not for ListenBrainz alone |
 
-`playlists` and `deezer` never report `warnung`: `deezer` returns `False` only after a cancellation (then `abgebrochen`
-applies); for `playlists`, errors in individual playlists only appear in the log, and if not a single one is written, the
-result is `fehler`. It is also `fehler` when Navidrome reports no song at all although Tuttiphon has written playlists
+`playlists` never reports `warnung`. A playlist that cannot be built only appears in the log; if no other one is there
+to be written, the result is `fehler`. It is also `fehler` – with everything else written – when the playlist folder does
+not take or give up a file (read-only, wrong permissions, disk full) or an account cannot be read right now, since
+another try can make up for that, and when Navidrome reports no song at all although Tuttiphon has written playlists
 before (Navidrome just starting, its music folder not mounted) – otherwise every mix would be written empty.
 
 ### Another try by itself
@@ -104,15 +107,19 @@ What runs in the background makes up for a failure without anyone having to look
 | Started by | Tried again | Remembered in |
 |---|---|---|
 | [Night analysis](#night-analysis) | only the failed steps, after 10, 20, 40 and 60 minutes, as long as the window lasts; then the next night | `state/night.json` |
-| [Daily refresh](#daily-refresh) | all of it after `fehler` or an interruption: three times 15 minutes apart, then every hour, 10 attempts a day at most | `state/daily.json` |
-| [Folder watch](#folder-watch) | from the first failed step on, after 15 minutes, 1 hour and 3 hours | `state/watch.json` |
-| [Auto-apply](#auto-apply) and “Apply now” | writing the playlists and the scan, after 2, 5, 15 and 60 minutes; then with the daily refresh | memory (what is pending follows from the playlists themselves) |
+| [Daily refresh](#daily-refresh) | after `fehler` or an interruption, `alles` from the first step on that failed: three times 15 minutes apart, then every hour, 10 attempts a day at most | `state/daily.json` |
+| [Folder watch](#folder-watch) | from the first failed step on, after 15 minutes, 1 hour and 3 hours, then once a day for a week | `state/watch.json` |
+| [Auto-apply](#auto-apply) and “Apply now” | writing the playlists and the scan, after 2, 5, 15 and 60 minutes; then with the daily refresh | memory (`AutoApply.owed`; after a restart the daily refresh takes over) |
 | Play counts for the recap, backup | every hour until it worked | memory |
 
 A run that was interrupted – the container was restarted or killed – counts as failed, one canceled by hand
 (`TaskRunner.cancel_by_hand()`, `byHand` in the history) does not. If another try follows, the log says “↻ Another try
 follows from … on.”, the history entry gets `again`, and no notification about the error is sent: only the last outcome is
-worth one.
+worth one. So `again` is decided at the end of the run: if there is no time left for another try, the error is reported.
+Two exceptions: when the folder watch goes over to one try a day, the failure is reported although another one follows. And
+a step no further try does again is reported right away, although the entry has `again` for others: auto-apply only
+writes and scans, so in a run whose playlists and Deezer step both failed, Deezer is worth a message (`final` in the entry
+that `notify.after_run()` gets).
 
 ### Not the song's fault
 
@@ -127,13 +134,13 @@ cannot be saved (disk full).
 
 ### Lock against concurrent runs
 
-Within one process, `start_lock` (a `threading.RLock` – reentrant, because a run in the foreground on the command line
+Within one process, `start_lock` (a `threading.RLock` – reentrant, because a run in the foreground (`background=False`)
 ends inside `start()`) + `running()` prevent a second run. Across process and machine boundaries (PC via NFS
 and Docker container on the NAS, or `tuttiphon.py run` next to the server), `_InstanceLock` ensures that only one
 instance works at a time. `TaskRunner.start()` acquires the lock before the run thread starts:
 
 1. `instances.busy_elsewhere()`: if another instance reports `running` in the shared folder (report younger than
-   180 s), there is no lock.
+   180 s; one from more than a day in the future does not count), there is no lock.
 2. Lock file `task.lock` in the shared folder (`<playlist folder>/.tuttiphon/`, see
    [08-operations.md](08-operations.md#multiple-instances)), locked with `fcntl.lockf(LOCK_EX | LOCK_NB)` (POSIX lock,
    works over NFS if the server supports locks). The file gets permissions `0666` (via `fchmod` on the open file) so
@@ -162,7 +169,8 @@ reacts on its own:
 
 ### Live log and status
 
-`TaskRunner.log()` strips ANSI color codes, splits multi-line text and appends each line as
+`TaskRunner.log()` strips ANSI color codes, shows bytes of a file name that are not valid UTF-8 as “?”
+(`events.printable()`), splits multi-line text and appends each line as
 `(sequence number, time, text)` to `lines`. The buffer holds at most 4000 lines; beyond that, the oldest 1000 are
 discarded. Each line also goes to the log file at the same time (immediate `flush`). On the command line
 (`TaskRunner(echo=True)`) each line additionally goes unchanged to standard output; in the server only the
@@ -171,7 +179,9 @@ go to the server log with date and time (`events.say()`, see [08-operations.md](
 Indented detail lines, such as the duration “   (12 s)” or individual files, are only in the log file.
 
 `status(since)` returns `running`, `name`, `steps`, the current `step` and its index `pos`, `durations` (seconds per
-step), `elapsed`, `progress`, the `results` so far, `finishedAt` and all lines with a number greater than `since`.
+step), `elapsed`, `progress`, the `results` so far, `again` (it failed and another try follows by itself – as in the
+history), `startedAt`, `finishedAt` and all lines with a number greater than `since`. The numbers count from 1 again
+after a restart; `logId` tells the interface, which then fetches all lines anew.
 `progress` comes from `app/progress.py`: the steps' modules report the part they are at (`progress.part(id, total,
 until)`) and every item done (`progress.at(done)`) – conversion per file, lyrics, similar bands, Last.fm, sound analysis, AI,
 loudness, fingerprints and Deezer per song or band, covers per album, playlists per playlist, the scan with the files
@@ -186,7 +196,9 @@ scheduled and a run is in progress, `waiting: true` (see [Auto-apply](#auto-appl
 ### Canceling
 
 `POST /api/task/cancel` (administrator only) calls `RUNNER.cancel_by_hand()` – `cancel()` plus the note that nothing is
-to start again by itself – and calls off a scheduled auto-apply.
+to start again by itself – and calls off a scheduled auto-apply. During a [short pause](#short-pause-for-an-apply-pause_for)
+it drops the runs still queued as well: neither the apply nor the rest of the paused run starts, and the night, the new
+music or the daily refresh that rest belonged to counts as canceled (`api_task_cancel()`).
 `cancel()`
 
 1. sets the stop signal `stop` (a `threading.Event`), which the steps check between two units (file, song, artist,
@@ -226,15 +238,15 @@ is –, writes “⏸ Short pause for “<name>” – this run continues afterw
 run ends as after “Cancel” (running and open steps `abgebrochen`, its own history entry). At the end of `_run()` – after
 the instance lock is released – it takes `_chain` under `start_lock` and sets `_ending` at the same time, so a pause
 either gets into this chain or is refused; it never lands in a chain nobody continues. `_start()` resets `_ending` for
-the next run. `_continue()` then gets the chain: a separate thread waits for the run thread to end and starts the
+the next run. `_continue()` then gets the chain (`_rest`; `busy()` is true as long as it is at work): a separate thread waits for the run thread to end and starts the
 queued runs one after another via `start()`, each only after the previous one has ended. If a start fails
 (`RuntimeError`, e.g. another instance or another trigger was faster), it retries up to 180 times at 10 s intervals
 (up to half an hour); after that it logs “⚠ “<name>” could not be continued – the next run catches up.”, and the
-following queued runs are dropped too.
+following queued runs are dropped too. `cancel_by_hand()` empties `_chain` and `_rest`, also under `start_lock`.
 
 | Run | When pausable |
 |---|---|
-| Night analysis and all runs that consist only of `flac`, `lyrics`, `analyse`, `deezer` | always |
+| Night analysis and all runs that consist only of `flac`, `lyrics`, `cover`, `analyse`, `deezer` | always |
 | “Update everything”, daily refresh `alles` (with all steps) | only in the last step `deezer` – before that, `playlists` and `scan` are still pending |
 | Folder watch | only once the first `scan` is done and no `playlists` or `scan` is pending: without classification during `analyse` and `deezer`, with classification (second `playlists` + `scan`) only during `deezer` |
 | `playlists` + `scan` (applies, daily refresh `playlists`) | never |
@@ -260,7 +272,8 @@ exception (`finally`):
 
 `byHand` is added when someone canceled the run, `again` when another try follows by itself, `music` (Unix time of the
 first run) for new music from the folder watch. A log or history that cannot be written (disk full) does not stop the
-run; the server log says so.
+run; the server log says so. An entry the history cannot take stays in memory and is written with the next run – so a daily
+refresh that went well does not count as failed.
 
 Both files get permissions `0664`. A run that does not start at all because of the lock leaves neither a file nor an
 entry. A run that was killed has a log file, but no entry. The daily
@@ -277,6 +290,7 @@ The option `dry_run` is passed to every step. What each step does in a dry run:
 |---|---|
 | `flac` | lists the files, what would happen to the original and which cover would be saved from the file; converts nothing. The archive checks run too (without the write test); an archive name taken by a different file shows the free name the original would get. |
 | `lyrics` | lists the `.txt` files to be deleted; **still queries the providers**, but saves neither lyrics nor `state/lyrics.json` |
+| `cover` | **still asks the services** and lists the covers it would save; saves neither covers nor `state/covers.json` |
 | `analyse` | measures nothing (no AI either), asks no source for similar bands and saves nothing; only reports “(dry run) Similar bands and sound analysis skipped. Classification: N confident suggestions.” (confidence of 0.6 or more) |
 | `playlists` | shows which files would be written or removed; writes nothing, does not change the configuration, does not evaluate mix periods and does not record a mix selection |
 | `scan` | starts no Navidrome scan, no sync and no self-check; only reports “(dry run) [Full] Navidrome scan and sync skipped.” |
@@ -291,7 +305,7 @@ instance report and the lock file are written, plus the log file and the history
 |---|---|---|---|
 | `dry_run` | all | dry run (see above) | home page “Dry run without changing anything”, lyrics/Opus “Dry run” / `--dry-run` |
 | `full_scan` | `scan` | full instead of quick scan | home page / `--full-scan` |
-| `deezer_mode` | `deezer` | `new`, `missing`, `full`, `recalc` | Deezer buttons / `--deezer-mode` |
+| `deezer_mode` | `deezer` | `new`, `missing`, `full`, `recalc`, `refresh` | Deezer buttons / `--deezer-mode`; `refresh`: night analysis only (`POST /api/task` takes it too) |
 | `overwrite_manual` | `deezer` | also overwrite manually set stars | Deezer card / `--overwrite-manual` |
 | `lyrics_all` | `lyrics` | also songs recently searched without success, no time limit | “Retry recent misses too” / `--lyrics-all` |
 | `lyrics_full` | `lyrics` | no time limit | “Search all missing now” / – |
@@ -310,15 +324,17 @@ instance report and the lock file are written, plus the log file and the history
 “Update everything” is the run with the steps from `pipeline()`: the list `settings.pipeline` from the configuration,
 put into the fixed order of `PIPELINE` (the order in the configuration does not matter). If the key is missing, all
 seven steps run. The selection is made under Settings → Automation; `_validate_settings()` only allows known steps
-without duplicates.
+without duplicates. The page keeps at least one step; with an empty list (written by hand) nothing starts, and the button,
+the command line and – once a day – the server log say that no step is chosen.
 
 ```text
-flac → lyrics → analyse → playlists → scan → deezer
+flac → lyrics → cover → analyse → playlists → scan → deezer
 ```
 
-The order has reasons: lyrics and sound analysis work with the new Opus files; the classification (`analyse`) can
-assign bands to a music world before `playlists` writes; `scan` reads in the new playlists; after the scan, Deezer
-also rates the songs that Navidrome has only just learned about.
+The order has reasons: lyrics, sound analysis and the mixes work with the new Opus files – the song list still names the
+originals until the scan, `Library.real_path()` gives the new file for them (`opus.moved_to()`, see
+[Conversion](#conversion)); the classification (`analyse`) can assign bands to a music world before `playlists` writes;
+`scan` reads in the new playlists; after the scan, Deezer also rates the songs that Navidrome has only just learned about.
 
 Time limits keep a run from taking hours after large imports – whatever is not finished is handled in the next run:
 
@@ -331,7 +347,8 @@ Time limits keep a run from taking hours after large imports – whatever is not
 | Audio fingerprints | `settings.analysis.budgetMinutes` | 10 min | `0`, `analyse_full`; night analysis until the end of its window |
 | Waiting for the scan | fixed | 4 h | – |
 
-Opus conversion and Deezer have no time limit.
+Opus conversion and Deezer have no time limit for the run; a single song that hangs while converting is ended (see
+[Checks](#checks)).
 
 ## Step `flac`: Convert music
 
@@ -342,7 +359,8 @@ aborts – before converting anything – when the archive folder is the music f
 converted again, and the archive would nest into itself), when it does not exist (it is never created – in the
 container a missing `/archive` mount would otherwise put the originals into the container, where the next update
 deletes them) or when it is not writable (`archive_problem()`, with a real write test). Otherwise every song would get
-its new file while the original cannot be moved – and the next run would find the same originals again.
+its new file while the original cannot be moved – and the next run would find the same originals again. For the same
+reason a song for whose original the archive has no room is not converted (see [Checks](#checks)).
 
 `opus.target()` determines the target from `settings.opus.codec`:
 
@@ -372,8 +390,9 @@ In a normal run (`files` is `None`), `find_sources()` searches the music folder 
   | `wv` | `.wv` |
   | `alac` | `.m4a` – only if `ffprobe` reports the codec `alac` (AAC in `.m4a` is left untouched) |
 
-- Files whose last change (`max(mtime, ctime)`) is more recent than `minAgeMinutes` are left alone – an import may
-  still be writing.
+- Files whose last change (`changed_at()`: `max(mtime, ctime)`) is more recent than `minAgeMinutes` are left alone – an
+  import may still be writing. A modification time more than 5 minutes in the future (wrong clock) does not count, then
+  only `ctime` does.
 - With `original: "keep"`, originals that already have a file with the target extension (`.opus` or `.m4a`) next to
   them are dropped – they count as converted and are not checked again. ALAC → AAC would have the same name (`.m4a`);
   with `keep`, such a file is therefore left alone entirely.
@@ -384,6 +403,9 @@ The folder watch passes its new files instead (option `flac_files`). Of these, o
 matches `formats`, that still exist, that are really ALAC in the case of `.m4a` and – with `keep` – that do not yet
 have a file with the target extension next to them. `minAgeMinutes` does not apply to this list; the watch reports
 files only once they have been unchanged for 120 s.
+
+In both cases, symbolic links to single songs come first, and the rest only after all of them: once the song itself is
+converted and archived or deleted, a link to it would lead nowhere.
 
 ### Conversion
 
@@ -399,17 +421,33 @@ ffmpeg -nostdin -v error -y -i <source> -map 0:a:0 -map_metadata -1 -c:a aac -b:
 
 - The target is `<name>.opus` or `<name>.m4a` in the same folder. ffmpeg first writes to a hidden temporary file that
   `config.new_temp()` creates beforehand as a new, empty file under a unique name: `.<file>.<ext>.encode.<random>.part`
-  with the source's full file name (`.Song.flac.opus.encode.3f9a…part`), created with `O_EXCL | O_NOFOLLOW` (never
-  into an existing file or through a link someone put into the album folder); ffmpeg then writes into it (`-y`).
-- **Complete?** With `-v error`, ffmpeg prints only errors; any message while converting (a cut-off WAV, a damaged
-  FLAC frame) counts as failure, even if ffmpeg ends with exit code 0. Then `verify()` decodes the new file
+  with the source's file name (`.Song.flac.opus.encode.3f9a…part`; a long one is cut, see
+  [Temporary files](02-data-model.md#temporary-files)), created with `O_EXCL | O_NOFOLLOW` (never
+  into an existing file or through a link someone put into the album folder); ffmpeg then writes into it (`-y`). Whatever
+  goes wrong until it is renamed, it is deleted again.
+- **More than two channels:** libopus only takes certain arrangements (`OPUS_LAYOUTS`). `_opus_layout()` therefore adds
+  a filter where needed (`-af aformat=channel_layouts=…`): 5.1(side) and 5.0(side) – common for music from DVDs –
+  become 5.1 and 5.0, everything else (2.1, 4.0 …) goes into 5.1, or 7.1 with more than six channels, where no channel
+  gets lost.
+- **Complete?** With `-v error`, ffmpeg prints only errors; any message about the audio while converting (a cut-off WAV,
+  a damaged FLAC frame) counts as failure, even if ffmpeg ends with exit code 0 – messages about an embedded picture do
+  not (`audio_errors()`). Then `verify()` decodes the new file
   completely (`ffmpeg -i <new> -map 0:a:0 -ac 1 -ar 8000 -f u8 -`, counting the samples) and compares that with the
   length the source **declares** (`declared_length()`): FLAC from `STREAMINFO` (total samples / sample rate), WAV from
   the size of the `data` chunk (PCM only), AIFF from the `COMM` chunk, everything else from `ffprobe`. A file that is
   still being copied or was never fully downloaded (zeros where audio should be – older ffmpeg versions such as
   6.1 skip them silently, newer ones report decoding errors) still declares its full length, the decoded result is shorter. More than 0.3 s difference (AAC pads up to one frame) or
   any decoding error → the conversion fails, the original stays. The decoding is registered with the runner like the
-  conversion.
+  conversion. If the run is canceled meanwhile, `convert()` returns `stop`: no error and no word about the file; if ffmpeg
+  is ended from outside (out of memory), the error says so and does not blame the file.
+- **Opus tags:** ffmpeg writes tags into `.opus` itself, but joins several values of a field into one (`ARTISTS` of a
+  FLAC becomes `Anna;Niklas` – one artist nobody knows) or keeps only the first (ID3, APEv2, MP4) and gives the
+  MusicBrainz IDs of ID3 and MP4 names with spaces that Navidrome does not read. `copy_tags_opus()` therefore replaces
+  them with what mutagen reads in the source: the Vorbis comments of a FLAC one to one (without picture, encoder and
+  channel mask), from WAV/AIFF, APE/WavPack and ALAC field by field under the Vorbis names (`source_tags()`; a value
+  noted under two names of a field comes once); what only ffmpeg reads stays (RIFF `INFO` in WAV, text chunks in AIFF).
+  Afterwards every value is compared; a missing one makes the conversion fail. Without mutagen (PC without the package)
+  ffmpeg's tags stay as they are. Files converted by 2.6.0 or earlier keep their joined values.
 - **AAC tags:** In `.m4a`, ffmpeg writes only the common fields. `copy_tags_mp4()` therefore uses mutagen to transfer
   all tags of the source the way MusicBrainz Picard stores them in MP4 and Navidrome reads them (Navidrome's
   `resources/mappings.yaml`): title, artist, album etc. into the iTunes fields (`©nam`, `©ART`, `aART`, `trkn`,
@@ -420,28 +458,42 @@ ffmpeg -nostdin -v error -y -i <source> -map 0:a:0 -map_metadata -1 -c:a aac -b:
   carries over its MP4 fields unchanged. The cover is added as `covr` (the front cover). Afterwards a spot check
   (title, artist, MusicBrainz ID) verifies that the values are really readable in the file; otherwise the conversion
   counts as failed.
+- **Values** arrive exactly as they are in the source, spaces around them too: for Navidrome “Song ” and “Song” are two
+  titles, so the song would get a new ID ([Song IDs](#song-ids)) and lose its plays and stars.
+- **Dates:** each one stays what Navidrome takes it for. In libraries created before Navidrome 0.65 the release date is
+  part of the album ID – if a song got one through the conversion, it would be a new song without plays, stars, favorites
+  and its places in playlists. Navidrome reads the date from `DATE`, `TDRC` and APEv2 `Year`, the release date from
+  `RELEASEDATE`, `YEAR`, `TDRL` and MP4 `©day` (`©day` also as the date). So `DATE` goes into AAC as
+  `----:com.apple.iTunes:DATE`, not as `©day` (programs that only know `©day` show no year then), `YEAR` as
+  `RELEASEDATE`, and `©day` of an ALAC goes into Opus as `DATE` and `RELEASEDATE`. The exception is new music from the
+  folder watch: if the `.m4a` of the same album in the folder carry `©day` (converted by 2.6.0 or earlier, or bought), it
+  gets `©day` too, otherwise Navidrome would show the album twice (`_album_has_day()`).
 - **Tags arrived?** For both formats: if `ffprobe` sees a title or an artist in the source, but neither in the new
   file (`tags_lost()`), the conversion counts as failed.
-- **ALAC → AAC** keeps the same name (`.m4a`): with `archive`, the original first goes to the archive as a second
-  name of the same file (hard link) or – on another volume – as a checked copy, while it stays in its place; then the
-  new file replaces it in one step (`os.replace`). If that fails, the copy in the archive is taken back and the
-  original stays. With `delete` the new file replaces the original in one go.
-- Only the first audio stream is taken (`-map 0:a:0`). For Opus, ffmpeg takes the tags from the source according to
-  its defaults; images embedded in the file (for FLAC a separate picture stream) are **not** carried over.
-- That is why `embed_cover()` writes the front cover into the new Opus file with mutagen (`METADATA_BLOCK_PICTURE`,
-  picture type 3, as in FLAC) – every song keeps its own cover, also in a folder of singles. `front_cover()` takes the
-  picture marked as front cover (`Cover (front)`), otherwise the first one. A cover that cannot be written makes the
-  conversion fail. Without mutagen (PC without the package) nothing is embedded.
-- In addition `keep_cover()` saves the front cover as a file before converting (for both target formats) – only if
-  there is no cover image in the folder yet (file name `cover`, `folder`, `front` or `album` with extension `.jpg`,
-  `.jpeg`, `.png`, `.webp`) and all songs in the folder belong to the same album (`single_album()`: the same `album`
-  tag – or none at all – according to `ffprobe`, remembered per folder for the run). A folder of singles or a mixed
-  folder gets no common image. JPEG becomes `cover.jpg`, PNG becomes `cover.png`, other formats are not saved. The
+- **ALAC → AAC** keeps the same name (`.m4a`): the new file replaces the original in one step (`os.replace`) – with
+  `archive` once the original is in the archive too ([below](#archive-keep-or-delete-the-original)).
+- Only the first audio stream is taken (`-map 0:a:0`); images embedded in the file (for FLAC a separate picture stream)
+  are **not** carried over by ffmpeg.
+- **Cover:** that is why the front cover is written with mutagen – into Opus by `copy_tags_opus()`
+  (`METADATA_BLOCK_PICTURE`, picture type 3, as in FLAC), into AAC as above – every song keeps its own cover, also in a
+  folder of singles. `front_cover()` takes the picture marked as front cover, otherwise the first one. What kind of image
+  it is, the first bytes say (`_image_type()`: JPEG, PNG, WebP, GIF, BMP), not the type noted next to it. Opus takes it
+  as it is; MP4 only knows JPEG and PNG, so others become PNG there. Something that is no such image is left out, with a
+  warning in the log. A cover that cannot be written, or an original that cannot be read at that moment, makes the
+  conversion fail – never “no cover”. Without mutagen nothing is embedded in Opus.
+- In addition `keep_cover()` saves the front cover as a file once the new file has passed all checks (for both target
+  formats) – only if there is no cover image in the folder yet (file name `cover`, `folder`, `front` or `album` with
+  extension `.jpg`, `.jpeg`, `.png`, `.webp`) and all songs in the folder belong to the same album (`single_album()`: the
+  same `album` tag – or none at all – according to `ffprobe`, remembered per folder for the run). A folder of singles or
+  a mixed folder gets no common image. JPEG becomes `cover.jpg`, PNG becomes `cover.png`, other formats are not saved. The
   image goes into a hidden temporary file (`config.new_temp()`: `.cover.jpg.cover.<random>.part`, a new file, never
   through a link), which is renamed only if no other cover image has appeared in the meantime; permissions `0644`, owner as below. Existing cover files stay as they are.
 - The ffmpeg process of the conversion is registered with the runner and terminated on cancel.
 - `opus.RECENT` remembers every newly created file (path → time); the folder watch therefore does not mistake it for
-  new music.
+  new music (after a restart: [Folder watch](#folder-watch), point 4).
+- `opus.MOVED` remembers every original that was archived or deleted. Navidrome's song list names it until the next scan
+  has been read; until then `Library.real_path()` returns the new file (`moved_to()`) – so the other steps of the run, and
+  playlists written during a pause of the conversion, find it. An original put back counts again.
 
 ### Checks
 
@@ -449,21 +501,25 @@ ffmpeg -nostdin -v error -y -i <source> -map 0:a:0 -map_metadata -1 -c:a aac -b:
 |---|---|
 | Another source in the same folder would become the same file (`Song.flac` and `Song.wav` with both formats on) | error for both, both stay – “please rename one of the two” |
 | Mode `archive`, the archive folder has gone missing during the run | error, the original stays |
+| Mode `archive`, the free space there is smaller than the original plus 10 MB (`_Room`; with several `jobs` the songs on their way count too), or writing there has already failed in this run for lack of space (a quota does not show in the free space) | error before converting, the original stays – otherwise the song would lie in the music folder twice. A smaller song may still fit |
 | Mode `archive` and a file with the same name already exists in the archive | byte-identical (an earlier run was interrupted after copying to another volume, or the original could not be deleted there): counts as archived – after the conversion only the original in the music folder is removed. Different: the original goes to the archive under a free name (`Song (2).flac`); the file there stays untouched. Cannot be compared right now: error, the original stays. Checked before the conversion and again before moving |
-| Target file already exists (only possible with `archive`/`delete`; with `keep` such an original is not selected; not for ALAC → AAC) | not the target codec (`ffprobe`) → error, the original stays. Otherwise `verify()` as above: complete → “Opus/AAC already existed”, continue with the original; incomplete → error “The existing … file is incomplete …” – or, if the archive holds an original of the same name in another format, “… belongs to another original …” (that Opus file is not the one to delete) |
+| Target file already exists (only possible with `archive`/`delete`; with `keep` such an original is not selected; not for ALAC → AAC) | not the target codec (`ffprobe`) → error, the original stays. Otherwise `verify()` as above: complete → “Opus/AAC already existed”, continue with the original (a file still at `0600` from an interrupted run gets `0644`); incomplete → error “The existing … file is incomplete …” – or, if the archive holds an original of the same name in another format, “… belongs to another original …” (that Opus file is not the one to delete) |
 | ALAC → AAC with `original: "keep"` | error, the original stays (both would have the same name) |
 | ffmpeg ends with an error or prints one, the tags or the cover cannot be written, title/artist got lost, or the decoded `.part` file is not as long as the source declares | `.part` is deleted, error with the reason (for ffmpeg the last 300 characters of its output), the original stays |
+| ffmpeg is not done with the new file after an hour (`ENCODE_LIMIT`; a recording that plays longer: after its length, at most a day) – it hangs | ffmpeg is ended (`SIGKILL` to its process group), `.part` is deleted, error “the conversion took too long”, the original stays; the run goes on with the next song, the next run tries this one again |
 | everything fine | `os.replace()` turns `.part` into `.opus` or `.m4a` |
 
-The original is touched only after a verified new file exists. An error in one file does not stop the others. At the
-end the log says “Done: N converted, M errors.”, the history `{"converted": N, "errors": M}`.
+The original is touched only after a verified new file exists. Before that, `config.flush()` has the new file – and a copy
+in the archive – written to the disk itself (`fsync`, on the file opened for writing: SMB shares only do it then), so
+that a power cut cannot take the original and what replaces it from memory; if this fails, the original stays. An error
+in one file does not stop the others. At the end the log says “Done: N converted, M errors.”, the history `{"converted": N, "errors": M}`.
 
 ### Archive, keep or delete the original
 
 | `settings.opus.original` | What happens |
 |---|---|
-| `archive` (default) | move to `<archive>/<same relative folder>/<file>` (`move_to_archive()`: rename on the same volume; on another one a hidden copy – `config.temp_copy()`: a new file `.<file>.copy.<random>.part` with `O_EXCL \| O_NOFOLLOW`, times and permission bits of the original –, size checked, renamed, then the original deleted with a few attempts); never overwrites anything (see the checks above) |
-| `keep` | the original stays next to the new file; later runs skip it as long as the file with the target extension is next to it |
+| `archive` (default) | the original goes to `<archive>/<same relative folder>/<file>` first (`copy_to_archive()`: a second name for the same file on the same volume, a hard link; on another one, or without hard links, a hidden copy – `config.temp_copy()`: a new file `.<file>.copy.<random>.part` with `O_EXCL \| O_NOFOLLOW`, times and permission bits of the original –, size checked, on the disk (`flush()`), renamed). Only then the new file gets its name in the music folder and the original is deleted there, with a few attempts: a scan by Navidrome while both lie there would make the new file another song, without the plays and stars of the original. If the archive takes no copy, or the new file does not get its name, only the original stays; if only deleting fails, the next run does that. Never overwrites anything (see the checks above) |
+| `keep` | the original stays next to the new file; later runs skip it as long as the file with the target extension is next to it. For Navidrome these are two songs ([Song IDs](#song-ids)) |
 | `delete` | the original is deleted |
 
 The archive folder is `paths()["archive"]`: `ARCHIVE_DIR` from the environment, otherwise `settings.paths.archive`,
@@ -472,11 +528,23 @@ music folder. It must lie outside the music folder: the settings refuse an archi
 it (`config.archive_in_music()`, also `POST /api/paths/check`), and the step does not run with such a folder from
 `docker-compose.yaml` either. The archive folder itself must exist; only the subfolders below it are created.
 
+### Song IDs
+
+Plays, stars, favorites and playlists in Navidrome belong to a song's ID, and so does everything Tuttiphon stores per song.
+Navidrome (checked with 0.65) recognizes a file again that was moved, renamed or converted, or whose tags were changed in
+its place, and keeps the ID. A song gets a new one – and starts without plays, stars and favorites, for all accounts – when
+
+- the tags that identify it (title, track number, album, album artist, in older libraries the release date) change together
+  with the file name, extension or folder – this is why the conversion carries the tags over exactly, dates included;
+- the new file was read in while the old one was still there. So with `keep`, deleting the originals later (also by
+  switching to `archive` or `delete`) loses what belongs to them; with `archive`, the new file only appears once the
+  original is in the archive.
+
 ### Owner and permissions
 
 `_own()` sets permissions explicitly so that no unreadable files are created on the NAS share:
 
-- the new file and a cover saved from the file: `chmod 0644`,
+- the new file and a cover saved from the file: `chmod 0644`, before renaming and once more afterwards,
 - every folder in the archive that is created now: `chmod 0755` (existing folders keep their permissions and owner –
   e.g. setgid or group write),
 - in each case additionally `chown` to `settings.opus.owner` (`UID:GID`, e.g. `1000:1000`; empty = no `chown`). Without the right to do so
@@ -529,24 +597,35 @@ factor (0.80 … 1.19) depends on the last bytes of the song ID, so that not all
 
 `settings.lyrics.providers` is an ordered list `[{"id": "lrclib", "on": true}, {"id": "netease", "on": false}]`.
 `lookup()` asks the enabled providers in order, each first with the artist name and then with a shortened version
-(cut off before “ feat. ”, “ feat ”, “ ft. ”, “ featuring ”, “ & ” or “, ”):
+(cut off before “ feat. ”, “ feat ”, “ ft. ”, “ featuring ”, “ & ”, “, ” or “;”):
 
 - Synced lyrics win immediately.
 - Plain text or “instrumental” is remembered, and the next provider is asked for a synced version. If none finds one:
   plain text beats “instrumental”; on a tie, the first find wins. So “instrumental” no longer ends the search.
 - If a provider already returns something with the full artist name, `lookup()` does not ask it again with the
-  shortened version.
+  shortened version. Hits for the shortened version must name this artist, alone or beside others (`_names()`): “Sam” is
+  not “Sam Smith”.
+- The title of a hit must fit (`_title_fit()`, in any script, without accents and punctuation): the same, the same apart
+  from additions (brackets, “ - Remastered 2011”, “feat. …”), or at least 85 % alike with the same numbers. A longer title
+  (“Home Sweet Home” for “Home”) or another number (“Part II”, “Part III”) is another song.
 
 | | LRCLIB (`Lrclib`) | NetEase (`NetEase`) |
 |---|---|---|
 | Interface | `https://lrclib.net/api` | `https://music.163.com/api` (unofficial) |
-| Requests | at most 10/s | at most 2/s |
-| Search | `/search?artist_name&track_name`; hits with more than 3 s length difference are dropped, as are hits with “instrumental” in the title if the song's own title does not contain the word (“Song (Instrumental)” is not the vocal version); scoring synced 3 > text 2 > instrumental 1, +0.5 for the same album | `/search/get` with “artist title”, 8 hits; the title must be the same (normalized) or start that way, the artist must be contained, length ±3 s |
-| Follow-up | if there are hits but none with a matching length: `/get-cached` with artist, title, album, duration | `/song/lyric?id=…`; credit lines (作词, 作曲 …) are removed |
+| Requests | one at a time, at most 1.4/s – it allows about 90 a minute | at most 2/s |
+| Search | `/search?artist_name&track_name`; hits with more than 3 s length difference are dropped, as are hits with “instrumental” in the title if the song's own title does not contain the word (“Song (Instrumental)” is not the vocal version); the title must fit – the same one (also apart from additions) comes before one that is only alike, then synced > text > instrumental, then the same album, then the same additions | `/search/get` with “artist title”, 8 hits; the title must fit (the best one wins), the artist must be contained, length ±3 s; compared in any script (`_norm()`: lower case, without accents, brackets and punctuation), a song without title or artist finds nothing |
+| Follow-up | if there are hits but none that fits: `/get-cached` with artist, title, album, duration | `/song/lyric?id=…`; credit lines (作词, 作曲 …) are removed |
 
-Both providers get the user agent `Tuttiphon/1.0 (…)`. Responses 400/404 count as “nothing found”; for 429 and 5xx as
-well as network errors, the request is retried up to twice with a short pause, after which the song counts as an error
-and is tried again in the next run.
+Both providers get the user agent `Tuttiphon/<version> ( https://github.com/seluce/tuttiphon )`. Responses 400/404
+count as “nothing found”; for 429 and 5xx as well as network errors, the request is retried up to twice, after which the song counts as an error and is tried again in
+the next run. `_Http` keeps the pace for all threads together, repeats included. If a provider asks for a pause
+(`Retry-After`), no thread sends anything to it before that is over (plus up to 30 %); without this, the pause is a few
+seconds. The waiting ends at once on “Cancel”, and if it would outlast the time limit, the rest follows in the next run.
+
+After five songs in a row without an answer (`GIVE_UP`), or if the pause is longer than two minutes (`MAX_PAUSE`), the
+provider is not asked again in this run: one warning (“⚠ Lyrics: … does not answer …”), the rest stays due. The other
+provider is still asked, but only synced lyrics from it are saved then – everything else stays due as well, because the
+first one might have something better.
 
 ### Saving
 
@@ -554,7 +633,7 @@ and is tried again in the next run.
 
 | Result | File | Condition |
 |---|---|---|
-| synced | `<name>.lrc` | – |
+| synced | `<name>.lrc` | no `.lrc` there yet – one that someone saved during the search stays (result `plain-had`) |
 | instrumental | `<name>.lrc` with `[au: instrumental]` | `instrumental: "mark"` and no `.txt` next to it – an existing text is never replaced by the marker (result `plain-had`, the `.txt` stays); with `"skip"` nothing is written (result `skip`) |
 | text only | `<name>.txt` | `savePlain` on and no `.txt` there yet |
 
@@ -571,7 +650,9 @@ Counting works like this: `synced`, `plain` and `instrumental` as found; `none` 
 `instrumental`, `plain-had`, `none`, `skip`). Failed attempts due to network errors are not remembered. In addition
 there are `lastRun`, `backlog` (what stayed open because of the time limit or a cancellation) and `summary` (totals:
 all, synced, text only, missing) for the settings page (`GET /api/lyrics/stats`). It is saved every 250 songs and at
-the end; never in a dry run. The format is described in [02-data-model.md](02-data-model.md).
+the end; never in a dry run. If that fails (disk full), the search ends there and the step with a warning (“⚠ Lyrics: the
+results could not be saved …”) – the next run would ask for the same songs again. The format is described in
+[02-data-model.md](02-data-model.md).
 
 The time limit (`budgetMinutes`) is checked before each song. Whatever is still on the list after that is counted as
 “later” and reported in the log as “… more follow in the next run (time limit)”. The search runs with
@@ -587,7 +668,7 @@ The time limit (`budgetMinutes`) is checked before each song. Whatever is still 
 | `upgradePlain` | `true` | | search songs that only have a `.txt` again later for synced lyrics |
 | `instrumental` | `"mark"` | `mark`, `skip` | mark instrumentals as `.lrc` or write nothing |
 | `retryDays` | `30` | 1–365 | search again only after this many days (spread) |
-| `workers` | `6` | 1–8 | simultaneous searches |
+| `workers` | `6` | 1–8 | songs searched at the same time; LRCLIB is still asked for one at a time |
 | `budgetMinutes` | `5` | 0–600 | time limit in the run, `0` = none |
 | `providers` | LRCLIB on, NetEase off | `lrclib`, `netease` | order and on/off of the providers |
 
@@ -599,14 +680,16 @@ this album (otherwise loose files or a singles folder would get one image for al
 at least two days (Lidarr saves covers itself on import) and whose folder contains no image file
 (`cover|folder|front|album` + `.jpg/.jpeg/.png/.webp`, `opus._folder_has_cover()`). Source: Cover Art Archive via
 `mbzAlbumId`, then `mbzReleaseGroupId` (500 px), otherwise Deezer (album and artist name must match without
-parenthetical additions, `cover_xl`). An image must be JPEG or PNG, at least 8 KB and – checked with Pillow – 250
+parenthetical additions, in any script – names of nothing but signs like “÷” exactly –, `cover_xl`; a hit with the same
+additions, e.g. “(Live)”, comes first). An image must be JPEG or PNG, at least 8 KB and – checked with Pillow – 250
 pixels. It is saved as `cover.jpg`/`cover.png` with `write_atomic()` (permissions 0644, owner from
 `settings.opus.owner`), never over an existing image – the step checks once more right before writing. At most 60
 albums per run, a one-second pause per album; the result per album goes to `state/covers.json`, and anything not found
 is tried again only after 30 days. A service that does not answer (`NoAnswer`: not reachable, overloaded) has not said
 that there is no cover: the album stays due. After five in a row (`GIVE_UP`) the step ends with a warning, and the search is
-due again right away instead of in a week. Navidrome reads the covers at the next scan. Besides “Update everything”, the step
-runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` older than 7 days).
+due again right away instead of in a week (`save_state(done=False)` dates the file eight days back). Navidrome reads the
+covers at the next scan. Besides “Update everything”, the step
+runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` older than 7 days or from the future).
 `settings.covers.enabled: false` turns off both.
 
 ## Step `analyse`: Understand music
@@ -618,15 +701,18 @@ runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` 
    ([Intelligence](06-intelligence.md#similar-bands-and-tags)). Any error from this – a source that does not answer,
    a key Last.fm no longer accepts, an unexpected exception – is logged as a warning (“⚠ Similar bands: …”,
    “⚠ Last.fm: …”); sound analysis, AI and classification still run. The same goes for every part below: an error in one
-   does not stop the others, but the step then ends with `warnung`.
+   does not stop the others, but the step then ends with `warnung`. So it does if the similar bands could not be saved, and in
+   a run of the folder watch if nothing is known yet about a band of the new songs (no source answered, or the time was
+   up) – the watch then repeats the step. A band already known does not hold it up when its next check fails.
 2. **Sound analysis** (if `settings.analysis.enabled`): measure songs not yet analyzed, new ones first
    (`audio.run()`, time limit `budgetMinutes`).
 3. **AI sound analysis** (if `settings.analysis.ml` is also on and the run was not canceled): `ml.run()` over the
    songs the sound analysis already knows, new ones first, time limit `mlBudget`. If Essentia or the models are missing
    (e.g. on the PC), it skips itself without a message in the log; Settings → Intelligence shows the reason.
 4. **Classification** according to `settings.analysis.classify`: `auto` puts all bands at or above `autoThreshold`
-   directly into a music world (via `update_config()`; each band at most once, remembered in
-   `state/auto_assigned.json` by `classify.remember()` only after the configuration has been saved). `suggest`, with `settings.analysis.autoNew` (default on), directly assigns only **new**
+   directly into a music world (worked out first, then entered with `update_config()` – `TaskRunner._assign()`; each band
+   at most once, remembered in `state/auto_assigned.json` by `classify.remember()` only after the configuration has been
+   saved). `suggest`, with `settings.analysis.autoNew` (default on), directly assigns only **new**
    bands – first song in the library for at most 30 days, e.g. from Lidarr – at or above `max(0.75, autoThreshold)`
    (`auto_assign(…, new_only=True)`) and reports “Classification: N new band(s) classified automatically, M confident
    suggestions – …”, or without hits only the number of confident suggestions (0.6 or more). `off` does nothing. Each
@@ -658,8 +744,9 @@ between smart playlist and mix. The history lists the counts `written`, `unchang
 
 1. Scan type: `settings.navidrome.scan` (`quick` or `full`); the option `full_scan` forces `full`. In a dry run the
    step ends here with a message, without contacting Navidrome.
-2. If Navidrome is already scanning, Tuttiphon waits for it; otherwise it starts the scan (`startScan`, with
-   `fullScan=true` for the full one).
+2. If Navidrome is already scanning, Tuttiphon waits for it first: that scan may have passed the playlist folder before
+   the files were written, and it need not be a full one. Then it starts its own (`startScan`, with `fullScan=true` for
+   the full one) – `TaskRunner._scan()`, also for the second scan in points 5 and 7.
 3. `wait_for_scan()` polls `getScanStatus` every 3 s, logs the progress and gives up after 4 h.
 4. Afterwards the library cache is discarded (`CACHE.invalidate()`).
 5. `playlists.sync_navidrome()` syncs name, description, visibility and owner and removes orphaned playlists. If
@@ -668,12 +755,14 @@ between smart playlist and mix. The history lists the counts `written`, `unchang
 6. `_refresh_covers()` renews designed covers whose material has changed, re-uploads custom covers of newly created
    playlists and enters `sig`/`nid` via `update_config()` – only if the cover has not been changed in the meantime.
 7. **Lyrics index** (`_lyrics_index()`) and **new music worlds** (`_autowelten()`): always after runs with `flac`,
-   `lyrics`, `cover` or `analyse`, otherwise – for example after saving a playlist – at most every 6 hours
-   (`tasks.EXTRAS_EVERY`). If the index is currently being built in the background, the step does not wait for it. If
-   there is no index yet, building starts in the background and the step continues. Otherwise `liedtext.update()`
-   brings it up to date – only new and changed lyrics. If explicit lyrics are newly detected and a person has kid-safe
-   mode on, the step rewrites the playlists like the `playlists` step (new file names go into the configuration), has
-   Navidrome read them in briefly and syncs
+   `lyrics`, `cover` or `analyse` (if the scan of such a run fails, after the next scan), otherwise – for example after
+   saving a playlist – at most every 6 hours (`tasks.EXTRAS_EVERY`). First, allowed songs with a new ID stay allowed (`liedtext.follow_allowed()`). If the index is
+   currently being built in the background, the step does not wait for it. If there is no index yet, building starts in
+   the background and the step continues. Otherwise `liedtext.update()` brings it up to date – only new and changed
+   lyrics. If a person has kid-safe mode on and there are explicit songs – by their lyrics or marked in the file – that
+   were not known when the playlists were written last (`liedtext.blocked_before()`, so also after a canceled run), the
+   step rewrites the playlists like the `playlists` step (new file names go into the configuration), has Navidrome read
+   them in briefly and syncs
    ([Intelligence](06-intelligence.md#lyrics-search-and-kid-safe-mode)).
 8. **Notifications** to the people (`notify.for_persons()`), to the devices of their account and to their ntfy topic:
    news from their favorite bands, new for you this week, the monthly recap and in early December the year
@@ -683,9 +772,9 @@ between smart playlist and mix. The history lists the counts `written`, `unchang
 
 After **every** run, `notify.after_run()` reports to the administrators' devices and the administrator's topic, if
 turned on: steps with
-errors (the same steps at most once a day), a fully processed folder-watch run (“Tuttiphon: New music has arrived” –
-only if all steps are `ok` or `warnung`, not after a cancellation) and newly classified bands
-(`summary.analyse.assignedBands`). Never in a dry run.
+errors (the same steps at most once a day; not yet if [another try](#another-try-by-itself) does them again), the new music of a folder-watch run (“Tuttiphon: New music has arrived” –
+once `scan` and `playlists` are `ok` or `warnung`, whatever became of the other steps; not after a cancellation), new
+music worlds (`summary.welten`) and newly classified bands (`summary.analyse.assignedBands`). Never in a dry run.
 
 What exactly happens when writing and syncing is described in [04-playlists.md](04-playlists.md).
 
@@ -726,7 +815,9 @@ discarded.
 1. Fetch all songs via the admin account (Subsonic `search3` with an empty query, in pages of 500).
 2. Load `state/deezer.json` (missing or empty: all songs count as new).
 3. For each account that should get stars, sign in with its password and read its current stars. If a password is
-   missing, the account is skipped with a warning; if all are missing, the step aborts with an error (except in a dry run).
+   missing, the account is skipped with a warning; if all are missing or no account is chosen, the step aborts with an
+   error (except in a dry run). Without any person – the first run of a new installation – it only looks up and saves the
+   ranks; the stars follow with the first person.
 4. Select the songs according to the mode, look them up in blocks of 200 with 4 threads and set stars; after each
    block save `state/deezer.json` and, for more than 200 songs, log the progress with rate and remaining time.
 
@@ -740,21 +831,28 @@ the top for Aqua).
 “A, B & C” also the first one – likewise for “A and B” in every language of the interface: “und”, “and”, “et”, “y”,
 “e”, “en”, “i”, only between spaces, so “E-Type” stays whole). A hit counts only if **band and title match** (`matches()`): names compared
 without accents, apostrophes and punctuation, titles without parenthetical additions, “ - Remastered …” and “feat. …”;
-equality, containment or at least 85 % similarity. Among the matching hits, the highest `rank` wins. Up to 0.10, the
-search took the highest rank of the first three hits, no matter whose – in a sample, every twentieth song got the rank
+equality, containment or at least 85 % similarity. The letters of every script count; a name or title without any letter
+or digit (“( )”, “???”) has to be equal. Among the matching hits, those with exactly this title come first, wherever they
+stand in the answer, and of them the highest `rank` wins – “Love” does not get the rank of “Love Story”; only without one
+the merely similar hits among the first ten count. Up to 0.10, the search took the highest rank of the first three hits, no matter whose – in a sample, every twentieth song got the rank
 of a different one (Pentatonix “Bored” got that of “Bohemian Rhapsody”).
 
 If the search finds nothing, it goes via the **ISRC**: Navidrome's own API supplies the MusicBrainz ID of the recording
 (`mbzRecordingID`, from Lidarr), MusicBrainz its ISRCs (`MusicBrainz.isrcs()`, at most one request per second), and
 `https://api.deezer.com/track/isrc:<ISRC>` the exact song including its rank. The ISRC is remembered (`i`) and used
 directly at the next check. In a sample, this route found two thirds of the songs not found before.
+If one of the services on this route does not answer (quota, HTTP 429/5xx, network; Navidrome for a new song only when it
+is not reachable), that is no “not found”: a song with a rank stays as it is, a new one gets no entry – both come again
+in the next run (`DOWN`, “N songs left for the next run”). A song that was not found before has nothing to lose and stays
+not found with a new check date, so the refresh moves on even if MusicBrainz is gone for good. After `MB_GIVE_UP` = 5
+failures in a row MusicBrainz is left out for the rest of the run (logged once).
 Still no hit → [ListenBrainz](#listenbrainz-as-the-second-source) if it is on, otherwise rank `null` (“not found”).
 If the song previously had stars that still come from Tuttiphon (the account's star = the one last set), they are
 removed (`cleared`) – they came from a wrongly matched song.
 
 **Top tracks** (`top_songs()`, `settings.deezer.topBoost`): if at least two different songs of a band (grouped by album
-artist) share the highest star count and it is below 5, up to three of them get one more star – the most popular
-ones, if they have at least 80 % of the rank of the leader and there are still songs on the same level after them.
+artist; with at least 4 songs that have a rank) share the highest star count and it is below 5, up to three of them get
+one more star – the most popular ones, if they have at least 80 % of the rank of the leader and there are still songs on the same level after them.
 The same title on several albums counts as one song. A pass at the end of every run adjusts only the stars that change
 as a result (mode `top`, without asking Deezer, without a new check date); manually set stars stay as always.
 
@@ -767,9 +865,9 @@ about 10 % in the middle –, and a fifth of the songs lie that close to one of 
 every check, a song only gets other stars once its rank is more than `MARGIN` = 10 % past the level: with the level
 300,000, a song with two stars gets the third from 330,000 on and loses it below 270,000. In between it keeps its stars,
 and the rank kept in `state/deezer.json` goes only as far as these stars reach (here 299,999 or 300,000), so rank, stars
-and the distribution in the settings always agree. This applies to a song that already has a rank from the same source;
-new songs and “Recalculate stars now” use the levels as they are. In a sample of 148 songs after two weeks, 11 got
-other stars instead of 22.
+and the distribution in the settings always agree; the rank Deezer delivered stays next to it (`d`). This applies to a song
+that already has a rank from the same source; new songs and “Recalculate stars now” – with the delivered rank – use the
+levels as they are. In a sample of 148 songs after two weeks, 11 got other stars instead of 22.
 
 **Song lists:** the run takes the shared list and the lists of the accounts from memory if nothing has changed since
 (`CACHE.current()`, `stats.account_list(now=True)` – it asks Navidrome right before, so a star set by hand a minute ago is
@@ -777,9 +875,11 @@ seen) and carries the new stars over into them (`stats.rated()`). If an account 
 list is read again when it is needed.
 
 Requests are throttled to `settings.deezer.rate` per second (default 9; Deezer allows 50 in 5 s). Network errors and
-error responses (e.g. quota exceeded) are retried up to six times with increasing pauses. After that, with ListenBrainz
-on, the run goes on without Deezer ([below](#listenbrainz-as-the-second-source)); with ListenBrainz off, the step
-aborts with an error, and the progress so far is saved.
+error responses (e.g. quota exceeded) are retried up to six times with increasing pauses; error code 800 means “no
+data”. A canceled run ends after the requests that are just running (20 s at most, ListenBrainz 30 s), without a pause or a
+further attempt. After six attempts, with ListenBrainz on, the run goes on without Deezer
+([below](#listenbrainz-as-the-second-source)); with ListenBrainz off, the step aborts with an error, and the progress so
+far is saved.
 
 ### ListenBrainz as the second source
 
@@ -794,7 +894,7 @@ recording IDs per request, `ListenBrainz.listeners()`). Tuttiphon asks it
 
 The recording ID comes from Navidrome's own API (`mbzRecordingID`, written by Lidarr and Picard); songs without one get
 nothing from ListenBrainz. There is one request per block of 200 songs (`second()` in `run()`); with
-`X-RateLimit-Remaining` ≤ 1 it waits `X-RateLimit-Reset-In`, HTTP 429 and 5xx are retried up to four times, 400 counts
+`X-RateLimit-Remaining` ≤ 1 the next one waits `X-RateLimit-Reset-In`, HTTP 429 and 5xx are retried up to four times, 400 counts
 as “nothing known”.
 
 `listeners_to_rank()` turns the number of listeners into a rank on Deezer's scale, so the levels and the top tracks work
@@ -851,7 +951,8 @@ The settings page also shows the distribution of the stored ranks in buckets of 
 | `missing` | with an entry, but rank `null` | yes |
 | `both` | both: without an entry or with rank `null` | yes |
 | `full` | all whose entry is older than the start of the full check | yes |
-| `recalc` | all with a stored rank (from ListenBrainz too) | no – only reapply the thresholds |
+| `refresh` | the 1,500 not checked for the longest time (`REFRESH_PER_RUN`, every night) | yes |
+| `recalc` | all with a stored rank (from ListenBrainz too) | no – only reapply the thresholds, to the rank delivered last |
 
 Every mode that asks Deezer also asks ListenBrainz for what Deezer does not find.
 
@@ -879,8 +980,9 @@ stays.
 
 Such stars stay, unless `overwrite_manual` (option) or `settings.deezer.overwriteManual` is on; the log then says
 “<account>: N★ by hand, stays”. Otherwise Tuttiphon sets the star with `setRating` – signed in as the respective
-account, because stars in Navidrome apply per account. If setting fails, the song is not saved and is processed again
-in the next run.
+account, because stars in Navidrome apply per account. If setting fails, the song is not saved, counts as left over and
+is processed again in the next run. An account that cannot see the song – Navidrome gives it only some of the libraries – is left out
+(Subsonic error 70, `NO_SUCH_DATA`); the others get their star.
 
 ### Accounts for the stars
 
@@ -899,17 +1001,32 @@ An account's password comes from `NAV_PASS_<ACCOUNT>` (uppercase, special charac
 `NAV_ADMIN_PASS` – see [02-data-model.md](02-data-model.md) and [07-security.md](07-security.md). If a password is
 missing, the log refers to Settings → Navidrome.
 
+**A new account** gets the stars of the songs rated before from the saved ranks, without asking Deezer again
+(`deezer._catch_up()`, in every Deezer run until done; `caughtUp` in `state/deezer.json` names the accounts that have
+them). This starts by itself as soon as such an account and its password are there: a new person (a save of the configuration), the
+password entered or stored when signing in, the family (`web.stars_for_new_accounts()`, only if `deezer` is part of
+“Update everything”). The playlists are written after it – they mostly go by the stars, so the first ones would otherwise
+stay empty until the next day; at most 300 songs without a rank (`FEW_SONGS`) come before them. If there are no ranks at
+all yet, the whole library is looked up in a run of its own, which pauses when someone applies changes, and auto-apply
+follows. Mixes written in such a pause only had the few songs with stars to choose from, so all of them are chosen anew
+then (`mixer.choose_again()`). While another run is in progress, this waits for its end.
+
+An account that was removed in Navidrome and created again under its name counts as new, although stars are noted for it:
+the family set up anew right away, any other one with the next Deezer run, which finds none of these stars in it
+(`deezer._created_again()`).
+
 ### `state/deezer.json`
 
 ```json
 {"version": 1,
  "songs": {"<song-id>": {"r": 412345, "s": 3, "t": 1760240000, "u": {"eltern": 3, "kind": 3}}},
+ "caughtUp": ["eltern", "kind"],
  "lastRun": "12.10.2026 05:40", "lastFull": "01.10.2026 22:10", "full": {"started": 1760240000, "total": 22400}}
 ```
 
-`r` rank (`null` = not found), `s` stars, `t` time of the check, `u` last set stars per account, `i` ISRC (if found
-that way), `b` 1 = one extra star as a top track, `src` `"lb"` = the rank comes from ListenBrainz. Full description in
-[02-data-model.md](02-data-model.md).
+`r` rank (`null` = not found), `d` the delivered rank if `r` was kept near a level, `s` stars, `t` time of the check, `u`
+last set stars per account, `i` ISRC (if found that way), `b` 1 = one extra star as a top track, `src` `"lb"` = the rank
+comes from ListenBrainz. Full description in [02-data-model.md](02-data-model.md).
 
 ### Settings `settings.deezer`
 
@@ -931,26 +1048,37 @@ mutagen are available (in the Docker image; on the PC otherwise “not installed
 sound analysis and AI – at night until the end of the window, otherwise with `budgetMinutes`.
 
 1. **Measure:** `ffmpeg … -af ebur128=peak=true -f null -` per song (integrated loudness in LUFS, true peak in dBFS),
-   as many at a time as `analysis.workers`. What is still missing or whose path has changed gets measured; state in
-   `state/lautstaerke.json` (`{"songs": {id: {"path", "l", "p", "d", "w", "x", "h", "err"}}}`).
+   as many at a time as `analysis.workers`. What is still missing, whose path has changed or whose file was replaced gets
+   measured; state in `state/lautstaerke.json`
+   (`{"songs": {id: {"path", "l", "p", "d", "s", "w", "o", "x", "h", "f", "err"}}}`). `s` = size and time of the file: if they
+   differ and Tuttiphon's values are gone, it is another file – if they are still in it, only other tags were edited and
+   nothing is measured. Silence, songs below −70 LUFS or shorter than 0.4 s have no loudness: they count as not measurable
+   (`err`, again after 30 days) and get no values.
 2. **Album:** once every song of an album is measured, the album loudness is the length-weighted mean of the energy,
-   and the album peak is the maximum (`album_loudness()`; off with `loudness.album: false`).
+   and the album peak is the maximum (`album_loudness()`). With `loudness.album: false` there are no album values, and
+   those Tuttiphon wrote before are removed.
 3. **Write:** `REPLAYGAIN_TRACK_GAIN` = −18 LUFS − loudness (“-8.20 dB”), `…_PEAK` linear, likewise for the album –
-   as a Vorbis comment (Opus, Ogg, FLAC), ID3 `TXXX` (MP3) or iTunes field (M4A), with mutagen, never re-encoded.
+   as a Vorbis comment (Opus, Ogg, FLAC), ID3 `TXXX` (MP3, WAV, AIFF) or iTunes field (M4A), with mutagen, never re-encoded.
    `write_tags()` first copies the file next to itself (`config.temp_copy()`: a new hidden file
    `.<name>.tuttiphon-rg.<random>.part` with `O_EXCL | O_NOFOLLOW` – never into an existing file or through a link),
-   writes into the copy, verifies it
-   (values readable, same length), gives it the permissions and the owner of the original (if the owner cannot be
-   set – no root –, `settings.opus.owner` like for new files) and then replaces the original in one step. ID3 keeps
-   its version (v2.3 stays v2.3). Tested on copies of real files: audio bit-identical, all other tags unchanged. If a
-   file already has ReplayGain or R128 values that do not come from Tuttiphon, it is left untouched (`x`). Only what
-   has changed is written (`w` = signature of song and album value) – if a song is added to an album, all songs of the
-   album get the new album value.
-4. **Hard links:** a file with a second name (`st_nlink > 1`, e.g. Lidarr imported a download by hard link and the
+   writes into the copy, verifies it (values readable, all other tags as before, same length), gives it the permissions and
+   the owner of the original (if the owner cannot be set – no root –, `settings.opus.owner` like for new files), has it
+   written to the disk (`config.flush()`) and then
+   replaces the original in one step, unless that was replaced meanwhile. ID3 keeps its version (v2.3 stays v2.3) and its
+   frames: they are not translated to v2.4, several values stay several, and an ID3v1 tag at the end stays as it is.
+   If a file already has ReplayGain or R128 values that do not come from Tuttiphon – also in lower case in M4A or as an
+   APEv2 tag in MP3 –, it is left untouched (`x`). Tuttiphon's own values are known by what it wrote last – also after a
+   rename or a conversion (`o`) – or because they are exactly what it measures. Only what has changed is written (`w` =
+   signature of song and album value) – if a song is added to an album, all songs of the album get the new album value.
+   A file that takes no values (raw `.aac`, damaged tags) is tried again after 30 days (`f`). The state is saved once a
+   minute, while measuring and while writing; if that fails (disk full), the part ends there.
+4. **Links:** a file with a second name (hard link, `st_nlink > 1`, e.g. Lidarr imported a download by hard link and the
    torrent program still shares it) is not written – the copy would take the space twice, writing into the file
    would change the shared download. The song is marked (`h` = time) and tried again in every run; it only makes the
    night analysis due again after 7 days (`pending()`). Once the link is gone, the values are written. The log says
-   how many songs wait for this.
+   how many songs wait for this. A file that cannot be written right now (permissions, no space, changed at this moment)
+   waits the same way. A symlink stays a link (`x`): the file it points to gets the values if it is a song of the
+   collection.
 
 The measurement runs with low priority (`nice -n 19`) in its own process group – “Cancel” ends it right away.
 
@@ -963,19 +1091,22 @@ Navidrome reads the values at the next scan and passes them on to the music apps
 1. `heartbeat()` – the instance reports in the shared folder `<playlist folder>/.tuttiphon/` (see
    [08-operations.md](08-operations.md#multiple-instances)).
 2. `_tidy_daily()` – tidy up once a day (see [below](#daily-tidy-up)); each instance for its own data folder.
-3. `stats.purge()` – release song lists of other accounts that nobody has needed for 6 hours (about 10–20 MB per
-   account; [Statistics](06-intelligence.md#statistics)).
+3. `stats.purge()` – release song lists of other accounts that nobody has needed for 6 hours, with more than 8 accounts for 30
+   minutes (about 10–20 MB per account; [Statistics](06-intelligence.md#statistics)).
 4. If this is **not** running in the container and a Docker instance has reported within the last 3 minutes, the
    round ends here: the container is in charge.
 5. `_plays_snapshot_daily()` – once a day from `dailyAt` on, save the play counts for the recap (independent of
    `dailyMode`, see [06-intelligence.md](06-intelligence.md#recap)); if Navidrome does not answer – also for a single
    account with a password –, again an hour later.
 6. `_backup_daily()` – the built-in backup, once a day from `dailyAt` on ([08-operations.md](08-operations.md#backup)).
-7. `watch.check(RUNNER)` – the folder watch.
+7. `watch.check(RUNNER)` – the folder watch; before it, stars for a [new account](#accounts-for-the-stars) that had to wait
+   for a run.
 8. `_night_analysis()` – the [night analysis](#night-analysis).
 9. `_daily_refresh()` – the refresh itself:
 
-Each of these jobs stands on its own (`_safe()`): a problem with one does not hold up the others. It is said once a day in
+What needs Navidrome (5 and 7–9) waits on a new installation until its address and the admin access are entered
+(`_connected()`). 7–9 also wait while the setup assistant is open (`_in_setup()`: `setup.done` is false and there are
+neither people nor playlists yet), since nothing changes before “Finish”. Each of these jobs stands on its own (`_safe()`): a problem with one does not hold up the others. It is said once a day in
 the server log (“⚠ In the background: … – trying again later.”).
 
 | `settings.dailyMode` | Steps |
@@ -986,17 +1117,26 @@ the server log (“⚠ In the background: … – trying again later.”).
 
 It starts as soon as the time `settings.dailyAt` (default `05:30`, format `HH:MM`; an unreadable value counts as the
 default) is reached, no run is in progress
-and `state/daily.json` does not already carry today's date. Only once `RUNNER.start()` has actually started the run
-does the loop write `{"date": "2026-10-12", "mode": "playlists", "attempt": 1, "at": <Unix time>}` to
-`state/daily.json`.
+and `state/daily.json` does not already carry today's date (more precisely: that of the day it was due, see below). Only
+once `RUNNER.start()` has actually started the run does the loop write
+`{"date": "2026-10-12", "mode": "playlists", "attempt": 1, "at": <Unix time>}` to `state/daily.json`.
 
 **New attempt after an error:** as soon as nothing is running any more, the next round looks up in the history how the run
 ended (`_daily_outcome()`) and records it as `result`: `fehler` if a step ended with `fehler`, if the run was interrupted
 (container restarted) or has no entry at all (killed, power failure); otherwise `ok` – also when someone canceled it by
-hand. With `fehler`, it starts the refresh again: up to the fourth attempt 15 minutes after the last start (`at`), then
+hand. If it was paused for an apply, the entry of its rest counts together with its own. With `fehler`, it starts the
+refresh again – `alles` only from the first step on that failed or was interrupted (`_daily_results()`), since what went
+well before it can take an hour; without any entry all of it. Up to the fourth attempt it does so 15 minutes after the last start (`at`), then
 every hour, at most 10 attempts a day (`DAILY_TRIES`), shown in the history as “Daily refresh – attempt 2” etc. This way
 Tuttiphon catches up on, for example, a scan that failed because Navidrome was just restarting. Because the history
-decides, this also works across a restart and when another run came in between.
+decides, this also works across a restart and when another run came in between. Midnight ends the series (with a time after
+23:00: one hour after that time). The last attempt
+of the day is the one a notification reports (`retry` is off, so the entry has no `again`); a failed refresh is not handed
+to the [auto-apply](#auto-apply) in addition.
+
+**Shortly before midnight:** the play counts, the backup and the refresh ask for the moment they were due last
+(`web._due()`): today at `dailyAt`, or yesterday's for up to an hour (`LATE`). So with 23:59 midnight does not swallow what
+takes a moment longer; it counts for the day it was due.
 
 **Catching up:** because only “already run today?” is checked, a server that starts after `dailyAt` (PC switched on in
 the morning, container restarted) catches up on the refresh about one minute after starting. Missed previous days are
@@ -1027,9 +1167,9 @@ It is called in every round of the scheduler and starts a run if all of the foll
    before `dailyAt`. If less than 10 minutes remain until then, nothing starts.
 5. There is something to do: sound analysis or AI still have songs open (only with `settings.analysis.enabled`;
    `audio.pending()`, `ml.pending()` – the AI only counts if it is turned on and available), loudness has not yet been
-   evened out everywhere (`lautstaerke.pending()`), songs still lack an audio fingerprint (`fingerprint.pending()`,
-   only if turned on and `fpcalc` is installed), missing covers are due (once a week) or Deezer should be refreshed
-   (`settings.deezer.refresh` and at least one account with a password). Otherwise the night counts as done.
+   evened out everywhere or a file with values was replaced (`lautstaerke.pending()`), songs still lack an audio
+   fingerprint (`fingerprint.pending()`, only if turned on and `fpcalc` is installed), missing covers are due (once a week)
+   or Deezer should be refreshed (`settings.deezer.refresh` and at least one account with a password). Otherwise the night counts as done.
 
 Then `RUNNER.start([…], night_until=<end>, night_end=<end of the window>, deezer_mode="refresh")` starts with the steps `cover`, `deezer`,
 `analyse` – depending on what is due; name “Sound analysis (at night)”, “Refresh Deezer (at night)” or “Missing covers
@@ -1056,8 +1196,10 @@ night for good (`TaskRunner.cancel_by_hand()`, `night.close()`).
 ### After an error during the night
 
 A step that failed (`night.failed()`) stays noted with the time and the number of failures. The schedule starts it again –
-only this step – after 10, 20, 40 and 60 minutes (`night.PAUSES`), also in a new process, as long as the pause ends before
-the night analysis has to. After that its next turn is the next night.
+only this step – after 10, 20, 40 and 60 minutes (`night.PAUSES`), also in a new process, as long as at least 10 minutes
+(`night.ROOM`) are left after the pause before the night analysis has to end. After that its next turn is the next night. A
+sound analysis with a backlog can take all the time that was left; then the run counts as the last try (`night.again()`) and
+its error is reported.
 
 ## Daily tidy-up
 
@@ -1083,8 +1225,9 @@ the beginning of the log. State in `state/langzeit.json`.
 | What | Rule |
 |---|---|
 | Trash | playlists that have been in the trash for 30 days (`deletedAt`) and whose file is no longer in the playlist folder are removed from the configuration – like “Delete permanently”. Without `deletedAt` (older entries), the 30 days count from the first pass |
-| Vanished songs | Navidrome gives a file a new ID when it moves or is converted (FLAC → Opus). Song IDs from `deezer.json`, `audio.json`, `ml.json`, `lyrics.json`, `sound_vectors.json`, `lautstaerke.json`, `feedback/<account>.json` and `plays/<account>/first.json` that are no longer in the song list are recorded in `missing` with a date; after 30 days they are dropped from all these files. If the ID reappears, its entry in `missing` is forgotten. The recap's daily files stay unchanged |
+| Vanished songs | songs that were deleted or got a new ID ([Song IDs](#song-ids)). Song IDs from `deezer.json`, `audio.json`, `ml.json`, `lyrics.json`, `sound_vectors.json`, `lautstaerke.json`, `feedback/<account>.json` and `plays/<account>/first.json` that are no longer in the song list are recorded in `missing` with a date; after 30 days they are dropped from all these files. Only the entry of a song Tuttiphon gave stars (`u` in `deezer.json`) stays for a year (`STARS_DAYS`): if the music comes back – an external disk connected again, an album put back –, Navidrome gives the songs their ID and stars back, and without the entry they would count as given by hand (the 1-star songs left out of the mixes, the others never following their rank again). If the ID reappears, its entry in `missing` is forgotten. The recap's daily files stay unchanged |
 | Safeguard | if the song list is smaller than 80 % of its usual size (`maxSongs` – follows a shrunken collection by 3 % per week), nothing is forgotten and this is logged: for example when the music folder was not mounted during the scan and Navidrome lists the songs as missing |
+| Date | if the last pass is more than 60 days ago (`PLAUSIBLE_DAYS`) or in the future, the clock may be wrong – e.g. right after a start without network time: nothing is thrown away, and the week starts over |
 | Hidden suggestions | entries in `dismissed` (administrators and every account) that have been hidden for 180 days (`dismissedAt`) are dropped – the suggestion reappears if it still fits then. `scene\|…` (deleted music worlds) stays; entries without a date count from the pass |
 | Live plays | day files `plays/<account>/live-….jsonl` and `queue-….jsonl` of the Navidrome plugin older than 120 days are removed (`listen.prune_all()`) – also of accounts that no longer play |
 | Learning mixes | skip marks older than two years are dropped from `feedback/<account>.json` (with a 60-day half-life they hardly count anyway); entries without marks and without plays are dropped entirely |
@@ -1114,12 +1257,21 @@ and in the container. `check()` is called every minute from `daily_loop()`:
    time is only remembered if everything in the folder was finished and the folder has not changed within the last
    `SETTLE` seconds – otherwise it is read again next time. A file is **new** if both conditions hold:
    - `max(ctime, mtime)` is after the last look (with 5 s overlap) and before “now − 120 s” (`SETTLE`: a file must be
-     unchanged this long; younger ones are handled next time);
-   - its path (relative to the music folder) was not in `state/watch_files.json` at the last look.
+     unchanged this long; younger ones are handled next time); an `mtime` in the future does not count
+     (`opus.changed_at()`);
+   - its path (relative to the music folder) was not in `state/watch_files.json` at the last look. A known file that is
+     being changed right now stays known.
+
+   A folder moved here on the same disk leaves the times of the files in it alone. So in a folder that was not in
+   `state/watch_files.json` and whose own `ctime` is after the last look – and in all folders below it – files older than
+   the last look are new too. The exception is a folder whose older files were all in one folder that has vanished: it was
+   only renamed or moved within the music folder.
 
    So if only permissions or tags of existing files change (new `ctime`), no run for the whole library starts.
-   Hidden files and `@`/`#`/`.` folders do not count, nor do `.opus` files that Tuttiphon itself created in this process
-   (`opus.RECENT`; `check()` removes entries older than 24 h before looking) – they count as known.
+   Hidden files and `@`/`#`/`.` folders do not count, nor do `.opus` and `.m4a` files that Tuttiphon itself created in
+   this process (`opus.RECENT`) – they count as known. `check()` removes entries older than 24 h only after a look has
+   noted them in `state/watch_files.json`, so a conversion may take longer than a day. After a restart, an `.opus` or
+   `.m4a` counts as converted if a lossless file of the same name was there at the last look.
 5. If `state/watch_files.json` did not exist yet, was unreadable or malformed (`_load_files()`), this look only
    records like the first look – nothing counts as new.
    `check()` writes the folder states only once nothing new was found or the run for the new files has started – and
@@ -1128,6 +1280,10 @@ and in the container. `check()` is called every minute from `daily_loop()`:
    as `lyrics_files` and the lossless files among them as `flac_files`. Only once the run has started does `last` in
    `state/watch.json` advance. If it cannot be started (another run, another instance), `last`, `checked` and the
    path list stay unchanged, and the next pass a minute later finds the same files again.
+7. If one of the two state files cannot be written (disk full), its content counts from memory (`watch._unsaved`) until
+   it can be written again – otherwise the same music would be new at every look.
+8. A `checked`, `last` or `todo.at` in the future comes from a clock that was wrong for a while: then it looks right
+   away, and only the list of known paths decides what is new.
 
 | Step | When |
 |---|---|
@@ -1138,11 +1294,11 @@ and in the container. `check()` is called every minute from `daily_loop()`:
 | `playlists`, `scan` (second time) | after `analyse`, if the classification may classify new bands by itself: `analysis.classify` = `auto` or `suggest` with `analysis.autoNew` (default) |
 | `deezer` | `watch.deezer` on |
 
-With the defaults, the run is therefore `flac`, `lyrics`, `scan`, `analyse`, `playlists`, `scan`, `deezer`: a new
-band that `analyse` assigns to a music world is thus immediately in that world's playlists. Without this
-classification (sound analysis off, `classify` = `off` or `suggest` without `autoNew`), `playlists` is missing; the
-scan then only syncs the existing playlist files. `scan` thus occurs twice – the history shows the result per step
-only once (that of the last `scan`), `steps` lists both.
+With the defaults, the run is therefore `lyrics`, `scan`, `analyse`, `playlists`, `scan`, `deezer`; with conversion
+turned on, `flac` comes first. A new band that `analyse` assigns to a music world is thus immediately in that world's
+playlists. Without this classification (sound analysis off, `classify` = `off` or `suggest` without `autoNew`),
+`playlists` is missing; the scan then only syncs the existing playlist files. `scan` thus occurs twice – the history
+shows the result per step only once (that of the last `scan`), `steps` lists both.
 
 The Opus conversion of this run converts exactly the new files passed to it, immediately and without the waiting time
 `minAgeMinutes` – they have already been unchanged for 120 s (see [Which files](#which-files)). Other due files of the
@@ -1156,12 +1312,15 @@ existing `.lrc` or without artist/title are skipped; there is no time limit and 
 **Nothing gets lost:** a file counts as new only once. So `state/watch.json` keeps under `todo` what the run still has to do
 – the files, the steps and, counted from the end, how many are left or failed. If the container is restarted in the middle,
 the next process carries on with the step that was interrupted; if a step fails (Navidrome away, a lyrics search without an
-answer), the run is repeated from this step on after 15 minutes, 1 hour and 3 hours (`watch.PAUSES`). After that the
-regular runs take over, and the server log says so. If new music arrives in the meantime, both go into one run. A run
-canceled by hand is not repeated. “New music has arrived” is reported once, as soon as Navidrome knows the songs.
+answer), the run is repeated from this step on after 15 minutes, 1 hour and 3 hours (`watch.SOON`), then once a day for a
+week (`watch.PAUSES`) – the daily refresh usually does not contain these steps. The failure is reported after the fourth
+try and after the last one, which the server log names as well; then only “Update everything” catches up. If new music
+arrives in the meantime, both go into one run, with files that came at most that week ago (`arrived`). A run canceled by
+hand is not repeated. “New music has arrived” is reported once, as soon as Navidrome knows the songs.
 
 If the storage fails while looking (`EIO`, `ESTALE` …) or the music folder is suddenly empty although at least 50 files were
-known (not mounted), nothing is recorded; the next round looks again.
+known (not mounted), nothing is recorded; the next round looks again. What is unfinished under `todo` waits for the files to be
+back; it is dropped only when a look found the other music, but none of them: then they were deleted or moved.
 
 `state/watch.json` contains `last` (observed up to when), `checked` (last look), `found`, `lastRun` and `todo`;
 `state/watch_files.json` contains the paths from the last look.
@@ -1176,29 +1335,31 @@ known (not mounted), nothing is recorded; the next round looks again.
 
 ## Auto-apply
 
-After every save of the configuration (`PUT /api/config`) and after an apply, `AutoApply.schedule()` schedules a run
+After every save of the configuration (`PUT /api/config/changes`) and after an apply, `AutoApply.schedule()` schedules a run
 `playlists` + `scan` in 8 seconds – only if `settings.autoApply` is on. Every new change postpones the time. When it
 fires (`AutoApply._fire()`):
 
 | Situation | Reaction |
 |---|---|
-| a run is in progress and `pending_count()` > 0 | `RUNNER.pause_for(["playlists", "scan"], name="Applied automatically")` – the run pauses briefly, then continues as “… (continued)” ([Short pause](#short-pause-for-an-apply-pause_for)) |
+| a run is in progress, and `pending_count()` > 0 or `owed` | `RUNNER.pause_for(["playlists", "scan"], name="Applied automatically")` – the run pauses briefly, then continues as “… (continued)” ([Short pause](#short-pause-for-an-apply-pause_for)) |
 | a run is in progress, pause not possible (the run still writes playlists itself, is being canceled or is already paused), or nothing pending, or Navidrome not reachable | reschedule in 30 s |
-| no run, `pending_count()` = 0 | nothing |
+| no run, `pending_count()` = 0 and not `owed` | nothing |
 | no run, Navidrome not reachable | reschedule in 60 s |
-| no run, something pending | `RUNNER.start(["playlists", "scan"], name="Applied automatically")`; if the start fails (e.g. another instance), reschedule in 20 s |
+| no run, something pending or `owed` | `RUNNER.start(["playlists", "scan"], name="Applied automatically")`; if the start fails (e.g. another instance), reschedule in 20 s |
 | anything unexpected (playlist folder or configuration not readable) | reschedule in 60 s |
 
-When a run that writes the playlists is over, it reports to `AutoApply.ended()`. If `playlists` or `scan` failed, the next try
+When a run that writes the playlists is over, it reports to `AutoApply.ended()` (a failed daily refresh does not, it has
+attempts of its own). If `playlists` or `scan` failed, `owed` is set until a scan has worked: the files are usually written
+already, so `pending_count()` sees nothing more to do although Navidrome has not read them. The next try
 follows after 2, 5, 15 and 60 minutes (`PAUSES`) – after “Apply now” also with `settings.autoApply` off, since someone wanted
 exactly this. After the fourth the daily refresh takes over, and only then a notification reports the error. A run canceled by
 hand is not repeated.
 
 `AutoApply.state()` (in `GET /api/task` as `auto`) returns `{"due": null}` without a schedule,
-`{"due": null, "waiting": true}` as long as a schedule exists and a run is in progress (no countdown that restarts
-again and again during a long run), otherwise `{"due": <seconds>}`. After a successful pause, the schedule is done; so
-`waiting` only remains when the apply has to wait for the end of the run. A manually started run and “Cancel” call off
-a scheduled auto-apply; “Apply now” does so only once its run has really started or the pause is queued. “Apply now”
+`{"due": null, "waiting": true}` when it has to wait for a run that cannot be paused (no countdown that restarts again
+and again during a long run), otherwise `{"due": <seconds>}`. “Cancel” calls off a scheduled auto-apply. A
+manually started run does so only if it contains `playlists` and `scan`, is no dry run and has really started – otherwise
+the apply pauses it or follows it; “Apply now” does so once its run has started or the pause is queued. “Apply now”
 (`api_apply_now()`) pauses a running run in the same way (name “Apply playlists in Navidrome”); if the run cannot be
 paused, it responds with `400 "A task is already running."`. Details:
 [04-playlists.md](04-playlists.md).
@@ -1217,7 +1378,7 @@ python3 tuttiphon.py run playlists scan --dry-run          # dry run
 
 | Argument | Meaning |
 |---|---|
-| `steps` | zero or more of `flac`, `lyrics`, `analyse`, `playlists`, `scan`, `deezer`, `all`; none or `all` → `pipeline()` |
+| `steps` | zero or more of `flac`, `lyrics`, `cover`, `analyse`, `playlists`, `scan`, `deezer`, `all`; none or `all` → `pipeline()` |
 | `--deezer-mode {new,missing,full,recalc}` | Deezer mode (`missing` = only songs not found so far); without it, `settings.deezer.pipelineMode` (where `missing` means “new + not found”) |
 | `--overwrite-manual` | Deezer: also overwrite manually set stars |
 | `--lyrics-all` | Lyrics: also songs recently searched without success, no time limit |
@@ -1227,6 +1388,9 @@ python3 tuttiphon.py run playlists scan --dry-run          # dry run
 The log appears on standard output and, as with every run, in `logs/` and `state/history.jsonl`. The lock against
 other instances applies here too: if a server or another instance is currently working on a run, nothing starts –
 `run` prints “✕ Another Tuttiphon instance (PC or Docker) is working right now – please try again later.” and exits
-with code 1, without a log file or history entry. Return value otherwise: `0` if all steps are `ok`, otherwise `1`;
-`2` if the data folder is not writable (`ensure_dirs()`). Options for “no time limit” (`lyrics_full`, `analyse_full`)
-do not exist on the command line.
+with code 1, without a log file or history entry. The same goes for a `config.json` that is damaged or from a version
+before Tuttiphon 2.0 (“✕ The configuration … is damaged and cannot be read …”); the file stays as it is. Return value
+otherwise: `0` if all steps are `ok`, otherwise `1`; `2` if the data folder is not writable or its files are not
+readable (`ensure_dirs()`). Ctrl+C and `SIGTERM` cancel the run like “Cancel” in the interface – with a history entry,
+exit code `1` ([Operations](08-operations.md#stopping)). Options for “no time limit” (`lyrics_full`, `analyse_full`) do
+not exist on the command line.

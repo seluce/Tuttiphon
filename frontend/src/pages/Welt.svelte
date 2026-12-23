@@ -4,12 +4,14 @@
 -->
 <script>
   import { untrack } from 'svelte'
+  import Icon from '../components/Icon.svelte'
   import Empty from '../components/Empty.svelte'
   import Loading from '../components/Loading.svelte'
   import WeltEdit from './welten/WeltEdit.svelte'
   import WeltView from './welten/WeltView.svelte'
   import { S, findWelt, isAdmin, save } from '../lib/state.svelte.js'
   import { api } from '../lib/api.js'
+  import { toast } from '../lib/overlay.svelte.js'
   import { debounce } from '../lib/format.js'
   import { t } from '../lib/i18n.svelte.js'
 
@@ -22,15 +24,27 @@
   let error = $state(null)
   /** Counts reloads – editing (e.g. “Add band”) starts over afterwards */
   let loads = $state(0)
+  let missed = $state(0)   // tries in a row that did not reach Tuttiphon
 
+  let seq = 0
+  let alive = true
+  $effect(() => () => { alive = false })
   async function reload() {
+    const mine = ++seq
     try {
       await save()   // save first – otherwise the server does not know a world that was just created
-      d = await api(`/api/welt?id=${encodeURIComponent(id)}`)
+      const r = await api(`/api/welt?id=${encodeURIComponent(id)}`)
+      if (mine !== seq || !alive) return
+      d = r
       error = null
+      missed = 0
       loads++
     } catch (e) {
-      error = e.message
+      if (mine !== seq || !alive) return
+      if (e.offline) missed++
+      // a page that is there stays
+      if (!d) error = e.message
+      else if (!e.offline) toast(e.message, { error: true })
     }
   }
   const soon = debounce(reload, 700)
@@ -44,6 +58,12 @@
       soon()
     }
   })
+  // Tuttiphon was away: load again as soon as it is back
+  $effect(() => {
+    if (!missed || S.offline) return
+    const again = setTimeout(reload, 2000 * missed)
+    return () => clearTimeout(again)
+  })
 </script>
 
 {#if !w}
@@ -53,7 +73,9 @@
 {:else}
   <div class="page">
     {#if error}
-      <Empty icon="alert" title={t('Error')} text={error} />
+      <Empty icon="alert" title={t('Error')} text={error}>
+        <button class="btn" onclick={() => { error = null; reload() }}><Icon name="refresh" size={16} />{t('Try again')}</button>
+      </Empty>
     {:else if !d}
       <Loading />
     {:else if admin}

@@ -2,8 +2,8 @@
 <script>
   import { untrack } from 'svelte'
   import Icon from '../../components/Icon.svelte'
-  import { S, changed, snapshot, runTask, findWelt, findPerson, save } from '../../lib/state.svelte.js'
-  import { O, toast } from '../../lib/overlay.svelte.js'
+  import { S, changed, snapshot, runTask, findWelt, findPerson, save, loadPlaylists } from '../../lib/state.svelte.js'
+  import { O, toast, confirmDialog } from '../../lib/overlay.svelte.js'
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
   import { openArtist } from '../../lib/artist.js'
@@ -13,17 +13,16 @@
   import { t, tn } from '../../lib/i18n.svelte.js'
 
   const ICONS = { cred: 'lock', deezer: 'star', hand: 'folder', new: 'sparkles', auto: 'check', scenes: 'globe', low: 'alert', gone: 'trash', untagged: 'sliders',
-    unused: 'pause', dup: 'copy', autowelt: 'globe', autowelten: 'globe', taste: 'sliders', child: 'baby', offer: 'settings' }
+    unused: 'pause', dup: 'copy', autowelt: 'globe', autowelten: 'globe', taste: 'sliders', child: 'baby', offer: 'settings', stray: 'alert' }
   // settings an offer may turn on right here – the same list as suggest.SWITCH_ON on the server
   const SWITCH_ON = ['backup.enabled', 'watch.enabled']
   const kind = (k) => k.split(/[|-]/)[0]
-  const items = $derived(cache.inbox || [])
+  const items = $derived((cache.inbox || []).filter((x) => !S.config.ignored.includes(x.key)))   // (an answer still on its way may have it)
   const list = $derived(items.slice(0, cache.todoAll ? 99 : 5))
 
   function hide(it) {
     S.config.ignored.push(it.key)
     changed()
-    cache.inbox = items.filter((x) => x !== it)
   }
 
   // After the band's window ("Assign music world …") closes: ask again – a band put into a world is no longer "new"
@@ -34,6 +33,19 @@
     untrack(() => save().then(() => api('/api/inbox')).then((d) => (cache.inbox = d)).catch(() => {}))
   })
 
+  // Playlists that no longer belong to Tuttiphon: the next run takes them out of Navidrome (they show up in the apply bar)
+  async function removeStrays(a) {
+    const n = a.files.length
+    if (!await confirmDialog(t('Remove from the music apps?'), tn(n, '{n} playlist is removed from the music apps. Its rules are then gone.', '{n} playlists are removed from the music apps. Their rules are then gone.'), t('Remove'), true)) return
+    try {
+      await api('/api/strays/remove', { body: { files: a.files } })
+      cache.inbox = (cache.inbox || []).filter((x) => !(x.actions || []).includes(a))
+      await loadPlaylists()
+    } catch (e) {
+      toast(e.message, { error: true })
+    }
+  }
+
   function act(a) {
     if (a.do === 'settings') return openEnvModal()
     if (a.do === 'artist') {
@@ -43,6 +55,7 @@
     }
     if (a.do === 'task') return runTask(a.steps)
     if (a.do === 'takeover') return openTakeover(a.file)
+    if (a.do === 'removeStrays') return removeStrays(a)
     if (a.do === 'goto') return go(a.href || { vorschlaege: '#/entdecken', welten: '#/welten', richtungen: '#/richtungen' }[a.tab] || '#/')
     if (a.do === 'edit') return go(`#/playlist/${encodeURIComponent(a.id)}`)
     if (a.do === 'pause' || a.do === 'pauseAll') {   // take unused playlists out of Symfonium – they stay here
@@ -134,7 +147,7 @@
       </div>
     {/each}
     {#if items.length > 5}
-      <button class="link" onclick={() => (cache.todoAll = !cache.todoAll)}>{cache.todoAll ? t('show less') : t('show {n} more', { n: items.length - 5 })}</button>
+      <button class="link" onclick={() => (cache.todoAll = !cache.todoAll)}>{cache.todoAll ? t('show less') : tn(items.length - 5, 'show {n} more', 'show {n} more')}</button>
     {/if}
   </div>
 {/if}

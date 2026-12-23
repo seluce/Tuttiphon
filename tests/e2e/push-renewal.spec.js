@@ -55,6 +55,7 @@ test('the server has a new sender key: subscribed anew', async ({ context, page 
 })
 
 test('all is well, turned on for someone else, or never turned on: nothing happens', async ({ browser }) => {
+  test.slow()   // three pages, each opened in a context of its own
   for (const how of [{ noted: null, sub: true, known: true }, { noted: 'someone', sub: true, known: false }, { noted: null, sub: false, known: false }]) {
     const context = await browser.newContext({ locale: 'de-DE' })
     await login(context, 'user')

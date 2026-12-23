@@ -18,7 +18,8 @@ areas (_place()) – no new map for that; a new one when the songs with a vector
 state/sound_map.json: {"v", "built", "count", "frame": [x0, y0, scale], "near", "centres": [base64 int8],
 "layout": [[x, y]] (t-SNE units), "songs": {song id: [x, y]}}
 
-prepare(): start building in the background if a map is missing or due (the warm-up, web.py) – one at a time.
+prepare(): start building in the background if a map is missing or due (the warm-up, web.py) – one at a time. A map that
+cannot be saved (disk full) is shown from memory and saved later; what failed is tried again after RETRY seconds.
 current(): {song id: (x, y)} of the songs with a vector, or None while there is none yet. state(): "none" (no sound
 vectors), "few" (fewer than MIN_SONGS), "preparing" or "ready". parts(ids, count): a part of the map split into areas
 (the examples of a mix from a part of the map).
@@ -29,10 +30,12 @@ import json
 import math
 import random
 import threading
+import time
 from operator import mul, ne
 
-from . import similar
-from .config import STATE_DIR, read_text, write_atomic
+from . import events, similar
+from .config import READ_AGAIN, STATE_DIR, read_text, write_atomic
+from .i18n import _s, english, said
 
 STATE_FILE = STATE_DIR / "sound_map.json"
 VERSION = 1
@@ -51,9 +54,11 @@ SPREAD = 0.9             # songs scatter up to this share of the typical neighbo
 SCALE = 10000
 MARGIN = 0.01            # share of the surface left free at each edge
 REBUILD_GROWTH = 0.1     # a new map when the songs with a vector grew by this share since the last one
+RETRY = 600              # seconds: a map that could not be drawn or saved (disk full) – not again before this
 _lock = threading.Lock()
-_mem = {"stamp": None, "map": None}
-_job = {"thread": None}
+_saving = threading.Lock()   # one save at a time – a page never puts its older map over a new one
+_mem = {"stamp": None, "map": None, "pause": 0.0}   # pause: could not be read – not again before (monotonic clock)
+_job = {"thread": None, "again": 0.0}   # again: after a failure, when to try again (0: the last time worked)
 
 
 # ---------------------------------------------------------------------------- File
@@ -67,16 +72,20 @@ def _file_stamp():
 
 
 def _load():
-    """The stored map (in memory until the file changes), or None."""
+    """The stored map (in memory until the file changes), or None. One that could not be saved counts from memory."""
     stamp = _file_stamp()
+    with _lock:
+        if _mem["stamp"] == stamp or stamp and time.monotonic() < _mem["pause"]:
+            return _mem["map"]
     if stamp is None:
         return None
-    with _lock:
-        if _mem["stamp"] == stamp:
-            return _mem["map"]
     try:
         data = json.loads(read_text(STATE_FILE))
-    except (OSError, ValueError):
+    except OSError:   # briefly not readable: what is known stays
+        with _lock:
+            _mem["pause"] = time.monotonic() + READ_AGAIN
+            return _mem["map"]
+    except ValueError:
         data = None
     ok = isinstance(data, dict) and data.get("v") == VERSION and isinstance(data.get("songs"), dict) \
         and isinstance(data.get("centres"), list) and isinstance(data.get("layout"), list) \
@@ -86,10 +95,29 @@ def _load():
     return data if ok else None
 
 
-def _save(data):
-    write_atomic(STATE_FILE, json.dumps(data, separators=(",", ":")))
+def _save(data, instead_of=None):
+    """Store a map. If it cannot be written, it stays in memory (_load()), is said once and saved again later
+    (prepare()). instead_of: only if the current map is still this one – not over a new one saved meanwhile."""
+    with _saving:
+        if instead_of is not None and _load() is not instead_of:
+            return
+        try:
+            write_atomic(STATE_FILE, json.dumps(data, separators=(",", ":")))
+            failed = None
+        except OSError as e:
+            failed = e
+        with _lock:
+            _mem.update(stamp=_file_stamp(), map=data)
+        _note(failed and _s("⚠ The sound map cannot be saved: {error}", error=failed))
+
+
+def _note(problem):
+    """How the last attempt went (None: well) – a problem is said once, until it is over; the next try after RETRY."""
     with _lock:
-        _mem.update(stamp=_file_stamp(), map=data)
+        known = _job["again"]
+        _job["again"] = time.time() + RETRY if problem else 0.0
+    if problem and not known:
+        events.say(problem)
 
 
 # ---------------------------------------------------------------------------- Areas (k-means)
@@ -322,19 +350,30 @@ def _run():
         new = _build(_load())
         if new is not None:
             _save(new)
+    except Exception as e:   # noqa: BLE001 – otherwise the open page would start it again every few seconds
+        _note(_s("⚠ In the background: {error} – trying again later.", error=f"{type(e).__name__}: {english(said(e))}"))
     finally:
         with _lock:
             _job["thread"] = None
 
 
 def prepare():
-    """Build a map in the background if none is there or one is due – one at a time. -> True if one is being built."""
+    """Build a map in the background if none is there or one is due – one at a time, after a failure not before RETRY.
+    -> True if one is being built."""
     if similar.count() < MIN_SONGS:
         return False
     with _lock:
         if _job["thread"] is not None:
             return True
-    if not _due(_load()):
+        failed = _job["again"]
+        if failed and 0 < failed - time.time() <= RETRY:
+            return False
+    data = _load()
+    if data is None and time.monotonic() < _mem["pause"]:   # there is one, it just cannot be read right now
+        return False
+    if not _due(data):
+        if failed:   # the map is only in memory so far
+            _save(data, instead_of=data)
         return False
     with _lock:
         if _job["thread"] is not None:
@@ -376,12 +415,8 @@ def current():
             sids, b = got
             close = [b.closeness(c) for c in centres]
             places = _place(sids, close, data["layout"], data.get("near") or _typical_gap(data["layout"]))
-            data = {**data, "songs": {**songs, **dict(zip(sids, _to_map(places, data["frame"])))}}
-            try:
-                _save(data)
-            except OSError:
-                pass   # placed again next time
-            songs = data["songs"]
+            _save({**data, "songs": {**songs, **dict(zip(sids, _to_map(places, data["frame"])))}}, instead_of=data)
+            songs = (_load() or data)["songs"]   # a new map if one was saved meanwhile
     return {sid: songs[sid] for sid in have if sid in songs}
 
 

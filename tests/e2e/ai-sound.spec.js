@@ -30,7 +30,7 @@ test.describe('User', () => {
     await extend(page, '/api/song', (d) => ({ ...d, bpm: 96, bpmSource: 'ai', key: 'A minor', camelot: '8A', keyStrength: 0.8,
       instruments: [{ id: 'piano', label: 'Klavier', strength: 0.6 }, { id: 'strings', label: 'Streicher', strength: 0.3 }],
       themes: [{ id: 'epic', label: 'episch', strength: 0.3 }] }))
-    expect(await visit(page, '#/playlist/kinder-rock')).toEqual([])
+    expect(await visit(page, '#/playlist/e2e-list')).toEqual([])
     const row = page.locator('.play-row').first()
     const title = (await row.locator('.tt').innerText()).trim()
     await row.getByRole('button', { name: `Mehr zu ${title}` }).click()
@@ -48,7 +48,7 @@ test.describe('User', () => {
     await extend(page, '/api/song', (d) => (weak
       ? { ...d, bpm: 120, bpmSource: 'measured', key: 'F# major', camelot: '2B', keyStrength: 0.3 }
       : { ...d, key: undefined, camelot: undefined, instruments: undefined, themes: undefined, bpmSource: undefined }))
-    expect(await visit(page, '#/playlist/kinder-rock')).toEqual([])
+    expect(await visit(page, '#/playlist/e2e-list')).toEqual([])
     const row = page.locator('.play-row').first()
     const title = (await row.locator('.tt').innerText()).trim()
     await row.getByRole('button', { name: `Mehr zu ${title}` }).click()
@@ -70,7 +70,7 @@ test.describe('User', () => {
       similar = d.similar.map((s) => s.name)
       return { ...d, soundsLike: [{ name: 'Klangtest-Band', id: null, score: 0.7 }, ...d.similar.slice(0, 1).map((s) => ({ ...s, score: 0.6 }))] }
     })
-    expect(await visit(page, '#/playlist/kinder-rock')).toEqual([])
+    expect(await visit(page, '#/playlist/e2e-list')).toEqual([])
     const row = page.locator('.play-row').first()
     const title = (await row.locator('.tt').innerText()).trim()
     await row.getByRole('button', { name: `Mehr zu ${title}` }).click()

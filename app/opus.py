@@ -1,6 +1,7 @@
 """Convert lossless files (FLAC & co.) to Opus or AAC.
 
 * Opus (.opus): small, sounds like the original already at 160 kbit/s – ideal for Android (Symfonium).
+  copy_tags_opus() takes the tags over with mutagen: ffmpeg makes one value of several artists.
 * AAC (.m4a): Apple devices play it everywhere; needs a bit more for the same sound (default 224 kbit/s).
   ffmpeg writes only the common tags into .m4a – copy_tags_mp4() carries MusicBrainz ids, ISRC, ReplayGain & co.
   over with mutagen into the fields Navidrome reads (like MusicBrainz Picard), plus the cover.
@@ -13,16 +14,22 @@ Safety rules:
   STREAMINFO, WAV/AIFF: the size of the audio data in the header, otherwise ffprobe) – so a file that is still being
   copied, cut off or damaged (zeros from a download that was never finished) keeps its original
 * an existing Opus/AAC file is only accepted when it is complete in the same way
-* ALAC (.m4a) → AAC (.m4a) has the same name: a copy of the original goes to the archive first (a second name, or a
-  checked copy on another volume), then the new file takes the original's place in one step (not possible with
+* a copy of the original goes to the archive first (a second name, or a checked copy on another volume), only then the
+  new file comes into the music folder and the original goes: if Navidrome scanned while both lie there, the new file
+  would be another song, without the plays and stars of the original
+* ALAC (.m4a) → AAC (.m4a) has the same name: the new file takes the original's place in one step (not possible with
   "keep original" – such files are left alone then)
+* before the original is deleted, the new file and the copy in the archive are on the disk itself (config.flush()) – a
+  power cut never takes both
+* the archive has no room for a song: it is not converted, otherwise it would lie in the music folder twice
 * nothing in the archive is ever overwritten: an identical copy (an earlier run was interrupted after copying) counts
   as archived, a different file of the same name gets a free name next to it; the archive folder itself is never
   created – when it is missing or not writable (in the container: not mounted), nothing is converted
 * the archive must not be the music folder or inside it (the originals there would be converted again)
 * two originals that would become the same file (Song.flac and Song.wav) are left alone with a note
-* the front cover is embedded into the Opus file (Opus has no cover of its own from ffmpeg); in a folder of a single
-  album without a cover image it is also saved as cover.jpg/png
+* the front cover is embedded into the new file (ffmpeg drops it); in a folder of a single album without a cover image
+  it is also saved as cover.jpg/png. What kind of image it is, its first bytes say – the type noted next to it is often
+  wrong
 """
 import base64
 import errno
@@ -30,6 +37,8 @@ import json
 import os
 import re
 import shutil
+import signal
+import stat
 import subprocess
 import tempfile
 import threading
@@ -37,23 +46,30 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import progress
-from .config import is_inside, load_env, new_temp, paths, temp_copy
-from .i18n import _s
+from . import outage, progress
+from .config import flush, flush_folder, is_inside, load_env, new_temp, paths, temp_copy
+from .i18n import _s, said
 
 EXTENSIONS = {"flac": (".flac",), "wav": (".wav",), "aiff": (".aif", ".aiff"), "ape": (".ape",), "wv": (".wv",),
               "alac": (".m4a",)}
 SKIP_DIRS = ("@", "#", ".")   # Synology metadata (@eaDir), recycle bin (#recycle), hidden folders
 
 _pending_cache = {"key": None, "at": 0.0, "files": None}
-# Recently created Opus files (path -> time): the folder watch does not take them for new music
+# Recently created Opus files (path -> time): the folder watch does not take them for new music – it also tidies up here
+# (watch._forget_own())
 RECENT = {}
+# Originals converted since the start that are gone -> extension of the new file (path relative to the music folder):
+# until its next scan has been read, the song list still names the original (moved_to())
+MOVED = {}
+_music = [""]         # the music folder these paths belong to
 COVER_NAMES = ("cover", "folder", "front", "album")
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
 AUDIO_EXT = (".opus", ".mp3", ".flac", ".m4a", ".ogg", ".oga", ".wav", ".wma", ".aac", ".aiff", ".aif", ".wv", ".ape")
 CODECS = {"opus": (".opus", "Opus", 160), "aac": (".m4a", "AAC", 224)}   # extension, name, default kbit/s
 VERIFY_RATE = 8000    # the new file is decoded at this rate (mono, 1 byte per sample) to count its length
 TOLERANCE = 0.3       # seconds the new file may differ from the length the original declares (AAC pads up to a frame)
+ENCODE_LIMIT = 3600   # seconds creating one new file may take (a recording that plays longer: as long as it plays,
+                      # at most a day – a damaged header can declare weeks)
 _albums = {}          # folder -> one album only? (for cover.jpg; emptied at the start of every run)
 
 
@@ -96,25 +112,29 @@ def move_to_archive(src, dst):
 
 
 def copy_to_archive(src, dst):
-    """Put the original into the archive while it stays where it is (ALAC → AAC: the new file takes its place
-    afterwards): a second name for the same file (hard link, instant) or, on another volume, a checked copy."""
+    """Put the original into the archive while it stays where it is (the new file comes afterwards): a second name for the
+    same file (hard link, instant) or, on another volume, a checked copy."""
     try:
         os.link(src, dst)
-        return
     except OSError as e:
         if e.errno in (errno.EEXIST, errno.ENOENT):
             raise
-    _copy_checked(src, dst)
+        _copy_checked(src, dst)
+    else:
+        flush_folder(dst.parent)   # the new name is on the disk before the old one goes
 
 
 def _copy_checked(src, dst):
-    """Copy first as a hidden temporary file, check the size, then rename – never half a file under the real name."""
+    """Copy first as a hidden temporary file, check the size, then rename – never half a file under the real name. The
+    copy is on the disk itself before this returns: the original may be deleted then."""
     tmp = None
     try:
         tmp = temp_copy(src, dst, "copy")   # a new file under a unique name – never through a link
         if tmp.stat().st_size != src.stat().st_size:
             raise OSError(_s("copy to the archive is incomplete"))
+        flush(tmp)
         os.replace(tmp, dst)
+        flush_folder(dst.parent)
     except BaseException:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
@@ -204,14 +224,43 @@ def archive_problem(music, root, write_test=True):
     return None
 
 
+class _Room:
+    """Is there room in the archive for one more original? Otherwise its song is not converted – it would lie in the
+    music folder twice. One per run: several conversions at a time count together (going), and once writing failed for
+    lack of space (a quota does not show in the free space) nothing more is tried."""
+    RESERVE = 10 << 20
+
+    def __init__(self, root):
+        self.root, self.lock, self.going, self.full = root, threading.Lock(), 0, False
+
+    def take(self, size):
+        with self.lock:
+            try:
+                disk = shutil.disk_usage(self.root)
+                tight = disk.total and disk.free < self.going + size + self.RESERVE   # total 0: the share does not say
+            except OSError:
+                tight = False
+            if self.full or tight:
+                return False
+            self.going += size
+            return True
+
+    def give(self, size):
+        with self.lock:
+            self.going -= size
+
+
 def _codec(path):
-    """Audio codec (only needed to tell ALAC from AAC in .m4a)."""
-    try:
-        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name",
-                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
-        return out.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    """Audio codec (only needed to tell ALAC from AAC in .m4a). Read as JSON: with ReplayGain values in the file, ffprobe
+    adds a column to its plain output ("alac,")."""
+    data = _probe_json(path, "-select_streams", "a:0", "-show_entries", "stream=codec_name") or {}
+    return next(iter(data.get("streams") or []), {}).get("codec_name") or ""
+
+
+def changed_at(st):
+    """When a file was last changed (os.stat) – for "is it still being written?". A modification time in the future (wrong
+    clock, odd download) says nothing: then only the time counts at which the file came here (ctime)."""
+    return st.st_ctime if st.st_mtime > time.time() + 300 else max(st.st_mtime, st.st_ctime)
 
 
 def find_sources(op, env=None, use_cache=False):
@@ -235,7 +284,7 @@ def find_sources(op, env=None, use_cache=False):
                 st = path.stat()
             except OSError:
                 continue
-            if min_age and now - max(st.st_mtime, st.st_ctime) < min_age:
+            if min_age and now - changed_at(st) < min_age:
                 continue
             if keep and _keep_skips(path, op):
                 continue   # keep original: already converted
@@ -353,9 +402,25 @@ def declared_length(path):
     return None
 
 
+# messages of ffmpeg about an embedded picture (wrong or unusual type …) – it looks at it, although only the audio is wanted
+_ABOUT_PICTURE = re.compile(r"\[(?:\S+[/:])?(?:png|mjpeg|gif|bmp|webp|tiff) @ |attached picture|invalid picture type", re.I)
+
+
+def audio_errors(text):
+    """What ffmpeg reported (-v error) without the lines about an embedded picture."""
+    kept, about_picture = [], False
+    for line in text.splitlines():
+        if not line.strip().startswith("Last message repeated"):   # belongs to the line before
+            about_picture = bool(_ABOUT_PICTURE.search(line))
+        if not about_picture:
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def decoded_length(path, track=None, timeout=3600):
     """Decode the whole audio and count the samples -> (seconds, error text or ""). Unlike the length in the
-    header this is what really plays – gaps (zeros in the original that ffmpeg skips) are missing here."""
+    header this is what really plays – gaps (zeros in the original that ffmpeg skips) are missing here. Raises
+    outage.Ended if ffmpeg was ended from outside: that says nothing about the file."""
     with tempfile.TemporaryFile() as err:
         proc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1",
                                  "-ar", str(VERIFY_RATE), "-f", "u8", "-"], stdout=subprocess.PIPE, stderr=err,
@@ -372,6 +437,7 @@ def decoded_length(path, track=None, timeout=3600):
                     break
                 n += len(chunk)
             proc.wait()
+            ended = proc.returncode < 0 and timer.is_alive()   # not by the time limit here
         finally:
             timer.cancel()
             proc.stdout.close()
@@ -379,7 +445,11 @@ def decoded_length(path, track=None, timeout=3600):
                 track(proc, False)
         err.seek(0)
         text = err.read().decode("utf-8", "replace").strip()
-    if proc.returncode != 0 and not text:
+    if ended:
+        raise outage.Ended(_s("the program was ended from outside (not enough memory?)"))
+    if proc.returncode == 0:
+        text = audio_errors(text)
+    elif not text:
         text = _s("ffmpeg reports an error")
     return n / VERIFY_RATE, text
 
@@ -418,20 +488,71 @@ def _folder_has_cover(folder):
 
 
 def _probe_json(path, *entries):
+    """What ffprobe says about a file -> dict or None (it cannot be read right now)."""
     try:
         out = subprocess.run(["ffprobe", "-v", "error", *entries, "-of", "json", str(path)], capture_output=True,
                              text=True, timeout=60, stdin=subprocess.DEVNULL)
+        if out.returncode != 0:
+            return None
         data = json.loads(out.stdout or "{}")
         return data if isinstance(data, dict) else {}
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
 
+def _image_type(data):
+    """MIME type of an image by its first bytes – None: none that players show."""
+    for start, mime in ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"), (b"GIF8", "image/gif"),
+                        (b"BM", "image/bmp")):
+        if data.startswith(start):
+            return mime
+    return "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
+
+
+def _open_tags(src):
+    """The original opened with mutagen – None if mutagen cannot make sense of it. OSError: not readable right now."""
+    import mutagen
+    try:
+        return mutagen.File(str(src))
+    except mutagen.MutagenError as e:
+        if e.args and isinstance(e.args[0], OSError):
+            raise e.args[0] from None
+        return None
+
+
+def _pictures(f):
+    """Pictures embedded in a file opened with mutagen -> [(front cover?, image bytes)]"""
+    from mutagen.apev2 import APEv2, APEBinaryValue
+    from mutagen.id3 import ID3
+    from mutagen.mp4 import MP4Tags
+    tags = getattr(f, "tags", None)
+    if getattr(f, "pictures", None):   # FLAC
+        return [(p.type == 3, p.data) for p in f.pictures]
+    if isinstance(tags, ID3):
+        return [(p.type == 3, p.data) for p in tags.getall("APIC")]
+    if isinstance(tags, MP4Tags):
+        return [(False, bytes(p)) for p in tags.get("covr") or []]
+    if isinstance(tags, APEv2):   # "Cover Art (Front)": file name, zero byte, image
+        return [("front" in k.lower(), v.value.partition(b"\0")[2]) for k, v in tags.items()
+                if k.lower().startswith("cover art") and isinstance(v, APEBinaryValue)]
+    return []
+
+
 def front_cover(src):
-    """The front cover embedded in a file -> (image bytes, MIME type) or None. With several pictures (FLAC, ID3) the
-    one marked as front cover, otherwise the first."""
+    """The front cover embedded in a file -> (image bytes, MIME type – None: not an image that can be shown) or None if it
+    has no cover. With several pictures the one marked as front cover, otherwise the first. OSError: the file cannot be
+    read right now – never take that for "no cover", the original may be deleted afterwards."""
+    try:
+        pictures = [(front, data) for front, data in _pictures(_open_tags(src)) if data]
+    except ImportError:
+        pictures = []
+    if pictures:
+        front, data = min(pictures, key=lambda p: (_image_type(p[1]) is None, not p[0]))
+        return data, _image_type(data)
     data = _probe_json(src, "-select_streams", "v", "-show_entries", "stream=index,codec_name:stream_tags=comment")
-    streams = [s for s in (data or {}).get("streams") or [] if s.get("codec_name") in ("mjpeg", "png")]
+    if data is None:
+        raise OSError(_s("the original cannot be read right now"))
+    streams = [s for s in data.get("streams") or [] if s.get("codec_name") in ("mjpeg", "png")]
     if not streams:
         return None
     pick = next((s for s in streams if ((s.get("tags") or {}).get("comment") or "").lower() == "cover (front)"),
@@ -440,11 +561,11 @@ def front_cover(src):
         out = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(src), "-map", f"0:{int(pick['index'])}",
                               "-c", "copy", "-frames:v", "1", "-f", "image2pipe", "-"], capture_output=True, timeout=60,
                              stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError, KeyError, ValueError):
-        return None
-    if out.returncode != 0 or not out.stdout:
-        return None
-    return out.stdout, "image/png" if pick["codec_name"] == "png" else "image/jpeg"
+    except subprocess.SubprocessError:
+        out = None
+    if out is None or out.returncode != 0 or not out.stdout:
+        raise OSError(_s("the original cannot be read right now"))
+    return out.stdout, _image_type(out.stdout)
 
 
 def _album_of(path):
@@ -473,13 +594,16 @@ def single_album(folder):
 
 def keep_cover(src, owner, log, dry_run=False):
     """Also put the embedded front cover next to the music as cover.jpg/png – only in the folder of a single album
-    that has no cover image yet (in the Opus file it is embedded anyway, see embed_cover)."""
+    that has no cover image yet (in the new file it is embedded anyway, see copy_tags_opus/copy_tags_mp4)."""
     if _folder_has_cover(src.parent) or not single_album(src.parent):
         return
-    cover = front_cover(src)
-    if not cover:
+    try:
+        cover = front_cover(src)
+    except OSError:
         return
-    ext = ".png" if cover[1] == "image/png" else ".jpg"
+    ext = {"image/jpeg": ".jpg", "image/png": ".png"}.get(cover[1]) if cover else None
+    if not ext:
+        return
     dst = src.parent / f"cover{ext}"
     if dry_run:
         log(_s("  (dry run) cover from the file → {name}", name=dst.name))
@@ -490,6 +614,7 @@ def keep_cover(src, owner, log, dry_run=False):
         with os.fdopen(fd, "wb") as f:
             f.write(cover[0])
         if not _folder_has_cover(src.parent):
+            _own(tmp, owner, 0o644)
             os.replace(tmp, dst)
             _own(dst, owner, 0o644)
             log(_s("  ✓ Cover from the file saved as {name}.", name=dst.name))
@@ -498,30 +623,6 @@ def keep_cover(src, owner, log, dry_run=False):
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
-
-
-def embed_cover(src, dst):
-    """The front cover of the original into the new Opus file (METADATA_BLOCK_PICTURE, like in FLAC) – ffmpeg drops
-    it. -> None or an error text (then the file does not count). Without mutagen nothing is embedded."""
-    try:
-        from mutagen.flac import Picture
-        from mutagen.oggopus import OggOpus
-    except ImportError:
-        return None
-    cover = front_cover(src)
-    if not cover:
-        return None
-    try:
-        pic = Picture()
-        pic.type, pic.mime, pic.data = 3, cover[1], cover[0]
-        f = OggOpus(str(dst))
-        f["METADATA_BLOCK_PICTURE"] = [base64.b64encode(pic.write()).decode("ascii")]
-        f.save()
-        if not (OggOpus(str(dst)).tags or {}).get("METADATA_BLOCK_PICTURE"):
-            return _s("cover not readable after writing")
-        return None
-    except Exception as e:   # noqa: BLE001 – a broken cover must not stop the run; the file does not count then
-        return str(e) or type(e).__name__
 
 
 def probe_tags(path):
@@ -540,7 +641,9 @@ def probe_tags(path):
 def tags_lost(src, new):
     """Did title and artist get lost on the way? -> None or an error text."""
     have = probe_tags(src)
-    if not have or not (have.get("title", "").strip() or have.get("artist", "").strip()):
+    if have is None:
+        return _s("the original cannot be read right now")
+    if not (have.get("title", "").strip() or have.get("artist", "").strip()):
         return None
     got = probe_tags(new)
     if got is None or not (got.get("title", "").strip() or got.get("artist", "").strip()):
@@ -548,10 +651,12 @@ def tags_lost(src, new):
     return None
 
 
-# ---------------------------------------------------------------------------- Tags for AAC (.m4a)
+# ---------------------------------------------------------------------------- Tags
 
-# Vorbis name -> MP4 atom (like MusicBrainz Picard); everything else ends up as ----:com.apple.iTunes:<name>
-MP4_ATOMS = {"TITLE": "©nam", "ARTIST": "©ART", "ALBUM": "©alb", "ALBUMARTIST": "aART", "DATE": "©day",
+# Vorbis name -> MP4 atom (like MusicBrainz Picard); everything else ends up as ----:com.apple.iTunes:<name>. DATE too, not
+# as ©day: Navidrome takes that for the release date, which is part of the album id in libraries older than 0.65 – the
+# song would get a new id and lose plays, stars and favorites
+MP4_ATOMS = {"TITLE": "©nam", "ARTIST": "©ART", "ALBUM": "©alb", "ALBUMARTIST": "aART",
              "GENRE": "©gen", "COMPOSER": "©wrt", "COMMENT": "©cmt", "LYRICS": "©lyr", "GROUPING": "©grp",
              "COPYRIGHT": "cprt", "TITLESORT": "sonm", "ARTISTSORT": "soar", "ALBUMSORT": "soal",
              "ALBUMARTISTSORT": "soaa", "COMPOSERSORT": "soco", "WORK": "©wrk", "MOVEMENTNAME": "©mvn"}
@@ -567,17 +672,24 @@ MP4_FREEFORM = {"MUSICBRAINZ_TRACKID": "MusicBrainz Track Id", "MUSICBRAINZ_RELE
 KEY_ALIASES = {"ALBUM ARTIST": "ALBUMARTIST", "ALBUM_ARTIST": "ALBUMARTIST", "YEAR": "DATE", "TRACK": "TRACKNUMBER",
                "DISC": "DISCNUMBER", "TOTALTRACKS": "TRACKTOTAL", "TOTALDISCS": "DISCTOTAL", "UNSYNCEDLYRICS": "LYRICS",
                "DESCRIPTION": "COMMENT", "ORGANIZATION": "LABEL", "PUBLISHER": "LABEL",
+               # this is how ffmpeg names the sort fields of ID3 and MP4
+               "TITLE-SORT": "TITLESORT", "ARTIST-SORT": "ARTISTSORT", "ALBUM-SORT": "ALBUMSORT", "SORT_NAME": "TITLESORT",
+               "SORT_ARTIST": "ARTISTSORT", "SORT_ALBUM": "ALBUMSORT", "SORT_ALBUM_ARTIST": "ALBUMARTISTSORT",
+               "SORT_COMPOSER": "COMPOSERSORT",
                **{v.upper(): k for k, v in MP4_FREEFORM.items()}}
 ID3_FRAMES = {"TIT2": "TITLE", "TPE1": "ARTIST", "TALB": "ALBUM", "TPE2": "ALBUMARTIST", "TDRC": "DATE",
-              "TDOR": "ORIGINALDATE", "TCON": "GENRE", "TCOM": "COMPOSER", "TRCK": "TRACKNUMBER", "TPOS": "DISCNUMBER",
-              "TSRC": "ISRC", "TPUB": "LABEL", "TBPM": "BPM", "TCMP": "COMPILATION", "TSOT": "TITLESORT",
-              "TSOP": "ARTISTSORT", "TSOA": "ALBUMSORT", "TSO2": "ALBUMARTISTSORT", "TSOC": "COMPOSERSORT",
-              "TIT1": "GROUPING", "TCOP": "COPYRIGHT", "TEXT": "LYRICIST", "TPE3": "CONDUCTOR", "TPE4": "REMIXER",
-              "TMED": "MEDIA", "TLAN": "LANGUAGE", "TIT3": "SUBTITLE", "TSST": "DISCSUBTITLE", "TMOO": "MOOD"}
+              "TDRL": "RELEASEDATE", "TDOR": "ORIGINALDATE", "TCON": "GENRE", "TCOM": "COMPOSER",
+              "TRCK": "TRACKNUMBER", "TPOS": "DISCNUMBER", "TSRC": "ISRC", "TPUB": "LABEL", "TBPM": "BPM",
+              "TCMP": "COMPILATION", "TSOT": "TITLESORT", "TSOP": "ARTISTSORT", "TSOA": "ALBUMSORT",
+              "TSO2": "ALBUMARTISTSORT", "TSOC": "COMPOSERSORT", "TIT1": "GROUPING", "TCOP": "COPYRIGHT",
+              "TEXT": "LYRICIST", "TPE3": "CONDUCTOR", "TPE4": "REMIXER", "TMED": "MEDIA", "TLAN": "LANGUAGE",
+              "TIT3": "SUBTITLE", "TSST": "DISCSUBTITLE", "TMOO": "MOOD"}
 # not carried over: technical fields, images (the cover comes separately) and what goes into trkn/disk/tmpo/cpil
 SKIP_TAGS = {"ENCODER", "ENCODEDBY", "ENCODERSETTINGS", "METADATA_BLOCK_PICTURE", "COVERART", "COVERARTMIME",
              "WAVEFORMATEXTENSIBLE_CHANNEL_MASK", "TRACKNUMBER", "TRACKTOTAL", "DISCNUMBER", "DISCTOTAL", "BPM",
              "COMPILATION", "R128_TRACK_GAIN", "R128_ALBUM_GAIN"}
+# not taken over from the original into .opus: the cover comes separately, the rest describes the old file
+OPUS_SKIP = {"ENCODER", "METADATA_BLOCK_PICTURE", "WAVEFORMATEXTENSIBLE_CHANNEL_MASK"}
 # what ffprobe also lists as tags, but describes the container
 PROBE_SKIP = {"MAJOR_BRAND", "MINOR_VERSION", "COMPATIBLE_BRANDS", "CREATION_TIME", "HANDLER_NAME", "VENDOR_ID"}
 
@@ -598,15 +710,23 @@ def _norm_key(key):
 
 
 def source_tags(f):
-    """Tags of a source file opened with mutagen as {VORBIS-NAME: [values]} – FLAC, APE/WavPack, WAV/AIFF with ID3."""
+    """Tags of a source file opened with mutagen as {VORBIS-NAME: [values]} – FLAC, APE/WavPack, WAV/AIFF with ID3, ALAC
+    (without the numbers in trkn, disk …). Every value stays as it is, spaces around it too: for Navidrome “Song ” and
+    “Song” are two songs. The dates as Navidrome reads them: YEAR is the release date (only in APEv2 it is DATE), ©day both
+    the date and the release date."""
     from mutagen.apev2 import APEv2, APETextValue
     from mutagen.id3 import ID3
-    out = {}
+    from mutagen.mp4 import MP4Tags
+    out, released = {}, []
 
     def add(key, value):
-        value = str(value).strip()
-        if value:
-            out.setdefault(_norm_key(key), []).append(value)
+        if key.strip().upper() == "YEAR" and not isinstance(tags, APEv2):
+            released.append(value)
+            return
+        name, value = _norm_key(key), str(value)
+        # often the same under two names (TPE2 and TXXX "ALBUMARTIST")
+        if value.strip() and value.strip() not in (v.strip() for v in out.get(name, ())):
+            out.setdefault(name, []).append(value)
     tags = getattr(f, "tags", None)
     if tags is None:
         return out
@@ -623,16 +743,28 @@ def source_tags(f):
             elif fid == "COMM" and not frame.desc:
                 add("COMMENT", " ".join(frame.text))
             elif fid in ID3_FRAMES:
-                for t in frame.text:
+                for t in frame.genres if fid == "TCON" else frame.text:   # genres: also numbers such as (17)
                     add(ID3_FRAMES[fid], t)
     elif isinstance(tags, APEv2):
         for k, v in tags.items():
             if isinstance(v, APETextValue):
                 for t in v:
                     add(k, t)
+    elif isinstance(tags, MP4Tags):
+        names = {**{atom: name for name, atom in MP4_ATOMS.items()}, "©day": "DATE"}
+        released += tags.get("©day") or []
+        for k, v in tags.items():
+            if k.startswith("----:"):
+                for t in v:
+                    add(k.split(":", 2)[2], bytes(t).decode("utf-8", "replace"))
+            elif k in names:
+                for t in v:
+                    add(names[k], t)
     else:   # Vorbis comments (FLAC): list of (name, value), repeats allowed
         for k, v in tags:
             add(k, v)
+    for v in released:   # after a RELEASEDATE: the first one counts
+        add("RELEASEDATE", v)
     return out
 
 
@@ -662,34 +794,100 @@ def mp4_items(tags):
         pair = _pair(tags.get(num), tags.get(total))
         if pair:
             out[atom] = [pair]
-    bpm = (tags.get("BPM") or [""])[0].split(".")[0]
+    bpm = (tags.get("BPM") or [""])[0].split(".")[0].strip()
     if bpm.isdigit() and int(bpm) < 65536:
         out["tmpo"] = [int(bpm)]
-    if (tags.get("COMPILATION") or ["0"])[0].strip() == "1":
+    if (tags.get("COMPILATION") or [""])[0] in ("1", "t", "T", "true", "True", "TRUE"):   # what Navidrome takes for yes
         out["cpil"] = True
     return out
 
 
-def _cover(src, f):
-    """The cover of the source as MP4Cover (for FLAC the front cover picture, otherwise the first embedded one)."""
+def _no_cover(log):
+    log(_s("  ⚠ The cover of the original is not an image that can be carried over – the new file has no cover."))
+
+
+def copy_tags_opus(src, dst, log):
+    """Tags and front cover of the original into the new Opus file. ffmpeg has already written tags, but joins several
+    values of a field into one (FLAC) or keeps only the first (ID3, APEv2, MP4), gives the MusicBrainz ids of ID3 and MP4
+    names nobody reads, and drops the cover. So what mutagen finds in the original takes their place: the comments of a
+    FLAC one to one, from other formats field by field – the rest stays (RIFF INFO in WAV, text chunks in AIFF: only
+    ffmpeg reads them). -> None or an error text (then the file does not count). Without mutagen ffmpeg's tags stay."""
+    try:
+        from mutagen.flac import FLAC, Picture
+        from mutagen.oggopus import OggOpus
+    except ImportError:
+        return None
+    try:
+        f, out = _open_tags(src), OggOpus(str(dst))
+        comments = isinstance(f, FLAC) and f.tags
+        tags = list(f.tags) if comments else [(k, v) for k, values in source_tags(f).items() for v in values]
+        # a name Vorbis comments cannot hold (e.g. a TXXX field with an umlaut) would make the whole file fail
+        tags = [(k, v) for k, v in tags if k.upper() not in OPUS_SKIP and re.fullmatch(r"[ -<>-}]+", k)]
+        found = {k.upper() for k, _v in tags}
+        out.tags[:] = [(k, v) for k, v in out.tags if (k.upper() == "ENCODER" if comments else _field(k) not in found)] + tags
+        cover = front_cover(src)
+        if cover and not cover[1]:
+            _no_cover(log)
+        elif cover:
+            pic = Picture()
+            pic.type, pic.mime, pic.data = 3, cover[1], cover[0]
+            out["METADATA_BLOCK_PICTURE"] = [base64.b64encode(pic.write()).decode("ascii")]
+        out.save()
+        check = OggOpus(str(dst)).tags
+        if cover and cover[1] and "METADATA_BLOCK_PICTURE" not in check:
+            return _s("cover not readable after writing")
+        for key in found:   # is everything in there, with every single value?
+            if check.get(key) != [v for k, v in tags if k.upper() == key]:
+                return _s("tag {tag} not readable after writing", tag=key)
+        return None
+    except Exception as e:   # noqa: BLE001 – broken tags must not stop the run; the file does not count then
+        return said(e) or type(e).__name__
+
+
+def _field(key):
+    """Vorbis name of a field as ffmpeg names it: also ID3 frames it does not know (TSRC) and lyrics-<language>."""
+    key = key.upper()
+    return "LYRICS" if key.startswith("LYRICS-") else ID3_FRAMES.get(key) or _norm_key(key)
+
+
+def _cover(src, log):
+    """The front cover of the source as MP4Cover. MP4 only knows JPEG and PNG – other images become PNG."""
     from mutagen.mp4 import MP4Cover
-    fmt = {"image/jpeg": MP4Cover.FORMAT_JPEG, "image/jpg": MP4Cover.FORMAT_JPEG, "image/png": MP4Cover.FORMAT_PNG}
-    pics = getattr(f, "pictures", None)
-    if pics:
-        pic = next((p for p in pics if p.type == 3), pics[0])
-        return MP4Cover(pic.data, imageformat=fmt[pic.mime.lower()]) if pic.mime.lower() in fmt else None
     cover = front_cover(src)
     if not cover:
         return None
-    return MP4Cover(cover[0], imageformat=MP4Cover.FORMAT_PNG if cover[1] == "image/png" else MP4Cover.FORMAT_JPEG)
+    data, mime = cover
+    if mime not in ("image/jpeg", "image/png"):
+        out = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", "-", "-frames:v", "1", "-c:v", "png", "-f",
+                              "image2pipe", "-"], input=data, capture_output=True, timeout=60) if mime else None
+        if not out or out.returncode != 0 or not out.stdout:
+            _no_cover(log)
+            return None
+        data, mime = out.stdout, "image/png"
+    return MP4Cover(data, imageformat=MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG)
 
 
-def copy_tags_mp4(src, dst):
-    """Tags and cover from src into the freshly created .m4a dst. -> None or an error text (then the file does not count)."""
-    import mutagen
+def _album_has_day(folder, album):
+    """Do the .m4a of this album in the folder carry their date as ©day (converted by 2.6.0 or earlier, or bought)?"""
+    from mutagen.mp4 import MP4
+    for name in sorted(os.listdir(folder)):
+        if name.lower().endswith(".m4a") and not name.startswith("."):
+            try:
+                tags = MP4(str(folder / name)).tags or {}
+            except Exception:   # noqa: BLE001 – not readable: the next one
+                continue
+            if album and tags.get("©alb") == album:
+                return "©day" in tags
+    return False
+
+
+def copy_tags_mp4(src, dst, log, new=False):
+    """Tags and cover from src into the freshly created .m4a dst. -> None or an error text (then the file does not count).
+    new: new music – it takes its date like the rest of its album, otherwise Navidrome would show two (_album_has_day());
+    a song that may have been there for long keeps its id instead."""
     from mutagen.mp4 import MP4
     try:
-        f = mutagen.File(str(src))
+        f = _open_tags(src)
         out = MP4(str(dst))
         if out.tags is None:
             out.add_tags()
@@ -699,14 +897,17 @@ def copy_tags_mp4(src, dst):
         if isinstance(f, MP4):   # ALAC: the same fields, simply carry them over
             wanted = {k: v for k, v in (f.tags or {}).items() if k != "©too"}
         else:
-            tags = source_tags(f) if f is not None else {}
+            tags = source_tags(f)
             if not (tags.get("TITLE") or tags.get("ARTIST")):   # e.g. WAV with RIFF INFO, AIFF text chunks: ffmpeg reads them
                 for k, v in (probe_tags(src) or {}).items():
                     key = _norm_key(k)
                     if v.strip() and key not in tags and key not in PROBE_SKIP:
-                        tags[key] = [v.strip()]
+                        tags[key] = [v]
             wanted = mp4_items(tags)
-            cover = _cover(src, f)
+            if new and tags.get("DATE") and not tags.get("RELEASEDATE") and _album_has_day(src.parent, tags.get("ALBUM")):
+                del wanted["----:com.apple.iTunes:DATE"]
+                wanted["©day"] = tags["DATE"]
+            cover = _cover(src, log)
             if cover:
                 wanted["covr"] = [cover]
         out.tags.update(wanted)
@@ -717,21 +918,38 @@ def copy_tags_mp4(src, dst):
                 return _s("tag {tag} not readable after writing", tag=k)
         return None
     except Exception as e:   # noqa: BLE001 – broken tags must not stop the run; the file does not count then
-        return str(e) or type(e).__name__
+        return said(e) or type(e).__name__
 
 
 # ---------------------------------------------------------------------------- Converting
+
+OPUS_LAYOUTS = ("7.1", "6.1", "5.1", "5.0", "quad", "3.0")   # more than two channels: what libopus takes
+
+
+def _opus_layout(src):
+    """Audio filter for a source with more than two channels in an arrangement libopus refuses -> list of ffmpeg arguments
+    (mostly empty). 5.1(side), common for music from DVDs, is the same channels under another name; everything else goes
+    into the next larger arrangement, where no channel gets lost (2.1 -> 5.1)."""
+    data = _probe_json(src, "-select_streams", "a:0", "-show_entries", "stream=channels,channel_layout") or {}
+    stream = next(iter(data.get("streams") or []), {})
+    channels, layout = stream.get("channels") or 0, stream.get("channel_layout") or ""
+    if channels <= 2 or layout in OPUS_LAYOUTS or (channels > 4 and layout in ("", "unknown")):   # ffmpeg then assumes one that fits
+        return []
+    same = layout.removesuffix("(side)")
+    return ["-af", "aformat=channel_layouts=" + (same if same in OPUS_LAYOUTS else "5.1" if channels <= 6 else "7.1")]
+
 
 def _encode_cmd(src, tmp, codec, rate):
     if codec == "aac":   # copy_tags_mp4() writes the tags; +faststart: playback can start right away
         return ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", "-map_metadata", "-1",
                 "-c:a", "aac", "-b:a", f"{rate}k", "-movflags", "+faststart", "-f", "ipod", str(tmp)]
-    return ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", "-c:a", "libopus",
-            "-b:a", f"{rate}k", "-f", "opus", str(tmp)]
+    return ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", *_opus_layout(src),
+            "-c:a", "libopus", "-b:a", f"{rate}k", "-f", "opus", str(tmp)]
 
 
-def convert(src, op, env, log, track=None, dry_run=False):
-    """Convert one file. -> "ok" | "fehler" (with a message in the log)."""
+def convert(src, op, env, log, track=None, dry_run=False, stop=None, room=None, new=False):
+    """Convert one file. -> "ok" | "fehler" (with a message in the log) | "stop" (canceled: says nothing about the file).
+    room: the room in the archive (_Room) in mode "archive"; new: new music (copy_tags_mp4())."""
     root = music_dir(env)
     codec, ext, name, rate = target(op)
     dst = src.with_suffix(ext)
@@ -770,86 +988,88 @@ def convert(src, op, env, log, track=None, dry_run=False):
         if not dst.exists() or inplace:
             keep_cover(src, owner, log, dry_run=True)
         return "ok"
+    size = src.stat().st_size if room and mode == "archive" and not archived else 0
+    if size and not room.take(size):
+        log(_s("  ✕ Not enough space in the archive folder {path} – the original stays and is not converted.", path=arch_root))
+        return "fehler"
     tmp = None
-    if dst.exists() and not inplace:
-        if _codec(dst) != codec:
-            log(_s("  ✕ {name} already exists, but it is no {format} file – the original stays.", name=dst.name, format=name))
-            return "fehler"
-        if verify(src, dst, track):
-            other = _archived_twin(src, archive)
-            if other:
-                log(_s("  ✕ {name} belongs to another original ({other} in the archive) – please rename this file, then "
-                       "it is converted. The original stays.", name=dst.name, other=other.name))
-            else:
-                log(_s("  ✕ The existing {format} file is incomplete or does not match – please check/delete it, then it is created again.", format=name))
-            return "fehler"
-        log(_s("  ✓ {format} already existed (complete).", format=name))
-    else:
-        keep_cover(src, owner, log)
-        tmp, fd = new_temp(src.parent / f"{src.name}{ext}", "encode")   # unique, a new file – never through a link
-        os.close(fd)   # ffmpeg writes into it (-y)
-        proc = subprocess.Popen(_encode_cmd(src, tmp, codec, rate), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                stdin=subprocess.DEVNULL, text=True, errors="replace", start_new_session=True)
-        if track:
-            track(proc, True)
-        try:
-            _out, err = proc.communicate()
-        finally:
-            if track:
-                track(proc, False)
-        err = (err or "").strip()
-        problem = None
-        if proc.returncode != 0:
-            problem = err[-300:] or _s("ffmpeg reports an error")
-        elif err:   # -v error: every message is a read or decoding error – the original may be damaged
-            problem = err[-300:]
-        elif codec == "aac":
-            problem = copy_tags_mp4(src, tmp)
-        else:
-            problem = embed_cover(src, tmp)
-        if problem is None:
-            problem = tags_lost(src, tmp) or verify(src, tmp, track)
-        if problem:
-            tmp.unlink(missing_ok=True)
-            log(_s("  ✕ Conversion failed: {problem} – the original stays.", problem=problem))
-            return "fehler"
-        if not inplace:
-            _place(tmp, dst, owner)
-            tmp = None
+
+    def place():
+        nonlocal tmp
+        _place(tmp, dst, owner)
+        tmp = None
         log(_s("  ✓ {format} created ({rate} kbit/s).", format=name, rate=rate))
     try:
+        if dst.exists() and not inplace:
+            if _codec(dst) != codec:
+                log(_s("  ✕ {name} already exists, but it is no {format} file – the original stays.", name=dst.name, format=name))
+                return "fehler"
+            problem = verify(src, dst, track)
+            if _canceled(stop):   # the check was ended halfway
+                return "stop"
+            if problem:
+                other = _archived_twin(src, archive)
+                if other:
+                    log(_s("  ✕ {name} belongs to another original ({other} in the archive) – please rename this file, then "
+                           "it is converted. The original stays.", name=dst.name, other=other.name))
+                else:
+                    log(_s("  ✕ The existing {format} file is incomplete or does not match – please check/delete it, then it is created again.", format=name))
+                return "fehler"
+            flush(dst)   # the original goes now, and the run that made this file was interrupted
+            if stat.S_IMODE(dst.stat().st_mode) == 0o600:   # … before it was made readable for Navidrome
+                _own(dst, owner, 0o644)
+            log(_s("  ✓ {format} already existed (complete).", format=name))
+        else:
+            tmp, fd = new_temp(src.parent / f"{src.name}{ext}", "encode")   # unique, a new file – never through a link
+            os.close(fd)   # ffmpeg writes into it (-y)
+            problem = _encode(src, tmp, codec, rate, log, track, stop, new)
+            if _canceled(stop):
+                return "stop"
+            if problem:
+                log(_s("  ✕ Conversion failed: {problem} – the original stays.", problem=problem))
+                return "fehler"
+            flush(tmp)
+            keep_cover(src, owner, log)
+            if mode == "keep" or (mode == "delete" and not inplace):
+                place()
         if mode == "archive":
             made = False
             try:
-                if not archived:
+                if archived:
+                    flush(arch_file)
+                else:
                     archive_folder(arch_root, rel_dir, owner)
                     if arch_file.exists():
                         raise OSError(_s("now exists in the archive"))
-                    if inplace:   # a copy into the archive first, the original stays until the new file replaces it
+                    if tmp is None:   # the new file was there already
+                        move_to_archive(src, arch_file)
+                    else:
                         copy_to_archive(src, arch_file)
                         made = True
-                    else:
-                        move_to_archive(src, arch_file)
-                elif not inplace:   # an identical copy is already in the archive: only remove the original here
-                    _unlink(src)
             except OSError as e:
+                if room and e.errno in (errno.ENOSPC, errno.EDQUOT):
+                    room.full = True
                 log(_s("  ✕ The original could not be moved to the archive: {error}", error=e))
                 return "fehler"
-            if tmp is not None:   # ALAC -> AAC: now into the place of the original, in one step
+            if tmp is not None:   # only now next to the original – or, ALAC -> AAC, into its place in one step
                 try:
-                    _place(tmp, src, owner)
-                    tmp = None
+                    place()
                 except OSError as e:
                     if made:   # the original is still in its place – take back the copy made just now
                         arch_file.unlink(missing_ok=True)
                     log(_s("  ✕ The new file could not take the place of the original: {error} – the original stays.", error=e))
                     return "fehler"
+            if not inplace and (made or archived):
+                try:
+                    _unlink(src)
+                except OSError as e:   # the copy in the archive stays: the next run only removes the original
+                    log(_s("  ✕ The original could not be moved to the archive: {error}", error=e))
+                    return "fehler"
             log(_s("  ✓ Original archived (an identical copy was already there).") if archived else _s("  ✓ Original archived."))
         elif mode == "delete":
             try:
                 if tmp is not None:   # ALAC -> AAC: the new file replaces the original in one go
-                    _place(tmp, src, owner)
-                    tmp = None
+                    place()
                 else:
                     _unlink(src)
             except OSError as e:
@@ -859,7 +1079,64 @@ def convert(src, op, env, log, track=None, dry_run=False):
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
+        if size:
+            room.give(size)
+    if not inplace and mode != "keep":
+        _music[0] = str(root)
+        MOVED[src.relative_to(root).as_posix()] = ext
     return "ok"
+
+
+def moved_to(path):
+    """Where a song is now that the song list still names by its original (both relative to the music folder): the file
+    made from it since, as long as the original is gone. Every other path stays as it is."""
+    ext = MOVED.get(path)
+    if ext is None or os.path.exists(os.path.join(_music[0], path)):
+        return path
+    return os.path.splitext(path)[0] + ext
+
+
+def _canceled(stop):
+    return stop is not None and stop.is_set()
+
+
+def _kill(proc):
+    """End a program that hangs. Not even this ends one that waits for a dead disk – do not wait for it then."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        proc.kill()
+    try:
+        proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _encode(src, tmp, codec, rate, log, track=None, stop=None, new=False):
+    """Create the new file with tags and cover and check it. -> None or the reason why it does not count."""
+    limit = min(max(ENCODE_LIMIT, declared_length(src) or 0), 86400)
+    proc = subprocess.Popen(_encode_cmd(src, tmp, codec, rate), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            stdin=subprocess.DEVNULL, text=True, errors="replace", start_new_session=True)
+    if track:
+        track(proc, True)
+    try:
+        _out, err = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:   # it hangs – without a limit no other run would ever start again
+        _kill(proc)
+        return None if _canceled(stop) else _s("the conversion took too long")
+    finally:
+        if track:
+            track(proc, False)
+    if _canceled(stop):
+        return None
+    err = (err or "").strip()
+    if proc.returncode != 0:
+        return err[-300:] or _s("ffmpeg reports an error")
+    err = audio_errors(err)
+    if err:   # -v error: every message about the audio is a read or decoding error – the original may be damaged
+        return err[-300:]
+    problem = copy_tags_mp4(src, tmp, log, new) if codec == "aac" else copy_tags_opus(src, tmp, log)
+    return problem or tags_lost(src, tmp) or verify(src, tmp, track)
 
 
 def _twin(src, op):
@@ -888,12 +1165,11 @@ def _archived_twin(src, archive):
 
 
 def _place(tmp, dst, owner):
+    _own(tmp, owner, 0o644)   # before renaming: an interruption right after it must not leave a file nobody can read
     os.replace(tmp, dst)
     RECENT[str(dst)] = time.time()
-    if len(RECENT) > 2000:   # only the last 24 h count (watch.py) – do not grow endlessly without the watch either
-        for k in [k for k, t in list(RECENT.items()) if time.time() - t > 86400]:
-            RECENT.pop(k, None)
-    _own(dst, owner, 0o644)
+    _own(dst, owner, 0o644)   # once more after the rename (NAS share)
+    flush_folder(dst.parent)
 
 
 def run(cfg, log=print, stop=None, track=None, dry_run=False, files=None):
@@ -911,6 +1187,7 @@ def run(cfg, log=print, stop=None, track=None, dry_run=False, files=None):
     if not music_dir(env).exists():
         raise RuntimeError(_s("Music folder {path} not found", path=music_dir(env)))
     _albums.clear()
+    new = files is not None
     if files is None:
         files = find_sources(op, env)
     else:   # only matching formats that are still there (ALAC rather than AAC; with "keep" not converted yet)
@@ -929,18 +1206,24 @@ def run(cfg, log=print, stop=None, track=None, dry_run=False, files=None):
            n=len(files), formats=formats, format=name, rate=rate, original=original))
     ok = failed = 0
     progress.part("flac", len(files))
+    room = _Room(archive_dir(op))
 
     def one(path):
-        if stop is not None and stop.is_set():
+        if _canceled(stop):
             return "stop"
         try:
-            return convert(path, op, env, log, track, dry_run)
+            return convert(path, op, env, log, track, dry_run, stop, room, new)
         except Exception as e:   # one file must not hold up the rest
-            log(f"  ✕ {path.name}: {e}")
+            if _canceled(stop):
+                return "stop"
+            log(f"  ✕ {path.name}: " + said(e))
             return "fehler"
 
+    # links to other songs first, and all of them before the rest: once the song itself is converted, a link leads nowhere
+    links = [f for f in files if f.is_symlink()]
+    rest = [f for f in files if f not in set(links)] if links else files
     with ThreadPoolExecutor(max_workers=max(1, int(op.get("jobs") or 1))) as pool:
-        for k, res in enumerate(pool.map(one, files), 1):
+        for k, res in enumerate((r for group in (links, rest) for r in pool.map(one, group)), 1):
             ok += res == "ok"
             failed += res == "fehler"
             progress.at(k)

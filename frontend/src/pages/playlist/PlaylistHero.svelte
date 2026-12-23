@@ -8,7 +8,7 @@
   import Mosaic from '../../components/Mosaic.svelte'
   import PlaylistArt from '../../components/PlaylistArt.svelte'
   import StatePill from '../../components/StatePill.svelte'
-  import { plStatus, findPerson, canEdit } from '../../lib/state.svelte.js'
+  import { plStatus, findPerson, canEdit, isAdmin } from '../../lib/state.svelte.js'
   import { openSheet, closeSheet } from '../../lib/overlay.svelte.js'
   import { plEmoji } from '../../lib/playlist.js'
   import { fmt, plural } from '../../lib/format.js'
@@ -71,8 +71,9 @@
   <div class="grid gap-2">
     {@render entry('image', t('Cover'), cover)}
     {@render entry('pause', t('Pause playlist'), () => setStatus(p, 'pausiert'))}
-    {@render entry('pin', keepLabel, () => snapshotMix(p, d))}
-    {@render entry('copy', t('Duplicate'), () => duplicate(p, d))}
+    {#if d.count != null}{@render entry('pin', keepLabel, () => snapshotMix(p, d))}{/if}
+    <!-- “What everyone likes”: users only add themselves – their copy would have no members (auth.merge_user_changes) -->
+    {#if isAdmin() || !p.together}{@render entry('copy', t('Duplicate'), () => duplicate(p, d))}{/if}
     {#if nav}
       <a class="member-row p-3.5 no-underline" href="{d.webUrl}/app/#/playlist/{nav.id}/show" target="_blank" rel="noopener" onclick={closeSheet}><Icon name="external" /><b>{t('Open in Navidrome')}</b></a>
     {/if}
@@ -105,14 +106,14 @@
         {:else if mix}
           <span>{@render bold(every.songs(d.count), fmt(d.count))}</span>
           <span>{t('from {n} matching', { n: fmt(d.pool) })}</span>
-        {:else}
+        {:else if d.count != null}
           <span>{@render bold(tword(d.count, '{n} matching song', '{n} matching songs'), fmt(d.count))}</span>
         {/if}
-        {#if !p.episodes}<span>{plural(d.artistCount, 'band', 'bands')}</span>{/if}
+        {#if !p.episodes && d.count != null}<span>{plural(d.artistCount, 'band', 'bands')}</span>{/if}
         {#if !mix && d.limit}<span>{t('up to {n} per request', { n: d.limit })}</span>{/if}
         {#if nav}<span class="muted">{t('in Navidrome: {owner}', { owner: nav.owner })}</span>{/if}
       </div>
-      {#if !p.album && !p.mixtape && !p.episodes && (mix ? d.pool : d.count) < 15 && status === 'aktiv'}
+      {#if d.few && status === 'aktiv'}
         <div class="warn-t small">{t('Rather few songs – maybe loosen the selection or add more music worlds.')}</div>
       {/if}
       {#if mix && !p.review && !p.album && !p.mixtape && !p.episodes && !p.mix?.minutes && (p.mix?.perArtist ?? 3) > 0 && d.count < (p.mix?.size || 50) && d.pool >= 15 && status === 'aktiv'}
@@ -130,7 +131,7 @@
           {@render navLink()}
         {:else if status === 'aktiv'}
           <button class="btn white" onclick={() => openEditor(p)}><Icon name="edit" size={17} />{t('Edit')}</button>
-          {#if mix && !p.review}<button class="btn" onclick={() => reroll(p)}><Icon name="dice" size={17} />{t('Reshuffle')}</button>{/if}
+          {#if mix && !p.review && !p.episodes}<button class="btn" onclick={() => reroll(p)}><Icon name="dice" size={17} />{t('Reshuffle')}</button>{/if}
           <button class="btn icon" title={t('More')} aria-label={t('More')} aria-haspopup="dialog" onclick={more}><Icon name="more" size={18} /></button>
         {:else if status === 'pausiert'}
           <button class="btn white" onclick={() => setStatus(p, 'aktiv')}><Icon name="play" size={17} />{t('Reactivate')}</button>

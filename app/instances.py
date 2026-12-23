@@ -56,7 +56,7 @@ def install_id():
 
 def shared_dir():
     """Folder for announcement and lock (created, writable for all instances). Remembered for one minute."""
-    if _state["dir"] is not None and time.time() - _state["at"] < 60:
+    if _state["dir"] is not None and 0 <= time.time() - _state["at"] < 60:
         return _state["dir"]
     target = env_var("SHARED_DIR")
     if target:
@@ -117,14 +117,15 @@ def heartbeat(running=None):
         pass
 
 
-def others(max_age=FRESH, foreign_only=False):
+def others(max_age=FRESH, foreign_only=False, folder=None):
     """Other instances that announced themselves in the last max_age seconds. foreign_only: only other installations
-    (for the notice "running twice") – without reports of the own installation under another id."""
+    (for the notice "running twice") – without reports of the own installation under another id. folder: in this one
+    instead of shared_dir()."""
     now = time.time()
     own = install_id() if foreign_only else None
     out = []
     try:
-        files = list(shared_dir().glob("instance-*.json"))
+        files = list((folder or shared_dir()).glob("instance-*.json"))
     except OSError:
         return []
     for path in files:
@@ -138,9 +139,9 @@ def others(max_age=FRESH, foreign_only=False):
         if not isinstance(ts, (int, float)) or isinstance(ts, bool):   # broken or foreign file
             continue
         age = now - ts
-        if age < max_age:
+        if -86400 < age < max_age:   # clocks may differ by hours – but one from much later was wrong when it wrote this
             out.append({"host": data.get("host"), "docker": bool(data.get("docker")), "running": bool(data.get("running"))})
-        elif age > 7 * 86400:
+        elif abs(age) > 7 * 86400:
             try:
                 path.unlink()   # instance gone long ago
             except OSError:

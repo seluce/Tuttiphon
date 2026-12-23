@@ -362,8 +362,8 @@ export default {
     'Overschakelen naar de bouwer',
   'Switch to the builder …':
     'Overschakelen naar de bouwer …',
-  'New: {describe} – {n} songs. The playlist stays the same in Navidrome.':
-    'Nieuw: {describe} – {n} nummers. De playlist blijft in Navidrome dezelfde.',
+  'New: {describe} – {songs}. The playlist stays the same in Navidrome.':
+    'Nieuw: {describe} – {songs}. De playlist blijft in Navidrome dezelfde.',
   'Switch over':
     'Overschakelen',
   'This vibe no longer exists – please choose another one.':
@@ -378,12 +378,14 @@ export default {
     'Selectie',
   'Choose below what goes into the playlist.':
     'Kies hieronder wat er in de playlist komt.',
-  '{when}: {n} of {pool} matching songs · {bands} bands · {renew}':
-    '{when}: {n} van {pool} passende nummers · {bands} bands · {renew}',
-  '{n} matching songs by {artists} bands':
-    '{n} passende nummers van {artists} bands',
-  '{n} matching songs by {artists} bands · Navidrome shuffles {limit} of them on every load':
-    '{n} passende nummers van {artists} bands · Navidrome husselt er bij elke keer laden {limit} van',
+  '{when}: {n} of {pool} matching songs · {bands} · {renew}':
+    '{when}: {n} van {pool} passende nummers · {bands} · {renew}',
+  '{n} matching song by {bands}':
+    '{n} passend nummer van {bands}',
+  '{n} matching songs by {bands}':
+    '{n} passende nummers van {bands}',
+  '{n} matching songs by {bands} · Navidrome shuffles {limit} of them on every load':
+    '{n} passende nummers van {bands} · Navidrome husselt er bij elke keer laden {limit} van',
   'Rather few – maybe a lower selection or more music worlds?':
     'Vrij weinig – misschien een lagere selectie of meer muziekwerelden?',
   'automatic':
@@ -410,10 +412,13 @@ export default {
     'een half jaar',
   'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – or switch it to the builder, then everything can be set.':
     'Deze playlist heeft nog eigen regels, ongewijzigd overgenomen. Je kunt naam, persoon, aantal en volgorde wijzigen – of hem overzetten naar de bouwer, dan is alles in te stellen.',
+  'This playlist still has its own rules, taken over unchanged. You can change name, person, count and order – an administrator can switch it to the builder, then everything can be set.':
+    'Deze playlist heeft nog eigen regels, ongewijzigd overgenomen. Je kunt naam, persoon, aantal en volgorde wijzigen – een beheerder kan hem overzetten naar de bouwer, dan is alles in te stellen.',
   'What everyone likes – whose taste counts?':
     'Wat iedereen leuk vindt – wiens smaak telt mee?',
   'Songs everyone likes come up more often. Everyone’s dislikes count.':
     'Nummers die iedereen leuk vindt, komen vaker. Wat iemand liever niet hoort, telt ook mee.',
+  'Everyone switches only themselves on or off – an administrator can do it for everyone.': 'Iedereen zet alleen zichzelf aan of uit – een beheerder kan het voor iedereen doen.',
   'Music world – who plays? You can pick several.':
     'Muziekwereld – wie speelt er? Je kunt er meerdere kiezen.',
   'All':
@@ -432,6 +437,7 @@ export default {
     'afgelopen {n} dagen',
   'Order':
     'Volgorde',
+  'As taken over': 'Zoals overgenomen',
   'Max. songs':
     'Max. nummers',
   'All year in the music apps, not just in season':

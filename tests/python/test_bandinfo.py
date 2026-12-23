@@ -123,6 +123,77 @@ class BandKnowledgeTest(unittest.TestCase):
         self.assertEqual(len(deezer), 2 + bandinfo.GIVE_UP)              # given up after GIVE_UP failures
         self.assertTrue(any("Deezer" in str(x) for x in self.lines))
 
+    def test_bands_no_source_answered_about_are_still_due(self):
+        self.services.broken |= {"labs.api.listenbrainz.org", "musicbrainz.org", "api.listenbrainz.org"}
+        self.assertEqual(self.refresh(["Nightwish"]), {"artists": 1, "later": 0})   # Deezer knows it
+        self.services.broken.add("api.deezer.com")
+        for n in (1, 3, 8):                                      # 8: more than GIVE_UP
+            with self.subTest(n):
+                self.assertEqual(self.refresh([f"New {k}" for k in range(n)]), {"artists": 0, "later": n})
+        self.assertIn("8 follow in the next run", self.lines[-1])
+
+    def test_a_source_gone_for_days_does_not_hold_up_the_other(self):
+        """With a time limit every run gets a few bands further – and asks the source that works only once per band."""
+        names = [f"Band {k}" for k in range(20)]
+        clock = [1_000_000.0]
+
+        def similar(_dz):
+            clock[0] += 12                                   # room for five bands per run
+            return [["Epica", 1.0]]
+        with mock.patch.object(bandinfo, "_lb_similar", side_effect=bandinfo.BandError("HTTP 503")), \
+                mock.patch.object(bandinfo, "_mb_find", return_value="x"), \
+                mock.patch.object(bandinfo, "_dz_find", return_value=9), \
+                mock.patch.object(bandinfo, "_dz_similar", side_effect=similar) as asked, \
+                mock.patch("time.time", side_effect=lambda: clock[0]):
+            for _ in range(5):
+                self.refresh(names, budget=0.99)
+            self.assertEqual(asked.call_count, 20)
+        arts = bandinfo.load()["artists"]
+        self.assertEqual({n for n in names if arts[n]["src"] == ["deezer"]}, set(names))
+        # it answers again: only it is asked, the entry keeps its date – and is fetched anew when that is 30 days old
+        first = arts["Band 0"]["t"]
+        with mock.patch("time.time", side_effect=lambda: clock[0]):
+            self.refresh(["Band 0"])
+            band = bandinfo.load()["artists"]["Band 0"]
+            self.assertEqual((band["src"], band["t"], band["deezer"]), (["listenbrainz", "deezer"], first, [["Epica", 1.0]]))
+            self.assertEqual([u for u in self.services.asked if "deezer" in u], [])
+            clock[0] = first + bandinfo.TTL + 1
+            self.refresh(["Band 0"])
+        self.assertGreater(bandinfo.load()["artists"]["Band 0"]["t"], first)
+        self.assertTrue([u for u in self.services.asked if "deezer" in u])
+
+    def test_a_source_that_hangs_does_not_use_up_the_time(self):
+        """Three timeouts for one band take a minute – with a time limit that is enough to leave the source out."""
+        names = [f"Band {k}" for k in range(20)]
+        clock = [1_000_000.0]
+
+        def hangs(_name):
+            clock[0] += 66
+            raise bandinfo.BandError("timed out")
+
+        def similar(_mbid):
+            clock[0] += 10
+            return [["Epica", 1.0]], {}
+        with mock.patch.object(bandinfo, "_lb_similar", side_effect=similar), mock.patch.object(bandinfo, "_lb_tags", return_value=[]), \
+                mock.patch.object(bandinfo, "_mb_find", return_value="x"), \
+                mock.patch.object(bandinfo, "_dz_find", side_effect=hangs) as asked, \
+                mock.patch("time.time", side_effect=lambda: clock[0]):
+            self.refresh(names, budget=3)
+            self.assertEqual(asked.call_count, 1)
+            self.assertGreater(len(bandinfo.load()["artists"]), 10)
+            asked.reset_mock()
+            self.refresh(names)                              # without one it may just be slow: GIVE_UP as always
+            self.assertEqual(asked.call_count, bandinfo.GIVE_UP)
+
+    def test_the_entry_at_deezer_was_merged_with_another(self):
+        self.refresh(["Nightwish"])
+        data = json.loads(bandinfo.STATE_FILE.read_text())
+        data["artists"]["Nightwish"]["dz"] = 11                              # Deezer has nothing under this number any more
+        bandinfo.save(data)
+        self.refresh(["Nightwish"], everything=True)
+        nw = bandinfo.load()["artists"]["Nightwish"]
+        self.assertEqual((nw["dz"], [s for s, _m in nw["deezer"]]), (2, ["Epica", "Tarja"]))
+
     def test_merged_with_lastfm(self):
         lastfm.STATE_FILE.write_text(json.dumps({"artists": {
             "Nightwish": {"t": 1, "tags": [["female vocalists", 100], ["symphonic metal", 60]],
@@ -153,6 +224,8 @@ class BandKnowledgeTest(unittest.TestCase):
         self.assertEqual(bandinfo._key("Simon & Garfunkel"), bandinfo._key("Simon and Garfunkel"))
         self.assertEqual(bandinfo._key("Die Ärzte"), bandinfo._key("Die Arzte"))
         self.assertNotEqual(bandinfo._key("Theodor"), bandinfo._key("odor"))
+        self.assertNotEqual(bandinfo._key("!!!"), bandinfo._key("+/-"))   # of nothing but signs
+        self.assertEqual(bandinfo._key("+ / -"), bandinfo._key("+/-"))
         self.assertEqual(bandinfo.sources({}), ["listenbrainz", "deezer"])
         self.assertEqual(bandinfo.sources({"deezerSimilar": False}), ["listenbrainz"])
         self.assertEqual(self.refresh(["Nightwish"], use=[]), {"artists": 0, "later": 0})
@@ -179,7 +252,7 @@ class LastfmKeyTest(unittest.TestCase):
         with mock.patch.object(lastfm.Client, "call", side_effect=lastfm.LastfmError("Last.fm: 403")) as call:
             res = lastfm.refresh([f"Band {k}" for k in range(20)], log=lambda *_: None)
         self.assertEqual(call.call_count, lastfm.GIVE_UP)
-        self.assertEqual(res, {"artists": 0, "later": 20 - lastfm.GIVE_UP})
+        self.assertEqual(res, {"artists": 0, "later": 20})   # those it failed for as well
 
 
 if __name__ == "__main__":

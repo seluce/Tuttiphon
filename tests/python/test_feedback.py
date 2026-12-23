@@ -6,6 +6,7 @@ return synthetic values."""
 from tests.python import env  # noqa: F401  (before app.*)
 
 import datetime as dt
+import errno
 import json
 import os
 import random
@@ -126,6 +127,23 @@ class TestLearn(FeedbackTest):
         self.assertNotIn("done", self.entry("pl1"))
         self.assertNotIn("done", self.entry("pl2"))
         self.assertEqual(self.log, [])
+
+    def test_a_period_is_learned_once_even_if_the_history_cannot_be_written(self):
+        """The disk is nearly full: what was learned (small) still fits, the mix history with the mark "done" does not."""
+        feedback.record("pl1", "Jonas", "week", MON, IDS)
+        plays, real = {"a": 1, "b": 1, "d": 1}, feedback.write_atomic
+
+        def write(path, data):
+            if path == feedback.HISTORY:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            real(path, data)
+        with mock.patch.object(feedback, "write_atomic", write):
+            for _ in range(3):
+                out = self.learn(SUN + dt.timedelta(days=1), AFTER_SUN, plays)[0]
+                self.assertEqual(out, {"periods": 0, "skips": 0, "plays": 0})
+        self.assertFalse(feedback._feedback_file("Jonas").exists())
+        self.assertEqual(self.learn(SUN + dt.timedelta(days=1), AFTER_SUN, plays)[0], {"periods": 1, "skips": 1, "plays": 3})
+        self.assertEqual({sid: x["p"] for sid, x in self.feedback_of("Jonas").items()}, {"a": 1, "b": 1, "c": 0, "d": 1})
 
     def test_waits_for_the_next_snapshot(self):
         feedback.record("pl1", "Jonas", "week", MON, IDS)

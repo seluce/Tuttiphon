@@ -3,12 +3,14 @@ from tests.python import env  # noqa: F401  (before app.*)
 
 import copy
 import os
+import shutil
 import stat
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from app import config
+from app import config, web
+from app.i18n import english
 from tests.python.factory import base_config
 
 
@@ -233,6 +235,21 @@ class TestSaveEnv(EnvFileTest):
             config.save_env({"NAV_PASS_JONAS": value})
             self.assertEqual(config.load_env()["NAV_PASS_JONAS"], value)
 
+    def test_invisible_characters_are_part_of_a_password(self):
+        # non-breaking and narrow space, soft hyphen, a joined emoji: typed like that in Navidrome, too
+        for value in ("a\u00a0b", "\u00a0ab\u202f", "a\u00adb", "a\u2009b", "\U0001f468\u200d\U0001f467-x"):
+            config.save_env({"NAV_PASS_JONAS": value, "NAV_ADMIN_PASS": value})
+            env.reset_caches()
+            self.assertEqual((config.load_env()["NAV_PASS_JONAS"], config.load_env()["NAV_ADMIN_PASS"]), (value, value))
+        before = config.ENV_FILE.read_bytes()
+        for value in ("a\nNAV_URL=x", "a\x85b", "a\u2028b", "a\u2029b", "a\x1cb", "a\ud800b"):   # ends a line or is no text
+            with self.assertRaises(ValueError, msg=repr(value)):
+                config.save_env({"NAV_PASS_JONAS": value})
+        for key in ("NAV_URL", "LASTFM_API_KEY", "NTFY_TOKEN"):   # copied along: a clear message instead
+            with self.assertRaises(ValueError, msg=key):
+                config.save_env({key: "http://test.invalid\u200b"})
+        self.assertEqual(config.ENV_FILE.read_bytes(), before)
+
 
 class TestLoadEnv(EnvFileTest):
     def test_sources_and_precedence(self):
@@ -255,6 +272,66 @@ class TestLoadEnv(EnvFileTest):
         e = config.load_env()
         e["NAV_ADMIN_USER"] = "verändert"   # a copy – the cache stays untouched
         self.assertEqual(config.load_env()["NAV_ADMIN_USER"], "zweizwei")
+
+
+@unittest.skipIf(os.geteuid() == 0, "root reads everything")
+class TestDataFolder(unittest.TestCase):
+    """The check at the start: what belongs to another user (a backup unpacked as root) is named instead of failing later."""
+
+    def setUp(self):
+        self.assertIsNone(config.ensure_dirs())
+        self.lock = os.chmod   # the check itself cannot give someone else's file other permissions
+        for p in (mock.patch.object(config.time, "sleep"),
+                  mock.patch.object(config.os, "chmod", side_effect=PermissionError(1, "Operation not permitted"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def locked(self, path, mode=0):
+        if not path.exists():
+            path.write_text("{}")
+            self.addCleanup(path.unlink)
+        self.addCleanup(self.lock, path, path.stat().st_mode & 0o777)
+        self.lock(path, mode)
+
+    def test_files_nothing_works_without(self):
+        for path in (config.STATE_DIR / "sessions.json", config.STATE_DIR / "admin_password.json", config.STATE_DIR / "secret",
+                     config.ENV_FILE, config.CONFIG_FILE):
+            self.locked(path)
+            self.assertIn(f"{path} cannot be read (Permission denied)", english(config.ensure_dirs() or ""))
+
+    def test_a_state_folder_that_cannot_be_written(self):
+        self.locked(config.STATE_DIR, 0o555)
+        self.assertIn(f"{config.STATE_DIR} is not writable", english(config.ensure_dirs() or ""))
+
+    def test_any_other_file_does_not_stop_the_start(self):
+        (config.STATE_DIR / "plays").mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, config.STATE_DIR / "plays", True)
+        self.locked(config.STATE_DIR / "lastfm.json")
+        self.locked(config.STATE_DIR / "plays", 0o555)
+        self.locked(config.LOG_DIR, 0o555)
+        self.assertIsNone(config.ensure_dirs())
+        self.assertEqual(config.locked_files(), [config.STATE_DIR / "plays", config.STATE_DIR / "lastfm.json", config.LOG_DIR])
+        self.assertIn("  ⚠ Not accessible in the data folder: state/plays, state/lastfm.json, logs – everything in it must belong "
+                      "to the user Tuttiphon runs as (in the container the one from “user:”)", map(english, web.startup_report()))
+
+
+class TestFlushed(unittest.TestCase):
+    def test_what_cannot_be_restored_is_on_the_disk_before_it_replaces_the_old_file(self):
+        steps, replace = [], Path.replace
+
+        def replaced(tmp, path):
+            steps.append(f"replace {path.name}")
+            return replace(tmp, path)
+        plays = config.STATE_DIR / "plays" / "anna" / "baseline.json"
+        cache = config.STATE_DIR / "cache" / "img" / "x.jpg"
+        for path in (plays, cache):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        with mock.patch("os.fsync", lambda fd: steps.append(f"flush {os.fstat(fd).st_size}")), mock.patch.object(Path, "replace", replaced):
+            config.save_config(base_config())
+            config.write_atomic(plays, "{}")
+            config.write_atomic(cache, b"image")   # can be fetched again: not worth waiting for the disk
+        size = config.CONFIG_FILE.stat().st_size
+        self.assertEqual(steps, [f"flush {size}", "replace config.json", "flush 2", "replace baseline.json", "replace x.jpg"])
 
 
 class TestPaths(unittest.TestCase):

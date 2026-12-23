@@ -27,6 +27,20 @@ def norm(name):
     return " ".join(s.split())
 
 
+# Signs and letters no accent is taken off of -> what one types for them
+_TYPED = str.maketrans({**dict.fromkeys("’‘´`ʼ′", "'"), **dict.fromkeys("“”„", '"'), **dict.fromkeys("‐‑‒–—−", "-"),
+                        "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i"})   # i18n-ignore
+_ACCENTS = re.compile("[\u0300-\u036f]+")
+
+
+def searchable(text):
+    """Text as the search compares it – what was typed and what it looks through: as on any keyboard, without capitals,
+    accents and typographic signs (“Don’t” ~ don't, “Déjà vu” ~ deja vu). The interface does the same: searchable() in
+    frontend/src/lib/format.js."""
+    text = (text or "").lower().translate(_TYPED)
+    return text if text.isascii() else _ACCENTS.sub("", unicodedata.normalize("NFKD", text)).casefold()
+
+
 @lru_cache(maxsize=1)
 def _raw():
     return json.loads(CATALOG_FILE.read_text(encoding="utf-8"))

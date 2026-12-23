@@ -4,7 +4,7 @@
 import { S, isAdmin } from './state.svelte.js'
 import { api } from './api.js'
 import { go } from './router.svelte.js'
-import { closeSheet } from './overlay.svelte.js'
+import { closeSheet, openedBy, giveBack } from './overlay.svelte.js'
 import { guideById, guideSteps } from './guides.js'
 import { t, translated } from './i18n.svelte.js'
 
@@ -43,6 +43,8 @@ const USER_STEPS = translated(() => [
  */
 export const tour = $state({ active: false, steps: [], i: 0, dir: 1, guide: null, title: '', back: '', skipped: [] })
 
+let from = null   // what started it: gets the focus back if it is still there at the end (guides often end on another page)
+
 /** Browser key: tour already seen? Per account – several people can sign in on the same device. */
 export const tourKey = () => (S.me?.user ? `tuttiphon-tour:${S.me.user.toLowerCase()}` : 'tuttiphon-tour')
 
@@ -56,6 +58,7 @@ export function startTour(force = false) {
     if (!force && localStorage.getItem(tourKey())) return
   } catch { /* private mode: just show it */ }
   if (tour.active) return
+  from = openedBy()
   if (force) go('#/')
   Object.assign(tour, { steps: [...(isAdmin() ? ADMIN_STEPS : USER_STEPS)], i: 0, dir: 1, guide: null, title: '', back: '', skipped: [], active: true })   // a copy: a running tour keeps its texts
 }
@@ -65,13 +68,17 @@ export function startGuide(id) {
   const g = guideById(id)
   if (!g) return
   closeSheet()
+  from = openedBy()
   Object.assign(tour, { steps: guideSteps(g), i: 0, dir: 1, guide: id, title: g.title, back: location.hash || '#/', skipped: [], active: true })
 }
 
-/** End (also skip). The tour is remembered as seen – in the browser and on the server (per account). */
-export function endTour() {
+/** End (also skip). The tour is remembered as seen – in the browser and on the server (per account).
+ *  focus: false when something else gets it now. */
+export function endTour(focus = true) {
   if (!tour.active) return
   tour.active = false
+  if (focus) giveBack(from)
+  from = null
   if (tour.guide) {
     tour.guide = null
     return

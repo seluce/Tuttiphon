@@ -1,4 +1,4 @@
-// Music worlds: create new ones (from the scene catalog or empty).
+// Music worlds: create new ones (from the scene catalog or empty), take bands out and back in.
 import { S, findWelt, snapshot, changed, save, loadLibrary } from './state.svelte.js'
 import { modal, closeModal, toast } from './overlay.svelte.js'
 import { go } from './router.svelte.js'
@@ -21,9 +21,9 @@ export async function addWelt() {
   let w
   if (res === 'pick' && chosen) w = { id: chosen.id, name: chosen.name, icon: chosen.icon, scene: chosen.id, autoScene: true }
   else if (res === 'empty') {
-    const name = prompt(t('Name of the new music world:'))
+    const name = prompt(t('Name of the new music world:'))?.trim()
     if (!name) return
-    w = { id: slug(name), name, icon: 'i:sparkles', scene: null, autoScene: false }
+    w = { id: slug(name).slice(0, 40), name, icon: 'i:sparkles', scene: null, autoScene: false }
   } else return
   while (findWelt(w.id)) w.id += '-2'
   snapshot()
@@ -33,4 +33,19 @@ export async function addWelt() {
   toast(t('{name} created', { name: w.name }), { undo: true })
   setTimeout(() => loadLibrary(true).catch(() => {}), 800)
   go(`#/welt/${w.id}`)
+}
+
+/** Take a band out of a music world: no longer added by hand, and kept out of the scene if that would bring it in again
+ *  (inScene, from the server). Only then – a band that was taken out is no longer suggested for any world. Changes w. */
+export function takeOut(w, name, inScene) {
+  w.artists = (w.artists || []).filter((x) => x !== name)
+  w.excludedArtists ??= []
+  if (inScene && !w.excludedArtists.includes(name)) w.excludedArtists.push(name)
+}
+
+/** Put a band into a music world, also one that was taken out: the scene brings it in, otherwise it is added by hand. Changes w. */
+export function putIn(w, name, inScene) {
+  w.excludedArtists = (w.excludedArtists || []).filter((x) => x !== name)
+  w.artists ??= []
+  if (!inScene && !w.artists.includes(name)) w.artists.push(name)
 }

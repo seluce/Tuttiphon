@@ -20,13 +20,13 @@
   const canCreate = $derived(creatablePersons().some((x) => x.id === person.id))
   let created = $state(false)   // against double clicks
 
+  /** the same songs as the card counts: favorites, or 4 stars and more and already played – not for 90 days */
   function createForgotten() {
     if (created) return
-    if (!S.config.stile.some((s) => s.id === 'lieblinge')) { toast(t('The vibe “Favorite songs” is missing'), { error: true }); return }
     created = true
     snapshot()
-    const p = { id: uid('vergessene-lieblinge'), name: `${person.prefix || ''}${t('Forgotten favorites')}`, person: person.id, welt: '*', stil: 'lieblinge',
-      notPlayedDays: 90, minRating: 0, status: 'aktiv', created: today(), source: 'statistik' }
+    const p = { id: uid('vergessene-lieblinge'), name: `${person.prefix || ''}${t('Forgotten favorites')}`, person: person.id, welt: '*', stil: '*',
+      minRating: 4, heard: true, notPlayedDays: 90, status: 'aktiv', created: today(), source: 'statistik' }
     S.config.playlists.push(p)
     changed()
     toast(t('“Forgotten favorites” created'), { undo: true, action: { label: t('View'), run: () => go(`#/playlist/${encodeURIComponent(p.id)}`) } })
@@ -79,17 +79,18 @@
     <div class="card">
       <div class="card-head"><h2>{t('Music worlds')}</h2></div>
       <Bars rows={d.welten.filter((w) => w.songs)} label={(w) => w.name} value={(w) => w.plays} wide
-        title={(w) => t('{name}: {plays} plays · {never} of {songs} songs never played', { name: w.name, plays: fmt(w.plays), never: fmt(w.neverPlayed), songs: fmt(w.songs) })}
+        title={(w) => tn(w.neverPlayed, '{name}: {plays} · {never} of {songs} songs never played', '{name}: {plays} · {never} of {songs} songs never played',
+          { name: w.name, plays: plural(w.plays, 'play', 'plays'), never: fmt(w.neverPlayed), songs: fmt(w.songs) })}
         onclick={(w) => go(`#/welt/${w.id}`)} />
     </div>
     <div class="grid gap-[18px]">
       <div class="card">
         <div class="card-head"><h2>{t('Decades')}</h2></div>
-        <Bars rows={d.decades} title={(r) => t('Music from the {decade}: {n} plays', { decade: r[0], n: fmt(r[1]) })} />
+        <Bars rows={d.decades} title={(r) => tn(r[1], 'Music from the {decade}: {n} play', 'Music from the {decade}: {n} plays', { decade: r[0] })} />
       </div>
       <div class="card">
         <div class="card-head"><h2>{t('Genres')}</h2></div>
-        <Bars rows={d.genres} title={(r) => t('{name}: {n} plays', { name: r[0], n: fmt(r[1]) })} />
+        <Bars rows={d.genres} title={(r) => tn(r[1], '{name}: {n} play', '{name}: {n} plays', { name: r[0] })} />
       </div>
     </div>
   </div>

@@ -88,8 +88,7 @@ export default {
     '{n} titre encore en attente',
   '{n} songs still open':
     '{n} titres encore en attente',
-  '{n} not readable':
-    '{n} illisibles',
+  '{n} not readable': { one: '{n} illisible', other: '{n} illisibles' },
   '{n} recording is there more than once':
     '{n} enregistrement existe plusieurs fois',
   '{n} recordings are there more than once':
@@ -106,8 +105,8 @@ export default {
     'Créer des empreintes audio',
   'Independent of the AI sound analysis. About 3 KB per song – not part of the backup, they renew themselves.':
     'Indépendant de l’analyse sonore par IA. Environ 3 Ko par titre – pas inclus dans la sauvegarde, elles se renouvellent d’elles-mêmes.',
-  '{label}: {n} songs':
-    '{label} : {n} titres',
+  '{label}: {songs}':
+    '{label} : {songs}',
   'Tempo: mostly between {low} and {high} BPM, median {median}.':
     'Tempo : surtout entre {low} et {high} BPM, médiane {median}.',
   'Turn on sound analysis':
@@ -283,8 +282,16 @@ export default {
     'Démarrer la visite',
   'Hidden items':
     'Éléments masqués',
-  '{suggestions} suggestions · {tips} tips are hidden. Suggestions come back on their own after half a year.':
-    '{suggestions} suggestions · {tips} astuces sont masquées. Les suggestions reviennent d’elles-mêmes au bout de six mois.',
+  '{suggestions} · {tips} are hidden. Suggestions come back on their own after half a year.':
+    '{suggestions} · {tips} sont masquées. Les suggestions reviennent d’elles-mêmes au bout de six mois.',
+  'suggestion':
+    'suggestion',
+  'suggestions':
+    'suggestions',
+  'tip':
+    'astuce',
+  'tips':
+    'astuces',
   'show again':
     'réafficher',
   'Open, free lyrics database – fast, synced lyrics and plain text.':
@@ -303,8 +310,7 @@ export default {
     'texte seul',
   'without lyrics':
     'sans paroles',
-  '{n} synced':
-    '{n} synchronisées',
+  '{n} synced': { one: '{n} synchronisée', other: '{n} synchronisées' },
   '{n} text only':
     '{n} texte seul',
   '{n} without lyrics':
@@ -345,8 +351,8 @@ export default {
     'jours plus tard',
   'Simultaneous requests':
     'Requêtes simultanées',
-  'LRCLIB is a community project – better go easy.':
-    'LRCLIB est un projet communautaire – mieux vaut y aller doucement.',
+  'Applies to NetEase. LRCLIB is always asked for one song at a time.':
+    'Concerne NetEase. LRCLIB est toujours interrogé pour un seul titre à la fois.',
   'Cleanup':
     'Nettoyage',
   'Delete duplicate lyrics':
@@ -359,10 +365,14 @@ export default {
     'Réessayer aussi les échecs récents',
   '“Search all missing now” runs without a time limit and can be stopped at any time. For the lyrics to appear in Navidrome, a scan is needed afterwards. With “Update everything” this happens automatically.':
     '« Chercher tout ce qui manque maintenant » s’exécute sans limite de temps et peut être arrêté à tout moment. Pour que les paroles apparaissent dans Navidrome, un scan est ensuite nécessaire. Avec « Tout mettre à jour », cela se fait automatiquement.',
-  '{band}: {songs} blocked again':
-    '{band} : {songs} de nouveau bloqués',
-  '{band}: {songs} allowed':
-    '{band} : {songs} autorisés',
+  '{band}: {n} song blocked again':
+    '{band} : {n} titre de nouveau bloqué',
+  '{band}: {n} songs blocked again':
+    '{band} : {n} titres de nouveau bloqués',
+  '{band}: {n} song allowed':
+    '{band} : {n} titre autorisé',
+  '{band}: {n} songs allowed':
+    '{band} : {n} titres autorisés',
   'Lyrics are being read in the background':
     'Les paroles sont lues en arrière-plan',
   'Lyrics search & kid-safe mode':
@@ -403,12 +413,10 @@ export default {
     'Autorisés',
   '{shown} of {songs} · {bands}':
     '{shown} sur {songs} · {bands}',
-  '{songs} by {bands} · {allowed} allowed':
-    '{songs} de {bands} · {allowed} autorisés',
+  '{songs} by {bands} · {n} allowed': { one: '{songs} de {bands} · {n} autorisé', other: '{songs} de {bands} · {n} autorisés' },
   'Nothing found.':
     'Rien trouvé.',
-  ' · {n} allowed':
-    ' · {n} autorisés',
+  ' · {n} allowed': { one: ' · {n} autorisé', other: ' · {n} autorisés' },
   'all allowed':
     'tous autorisés',
   'allow all':
@@ -443,8 +451,12 @@ export default {
     'Deezer connaît pour presque chaque titre un rang de popularité de 0 à environ 1 million – plus il est élevé, plus le titre est populaire. Tuttiphon le transforme en étoiles – et « Seulement les tubes » prend les titres qui ont le plus d’étoiles.',
   '{stars} from rank':
     '{stars} à partir du rang',
-  '{k} stars: {n} songs · {pct}%':
-    '{k} étoiles : {n} titres · {pct} %',
+  '{stars}: {songs} · {pct}%':
+    '{stars} : {songs} · {pct} %',
+  'star':
+    'étoile',
+  'stars':
+    'étoiles',
   'no stars':
     'pas d’étoiles',
   'This is how {n} songs with a known Deezer rank are distributed; {missing} were not found on Deezer.':
@@ -452,6 +464,8 @@ export default {
   'This is how {n} songs with a known Deezer rank are distributed.':
     'Voici comment se répartissent {n} titres au rang Deezer connu.',
   '{n} of them were rated by their ListenBrainz listeners.': 'Dont {n} notés d’après leurs auditeurs sur ListenBrainz.',
+  '{n} of them was rated by its ListenBrainz listeners.':
+    'Dont {n} noté d’après ses auditeurs sur ListenBrainz.',
   'Defaults':
     'Valeurs par défaut',
   'Recalculate stars now':
@@ -508,6 +522,8 @@ export default {
     'Enregistrer quand même ?',
   'The connection does not work with these details right now.':
     'La connexion ne fonctionne pas avec ces informations pour le moment.',
+  'Please enter the server address and the admin user.':
+    'Veuillez saisir l’adresse du serveur et l’utilisateur admin.',
   'Connection saved ✓':
     'Connexion enregistrée ✓',
   'Connection':
@@ -610,6 +626,8 @@ export default {
     'personne pour l’instant',
   'Protected topics on your own server: enter an access token as NTFY_TOKEN in the .env or in docker-compose.':
     'Sujets protégés sur votre propre serveur : saisissez un jeton d’accès sous NTFY_TOKEN dans le .env ou dans docker-compose.',
+  ' It is only sent to an address with https://.':
+    ' Il n’est envoyé qu’à une adresse en https://.',
   ' A token is stored.':
     ' Un jeton est enregistré.',
   'What to notify about?':
@@ -620,8 +638,8 @@ export default {
     'Vous changez le mot de passe de l’administrateur local sous Paramètres → Utilisateurs & droits.',
   'New for you this week':
     'Nouveau pour vous cette semaine',
-  'On Mondays to the person, if they have “Discovered for you” or “Album of the week”.':
-    'Le lundi à la personne, si elle a « Découvert pour vous » ou « Album de la semaine ».',
+  'On Mondays to the person, if they have “Discovered for you”, “Album of the week” or “Mixtape of the week”.':
+    'Le lundi à la personne, si elle a « Découvert pour vous », « Album de la semaine » ou « Mixtape de la semaine ».',
   'Navidrome plugin':
     'Plugin Navidrome',
   'With the plugin, Navidrome asks Tuttiphon for similar songs and passes every play on: Instant Mix, song and artist radio in the music apps and Symfonium’s smart queue then follow the sound of your own music files – also for bands that other services hardly know. Needs Navidrome 0.64 or later.':
@@ -666,8 +684,8 @@ export default {
     'Dans Navidrome, sous <b>Settings → Plugins</b>, activez « Tuttiphon », saisissez l’adresse et la clé et autorisez-le pour <b>tous les utilisateurs</b> (pour les écoutes). Idéalement l’adresse du réseau domestique, par ex. <code>http://&lt;NAS&gt;:8765</code> – pas une adresse https via un reverse proxy, qui peut refuser Navidrome. Ce navigateur joint Tuttiphon à l’adresse <code>{address}</code>.',
   'Music apps that ask Navidrome for similar songs – for Instant Mix or song radio – then get them from Tuttiphon. In Symfonium, turn on <b>“Use similar tracks for Radio Mix”</b> for the Navidrome server (Manage media providers → the server) and choose <b>“Sonic Analysis”</b> for the smart queue in the player.':
     'Les applis de musique qui demandent à Navidrome des titres similaires – pour l’Instant Mix ou la radio de titre – les reçoivent alors de Tuttiphon. Dans Symfonium, activez <b>« Use similar tracks for Radio Mix »</b> pour le serveur Navidrome (« Manage media providers » → le serveur) et choisissez <b>« Sonic Analysis »</b> pour la file d’attente intelligente dans le lecteur.',
-  'Navidrome does not say who is asking. If the song is playing on exactly one account – or only one account is playing – the answer is for that person: without their dislikes, without what they just heard or rated 1 star, what they often skip comes later, and after two songs of a band other bands come first. Otherwise for the family – without a family for everyone. Children’s music only for children’s songs, and without songs with explicit lyrics as soon as a person has kid-safe mode or is a child profile.':
-    'Navidrome ne dit pas qui demande. Si le titre passe sur exactement un compte – ou si un seul compte est en train d’écouter – la réponse vaut pour cette personne : sans ce qu’elle n’aime pas, sans ce qu’elle vient d’écouter ou a noté 1 étoile ; ce qu’elle passe souvent vient plus tard, et après deux titres d’un groupe, d’autres groupes passent d’abord. Sinon, elle vaut pour la famille – sans famille, pour tout le monde. La musique pour enfants seulement en réponse à des titres pour enfants, et sans titres aux paroles explicites dès qu’une personne a le mode enfants activé ou a un profil enfant.',
+  'For Instant Mix and radio, Navidrome says who is asking from version 0.65 on; otherwise Tuttiphon sees it from the plays – when the song is playing on exactly one account or only one account is playing. The answer is for that person: without their dislikes, without what they just heard or rated 1 star, what they often skip comes later, and after two songs of a band other bands come first. When it is unclear, it is for the family – without a family for everyone. Children’s music only for children’s songs, and without songs with explicit lyrics as soon as a person has kid-safe mode or is a child profile.':
+    'Pour l’Instant Mix et la radio, Navidrome dit qui demande à partir de la version 0.65 ; sinon, Tuttiphon le déduit des écoutes – si le titre passe sur exactement un compte ou si un seul compte est en train d’écouter. La réponse vaut pour cette personne : sans ce qu’elle n’aime pas, sans ce qu’elle vient d’écouter ou a noté 1 étoile ; ce qu’elle passe souvent vient plus tard, et après deux titres d’un groupe, d’autres groupes passent d’abord. Si ce n’est pas clair, elle vaut pour la famille – sans famille, pour tout le monde. La musique pour enfants seulement en réponse à des titres pour enfants, et sans titres aux paroles explicites dès qu’une personne a le mode enfants activé ou a un profil enfant.',
   'Create a new key?':
     'Créer une nouvelle clé ?',
   'The old key stops working – enter the new one in Navidrome afterwards.':

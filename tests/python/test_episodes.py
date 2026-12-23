@@ -69,8 +69,40 @@ class EpisodeTest(unittest.TestCase):
     def test_episode_numbers(self):
         for album, n in (("Folge 12: und der Fluch", 12), ("012/Der Super-Papagei", 12), ("Episode 3", 3),
                          ("Vol. 4 – Abenteuer", 4), ("Die drei ??? - 125 - Feuermond", 125), ("Fall #7", 7),
-                         ("Bibi und die Hexen", None), ("", None)):
+                         ("Bibi und die Hexen", None), ("", None), (None, None),
+                         # the languages of the interface, with and without accents
+                         ("Épisode 10 : La forêt", 10), ("E\u0301PISODE 10", 10), ("Chapitre 2", 2), ("Aflevering 3", 3), ("Deel 4", 4),
+                         ("Odcinek 8", 8), ("Część 4", 4), ("ROZDZIAŁ 5", 5), ("Capítulo 6", 6), ("Capitolo 7", 7),
+                         ("Puntata 9", 9), ("Episódio 11", 11), ("Ep. 12", 12), ("Nº 13", 13), ("Book 3", 3), ("Tome 2", 2), ("Tomo 3", 3), ("Volumen 4", 4), ("Tom 5", 5),
+                         ("Buch 1 - 03 - Der Wald", 3), ("Tome 1, Épisode 4", 4),   # the episode, not the book
+                         ("Best of 2019", None), ("TKKG 5", None), ("Deelnemer 5", None), ("8½ Freunde", 8)):
             self.assertEqual(mixer.episode_number(album), n, album)
+
+    def series(self, names, year, heard):
+        """The album that comes next in a series with these albums (year: function n -> year) after number `heard`."""
+        eps = []
+        for n, name in enumerate(names, 1):
+            eps.append(song(f"x{n}", title="Teil", artist="TKKG", album=name, year=year(n), genres=["Hörspiel"], duration=1500))
+        self.lib = Library(eps[::-1])
+        self.clean()
+        self.finish(f"x{heard}", 100)
+        ids, _n = self.next_ids()
+        return [self.lib.songs[self.lib.index_of()[i]]["album"] for i in ids]
+
+    def test_the_order_in_every_language(self):
+        """Twelve episodes – several of one year, as usual with audio plays: 2 comes after 1, 9 after 8."""
+        for name in ("Folge {}", "Épisode {}", "Aflevering {}", "Odcinek {}: Zamek", "TKKG {}", "Aventure {}", "Los cinco {} y más"):
+            names = [name.format(n) for n in range(1, 13)]
+            with self.subTest(name):
+                self.assertEqual(self.series(names, lambda n: 2006, 1), [names[1]])
+                self.assertEqual(self.series(names, lambda n: 2000 + (n - 1) // 4, 8), [names[8]])
+                self.assertEqual(self.series(names + ["Best of 2019"], lambda n: 2006, 9), [names[9]])
+
+    def test_a_number_at_the_end_counts_only_as_an_episode(self):
+        # years in the wrong order: the number decides – unless only a few names end in one
+        self.assertEqual(self.series(["TKKG 1", "TKKG 2", "TKKG 3"], lambda n: 2010 - n, 1), ["TKKG 2"])
+        names = ["Der Anfang", "Im Wald", "Zimmer 13", "Das Ende"]
+        self.assertEqual(self.series(names, lambda n: 2000 + n, 1), ["Im Wald"])
 
     def test_the_next_episode_of_every_series(self):
         self.assertEqual(self.next_ids(), ([], 0))                 # nothing heard: nothing to go on with

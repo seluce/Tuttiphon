@@ -1,4 +1,4 @@
-<!-- "Library" card (start page): file formats, albums still in MP3, favorites. -->
+<!-- "Library" card (start page): file formats, albums still in MP3. -->
 <script>
   import Icon from '../../components/Icon.svelte'
   import { S } from '../../lib/state.svelte.js'
@@ -32,6 +32,5 @@
         </ul>
       </details>
     {/if}
-    <p class="muted small mt-3">{t('{loved} favorites · {played} songs with plays', { loved: fmt(L.loved), played: fmt(L.played) })}</p>
   {/if}
 </div>

@@ -46,7 +46,7 @@
     {/if}
     <Depth an={an} a={intel?.audio || {}} onchange={noop} />
   {/if}
-  <Row label={t('Make audio fingerprints')} hint={t('Finds the same recording stored twice – also as another format, in another folder or on another album. About 3 KB per song.')}>
+  <Row label={t('Make audio fingerprints')} hint={t('Finds the same recording stored twice in the same album or folder – also as another format. About 3 KB per song.')}>
     <Switch label={t('Make audio fingerprints')} hidelabel checked={an.fingerprints} onchange={(v) => (an.fingerprints = v)} />
   </Row>
   {#if intel && fp.available === false}

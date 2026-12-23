@@ -11,7 +11,7 @@ from collections import OrderedDict
 
 from .config import STATE_DIR, load_env, read_bytes, read_text, write_atomic
 from .i18n import _
-from .navidrome import Navidrome, NavidromeError
+from .navidrome import Navidrome, NavidromeError, patience, silent
 
 CACHE_DIR = STATE_DIR / "cache" / "img"
 INFO_FILE = STATE_DIR / "cache" / "artist_info.json"
@@ -31,11 +31,17 @@ def _client():
 AWAY_AFTER = 3   # did not answer this often in a row (one image alone may be slow: Navidrome fetches band photos itself) …
 AWAY = 20        # … no image is asked for during this many seconds
 _away = {"at": 0.0, "failed": 0}
+_no_info = {"at": 0.0}   # the last biography that did not come: none is asked for during AWAY seconds, either
+
+
+def _within(at, seconds):
+    """Less than so many seconds ago? In the future: the clock was wrong then – no."""
+    return 0 <= time.time() - at < seconds
 
 
 def _ask(cover_id, size):
     """The image from Navidrome -> (bytes, content type). NavidromeError.away: it does not answer right now."""
-    if time.time() - _away["at"] < AWAY:
+    if _within(_away["at"], AWAY):
         raise NavidromeError(_("Navidrome cannot be reached right now – please try again later."), away=True)
     try:
         image = _client().cover_art(cover_id, size)
@@ -62,7 +68,7 @@ def get_image(cover_id, size):
         if path.exists():
             try:
                 data = read_bytes(path)
-                fresh = time.time() - path.stat().st_mtime < MAX_AGE
+                fresh = _within(path.stat().st_mtime, MAX_AGE)
             except OSError:
                 break
             if fresh:
@@ -125,7 +131,9 @@ def live_image(cover_id, size, version):
 
 
 def artist_info(artist_id):
-    """Biography & similar artists (Navidrome fetches them from Last.fm/Deezer). Cached for a week."""
+    """Biography & similar artists (Navidrome fetches them from Last.fm/Deezer). Cached for a week. The band window waits
+    for them, so not for long (navidrome.QUICK) – without an answer it opens without them. That says nothing about the
+    images: Navidrome itself may be waiting for Last.fm."""
     global _info
     with _info_lock:
         if _info is None:
@@ -136,11 +144,16 @@ def artist_info(artist_id):
             if not isinstance(_info, dict):
                 _info = {}
         hit = _info.get(artist_id)
-    if hit and time.time() - hit.get("t", 0) < 7 * 86400:
+    if hit and _within(hit.get("t", 0), 7 * 86400):
         return hit
+    wait = patience()
+    if silent(wait) or _within(_away["at"], AWAY) or _within(_no_info["at"], AWAY):
+        return hit or {}
     try:
-        raw = _client().call("getArtistInfo2", id=artist_id, count=12).get("artistInfo2", {})
-    except NavidromeError:
+        raw = _client().call("getArtistInfo2", timeout=wait, id=artist_id, count=12).get("artistInfo2", {})
+    except NavidromeError as e:
+        if e.away:
+            _no_info["at"] = time.time()
         return hit or {}
     bio = re.sub(r"<a [^>]*>.*?</a>", "", raw.get("biography") or "").strip()
     entry = {"t": time.time(), "bio": bio, "url": raw.get("lastFmUrl"),

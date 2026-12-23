@@ -24,7 +24,7 @@
     <div class="t">{plName(p)}</div>
     <div class="s">
       <StateDot state={st.state || p.status} />
-      <span class="ell">{st.count != null ? plural(st.count, 'song', 'songs') : '…'} · {person?.name || ''}</span>
+      <span class="ell">{st.count !== undefined ? plural(st.count, 'song', 'songs') : '…'} · {person?.name || ''}</span>
     </div>
   </div>
 </a>

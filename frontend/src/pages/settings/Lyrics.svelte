@@ -14,7 +14,7 @@
   import { go } from '../../lib/router.svelte.js'
   import { api } from '../../lib/api.js'
   import { fmt, serverDate } from '../../lib/format.js'
-  import { t } from '../../lib/i18n.svelte.js'
+  import { t, tn } from '../../lib/i18n.svelte.js'
 
   const PROVIDERS = $derived({
     lrclib: ['LRCLIB', t('Open, free lyrics database – fast, synced lyrics and plain text.')],
@@ -51,7 +51,7 @@
         {@render part(stats.missing, 'c', t('without lyrics'))}
       </div>
       <div class="legend">
-        <span><i class="a"></i>{t('{n} synced', { n: fmt(stats.synced) })}</span>
+        <span><i class="a"></i>{tn(stats.synced, '{n} synced', '{n} synced')}</span>
         <span><i class="b"></i>{t('{n} text only', { n: fmt(stats.plain) })}</span>
         <span><i class="c"></i>{t('{n} without lyrics', { n: fmt(stats.missing) })}</span>
         {#if stats.lastRun}<span class="muted">{t('last run {when}', { when: serverDate(stats.lastRun) })}</span>{/if}
@@ -83,7 +83,7 @@
       <Row label={t('Retry search')} hint={t('What wasn’t found is only searched again after this many days.')}>
         <div class="btns"><NumInput obj={ly} key="retryDays" min={1} max={365} placeholder="30" width={90} /><span class="muted small">{t('days later')}</span></div>
       </Row>
-      <Row label={t('Simultaneous requests')} hint={t('LRCLIB is a community project – better go easy.')}>
+      <Row label={t('Simultaneous requests')} hint={t('Applies to NetEase. LRCLIB is always asked for one song at a time.')}>
         <NumInput obj={ly} key="workers" min={1} max={8} placeholder="6" width={90} />
       </Row>
     </div>

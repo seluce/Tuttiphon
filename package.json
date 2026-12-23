@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Tuttiphon interface: Svelte 5 + Vite + Tailwind 4. 'npm run build' builds frontend/ into web/, which the Python server serves. web/ is generated and does not belong in Git.",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "scripts": {
     "build": "vite build",

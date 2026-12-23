@@ -7,11 +7,12 @@ throwaway folder – never the real Navidrome or the real data.
 3. a fresh Tuttiphon (its own data folder, 127.0.0.1, no schedules) with made-up sound vectors for those songs, a
    plugin key and a person for Navidrome's account (plays are kept only for accounts with a person);
 4. questions to Navidrome's Subsonic API – getSimilarSongs2, getArtistInfo2, getSonicSimilarTracks, findSonicPath –
-   whose answers have to come from Tuttiphon; plus Tuttiphon's endpoint directly (and a wrong key);
+   whose answers have to come from Tuttiphon, the one of getSimilarSongs2 for the person of the account asking
+   (Navidrome 0.65 says who asks; nobody is playing yet); plus Tuttiphon's endpoint directly (and a wrong key);
 5. plays through Navidrome (scrobble, reportPlayback): a song played, the next left after 5 seconds, the one after
    played – Tuttiphon has to receive them, count the play and recognize the skip;
 6. the answer for the one listening: getSimilarSongs2 for the song playing leaves out what was just heard (also
-   proves that Navidrome does not keep the family's answer).
+   proves that Navidrome does not keep an answer).
 
   python3 tools/plugin_check.py --navidrome <navidrome binary> --plugin <tuttiphon.ndp> [--keep]
 """
@@ -221,9 +222,13 @@ def main():
             fail(f"getSimilarSongs2: the first song is not of the same sound: {similar[0].get('artist')}")
         say(f"✓ getSimilarSongs2 (Instant Mix): {len(similar)} songs, first {similar[0]['artist']} – {similar[0]['title']}")
         a, b = [s for s in songs if s["artist"] == "Harfe"][:2]   # the songs played below
-        for_family = [x["id"] for x in subsonic("getSimilarSongs2", id=b["id"], count=10).get("similarSongs2", {}).get("song", [])]
-        if a["id"] not in for_family:
-            fail(f"getSimilarSongs2 for {b['title']}: {a['title']} of the same band is missing ({for_family})")
+        before = [x["id"] for x in subsonic("getSimilarSongs2", id=b["id"], count=10).get("similarSongs2", {}).get("song", [])]
+        if a["id"] not in before:
+            fail(f"getSimilarSongs2 for {b['title']}: {a['title']} of the same band is missing ({before})")
+        status, plugin_status = http(f"http://127.0.0.1:{TP_PORT}/api/plugin")
+        if (plugin_status or {}).get("lastFor") != "Check" or plugin_status.get("lastGuess"):
+            fail(f"getSimilarSongs2: not answered for the account asking ({plugin_status}) – Navidrome 0.65 or later?")
+        say(f"✓ answered for the account asking ({plugin_status['lastFor']}), nobody playing")
 
         sonic_tracks = subsonic("getSonicSimilarTracks", id=seed["id"], count=5)
         matches = next((v for k, v in sonic_tracks.items() if isinstance(v, (dict, list)) and k not in ("openSubsonic",)), None)

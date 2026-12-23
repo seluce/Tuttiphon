@@ -211,18 +211,38 @@ class TestMergeUserChanges(unittest.TestCase):
 
     def test_user_cannot_set_server_playlist_fields(self):
         # rules of taken-over playlists, backups etc. are set only by the server/admin – not via own playlists either
-        self.current["playlists"][1]["rules"] = [{"is": {"artist": "Band A"}}]
+        self.current["playlists"][1].update(rules=[{"is": {"artist": "Band A"}}], rulesOp="all")
         self.incoming = copy.deepcopy(auth.view_config(self.current, JONAS))
         mine = next(p for p in self.incoming["playlists"] if p["id"] == "pi2")
-        mine.update(rules=[{"is": {"artist": "Fremd"}}], sortRaw="x", takeover={"backup": "y"})
+        mine.update(rules=[{"is": {"artist": "Fremd"}}], rulesOp="any", sortRaw="x", takeover={"backup": "y"})
         new = {"id": "pneu", "name": "Neu", "person": "jonas", "welt": "kinder", "stil": "*",
                "rules": [], "rulesExtra": {"offset": 5}, "originalName": "Papas Liste"}
         self.incoming["playlists"].append(new)
         out = self.playlists(self.merged())
-        self.assertEqual(out["pi2"].get("rules"), [{"is": {"artist": "Band A"}}])
+        self.assertEqual((out["pi2"].get("rules"), out["pi2"].get("rulesOp")), ([{"is": {"artist": "Band A"}}], "all"))
         self.assertNotIn("sortRaw", out["pi2"])
         self.assertNotIn("takeover", out["pi2"])
         self.assertFalse({"rules", "rulesExtra", "originalName"} & set(out["pneu"]))
+
+    def test_a_copy_of_a_taken_over_playlist_keeps_its_rules(self):
+        """“Duplicate” and “Copy for me”: the rules are not the browser's but those of a playlist the user sees."""
+        rules = {"rules": [{"is": {"artist": "Band A"}}], "rulesOp": "all", "rulesExtra": {"order": "desc"}, "sortRaw": "-year"}
+        by_id = self.playlists(self.current)
+        by_id["pf"].update(welt="*", **rules, originalName="Handgemacht", takeover={"backup": "x"})
+        by_id["po"].update(welt="*", **{**rules, "rules": [{"is": {"artist": "Band B"}}]})   # Oma's, private
+
+        def copied(**changes):
+            self.incoming = copy.deepcopy(auth.view_config(self.current, JONAS))
+            self.incoming["playlists"].append({"id": "pneu", "name": "Kopie", "person": "jonas", "welt": "*", "stil": "*",
+                                               **rules, "originalName": "x", "takeover": {"backup": "y"}, **changes})
+            return self.playlists(self.merged())["pneu"]
+        self.assertEqual(copied(sort="neu"), {"id": "pneu", "name": "Kopie", "person": "jonas", "welt": "*", "stil": "*",
+                                              "sort": "neu", **rules, "originalName": "Handgemacht"})
+        config.validate_config({**self.current, "playlists": [copied()]})
+        for changes in ({"rules": [{"is": {"artist": "Band B"}}]}, {"rules": [{"is": {"artist": "Fremd"}}]}, {"rulesOp": "any"},
+                        {"rulesExtra": {}}, {"sortRaw": "title"}, {"rules": None}):
+            with self.subTest(changes):
+                self.assertFalse({*rules, "originalName", "takeover"} & set(copied(**changes)))
 
     def test_unchanged_save_changes_nothing_but_the_account_lists(self):
         out = self.merged()

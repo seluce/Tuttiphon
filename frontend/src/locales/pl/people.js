@@ -393,16 +393,16 @@ export default {
     'Utwórz playlistę',
   'automatic':
     'automatycznie',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled':
-    'piosenki: {n} · zespoły: {artists} · {limit} na zapytanie, zawsze na nowo wymieszane',
-  '{n} songs by {artists} bands':
-    'piosenki: {n} · zespoły: {artists}',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week':
-    'W tym tygodniu {n} z {pool} pasujących piosenek · zespoły: {bands} · nowy co tydzień',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month':
-    'W tym miesiącu {n} z {pool} pasujących piosenek · zespoły: {bands} · nowy co miesiąc',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day':
-    'Dziś {n} z {pool} pasujących piosenek · zespoły: {bands} · nowy codziennie',
+  '{songs} by {bands} · {limit} per request, always reshuffled':
+    '{songs} – {bands} · {limit} na zapytanie, zawsze na nowo wymieszane',
+  '{songs} by {bands}':
+    '{songs} – {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week':
+    'W tym tygodniu {n} z {pool} pasujących piosenek · {bands} · nowy co tydzień',
+  'This month {n} of {pool} matching songs · {bands} · new every month':
+    'W tym miesiącu {n} z {pool} pasujących piosenek · {bands} · nowy co miesiąc',
+  'Today {n} of {pool} matching songs · {bands} · new every day':
+    'Dziś {n} z {pool} pasujących piosenek · {bands} · nowy codziennie',
   'From which songs?':
     'Z jakich piosenek?',
   'Selection':

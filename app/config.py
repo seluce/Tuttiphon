@@ -1,6 +1,7 @@
 """Paths, credentials (.env) and the configuration (config.json)."""
 import copy
 import datetime as dt
+import errno
 import json
 import math
 import os
@@ -10,6 +11,7 @@ import shutil
 import string
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 from .i18n import LANGS, N_, _, _s, reading_config
@@ -47,7 +49,7 @@ DEFAULT_PLAYLIST_DIR = "00_SmartPlaylists"   # in the music folder
 
 def sandbox():
     """Test servers (tools/testserver.sh): TUTTIPHON_SANDBOX names a folder that takes the playlist files instead of
-    the real playlist folder, and Navidrome is only read. None for a real instance."""
+    the real playlist folder; Navidrome is only read and no notifications go out. None for a real instance."""
     folder = env_var("SANDBOX")
     return Path(folder).resolve() if folder else None
 
@@ -68,14 +70,34 @@ def _in_data_dir(path):
         return False
 
 
+# in the data folder: what nobody can fetch or compute again – settings, credentials, sign-in, keys, uploaded covers, plays,
+# what the mixes learned. Small and rarely saved. Not everything: a flush can take seconds on a busy hard disk (results of
+# the analysis, fetched images)
+FLUSHED = tuple(str(DATA_DIR / name) for name in ("config.json", ".env", "state/secret", "state/admin_password.json",
+                                                  "state/managed_playlists.json", "state/push_keys.json",
+                                                  "state/plugin_key.json", "state/eigene-cover/",
+                                                  "state/plays/", "state/feedback/"))
+NAME_MAX = 140   # bytes a temporary name may have: file systems allow 255, encrypted folders (eCryptfs) only 143
+
+
+def _hidden_name(name, end):
+    """Name of a temporary file: .<name><end> – a long name is cut (never inside a letter), or a file whose own name
+    just fits could not be written at all."""
+    room = NAME_MAX - 1 - len(end)
+    raw = os.fsencode(name)
+    return f".{name if len(raw) <= room else raw[:room].decode('utf-8', 'ignore')}{end}"
+
+
 def write_atomic(path, data, mode=None):
     """Write safely: unique temporary file, set the permissions explicitly, then replace.
     (On the NAS share files otherwise sometimes got the permissions 000 and were unreadable.)
+    FLUSHED files are on the disk before they replace the old one: after a power cut some file systems (XFS) otherwise
+    have the new name with an empty file.
     Without mode: 0640 in the data folder (configuration, state – not for other users of the NAS), otherwise 0664
     (playlists and lyrics on the music share, which Navidrome reads)."""
     if mode is None:
         mode = 0o640 if _in_data_dir(path) else 0o664
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.{secrets.token_hex(4)}.tmp")
+    tmp = path.with_name(_hidden_name(path.name, f".{os.getpid()}.{threading.get_ident()}.{secrets.token_hex(4)}.tmp"))
     raw = data.encode("utf-8") if isinstance(data, str) else data
     # create it with the target permissions right away – so a file with credentials (0600) is not readable even
     # briefly. O_EXCL and O_NOFOLLOW: never write into an existing file or through a link (e.g. on the music share)
@@ -83,6 +105,8 @@ def write_atomic(path, data, mode=None):
     try:
         with os.fdopen(fd, "wb", closefd=False) as f:
             f.write(raw)
+        if str(path).startswith(FLUSHED):
+            os.fsync(fd)
         os.fchmod(fd, mode)
         tmp.replace(path)
         try:
@@ -102,7 +126,7 @@ def new_temp(near, tag, mode=0o600):
     """A new hidden file next to `near` under a unique name – created with O_EXCL and O_NOFOLLOW: never into an
     existing file or through a link someone put there (album folders on a shared music folder). -> (path, open fd)."""
     near = Path(near)
-    tmp = near.with_name(f".{near.name}.{tag}.{secrets.token_hex(6)}.part")
+    tmp = near.with_name(_hidden_name(near.name, f".{tag}.{secrets.token_hex(6)}.part"))
     return tmp, os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
 
 
@@ -117,6 +141,34 @@ def temp_copy(src, near, tag):
         tmp.unlink(missing_ok=True)
         raise
     return tmp
+
+
+def flush(path):
+    """Have a finished file on the disk itself, not only in memory – before the only other copy of what it holds is
+    deleted: a power cut would otherwise take both. OSError: it is not safe there (on a share "disk full" may only show
+    up here); a file system that cannot do this is fine."""
+    try:
+        fd = os.open(path, os.O_RDWR)   # an SMB share only does it for a file opened for writing, otherwise it refuses
+    except OSError:
+        fd = os.open(path, os.O_RDONLY)   # write-protected, or a folder
+    try:
+        os.fsync(fd)
+    except OSError as e:
+        if e.errno not in (errno.EINVAL, errno.ENOTSUP, errno.ENOSYS):
+            raise
+    finally:
+        os.close(fd)
+
+
+def flush_folder(folder):
+    """The same for the names in a folder (after renaming) – as far as the file system does it."""
+    try:
+        flush(folder)
+    except OSError:
+        pass
+
+
+READ_AGAIN = 10   # seconds before results that could not be read are read again – until then what is in memory counts
 
 
 def read_bytes(path, attempts=4):
@@ -215,23 +267,50 @@ def _load_env_files():
 
 
 def ensure_dirs():
-    """Create the data folders. -> error message or None (e.g. when /config is not writable in the container)."""
+    """Create the data folders. -> error message or None (e.g. when /config is not writable in the container, or when a
+    backup was unpacked as another user)."""
+    folder = DATA_DIR
     try:
         for d in (DATA_DIR, STATE_DIR, LOG_DIR, BACKUP_DIR):
             d.mkdir(parents=True, exist_ok=True)
-        probe = DATA_DIR / ".schreibtest"
-        probe.write_text("ok")
-        probe.unlink()
+        for folder in (DATA_DIR, STATE_DIR):
+            probe = folder / ".schreibtest"
+            probe.write_text("ok")
+            probe.unlink()
     except OSError as e:
         return _s("The data folder {path} is not writable ({error}). In the container: create the folder for /config "
-                  "beforehand and give the user from “user:” (e.g. 1000:1000) write access.", path=DATA_DIR, error=e.strerror)
-    for secret in (ENV_FILE, STATE_DIR / "secret", STATE_DIR / "sessions.json"):   # credentials: for Tuttiphon only
+                  "beforehand and give the user from “user:” (e.g. 1000:1000) write access.", path=folder, error=e.strerror)
+    login = (ENV_FILE, STATE_DIR / "secret", STATE_DIR / "admin_password.json", STATE_DIR / "sessions.json")
+    for secret in login:   # credentials: for Tuttiphon only
         try:
             if secret.exists():
                 os.chmod(secret, 0o600)
         except OSError:
             pass   # belongs to another user – Tuttiphon can still work
+    for path in (CONFIG_FILE, *login):   # there, but not readable: nobody could sign in or do anything
+        try:
+            read_bytes(path)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            return _s("{path} cannot be read ({error}). The files in the data folder must belong to the user Tuttiphon runs "
+                      "as – in the container the one from “user:” (e.g. chown -R 1000:1000).", path=path, error=e.strerror)
     return None
+
+
+def locked_files():
+    """What Tuttiphon cannot use in the data folder, although it is there: files it cannot read, folders it cannot write
+    to (unpacked or copied as another user) – for the overview at the start. Without the content of the image cache."""
+    out = []
+    for root in (STATE_DIR, LOG_DIR, BACKUP_DIR):
+        if not os.access(root, os.R_OK | os.W_OK | os.X_OK):
+            out.append(root)
+        for folder, dirs, files in os.walk(root):
+            out += [Path(folder, d) for d in sorted(dirs) if not os.access(Path(folder, d), os.R_OK | os.W_OK | os.X_OK)]
+            out += [Path(folder, f) for f in sorted(files) if not os.access(Path(folder, f), os.R_OK)]
+            if folder == str(STATE_DIR) and "cache" in dirs:
+                dirs.remove("cache")
+    return out
 
 
 def paths(cfg=None):
@@ -302,6 +381,15 @@ EDITABLE_ENV = re.compile(r"^(NAV_URL|NAV_PUBLIC_URL|NAV_ADMIN_USER|NAV_ADMIN_PA
                           r"NTFY_TOKEN)$")
 
 
+def _fits_env(key, value):
+    """Can this text be a value of the .env? A password may contain everything except what ends a line there or cannot be
+    written: a non-breaking space, a soft hyphen, a joined emoji … are part of it. Everywhere else invisible
+    characters came along when copying and are refused."""
+    if key.startswith(("NAV_PASS_", "NAV_ADMIN_PASS")):
+        return not any(unicodedata.category(ch) in ("Cc", "Cs", "Zl", "Zp") for ch in value)
+    return value.isprintable()
+
+
 def save_env(updates):
     """Set single keys in <data>/.env (empty values are ignored, None deletes)."""
     allowed = EDITABLE_ENV
@@ -312,7 +400,7 @@ def save_env(updates):
                 raise ValueError(_("Unknown key: {key}", key=key))
             if value == "":   # empty = unchanged
                 continue
-            if value is not None and (not isinstance(value, str) or not value.isprintable()):
+            if value is not None and (not isinstance(value, str) or not _fits_env(key, value)):
                 raise ValueError(_("Only plain text values without line breaks/control characters are allowed"))
             active = next((i for i, l in enumerate(lines) if re.match(rf"^\s*{re.escape(key)}=", l)), None)
             if value is None:   # delete: only a real line, never a commented-out template
@@ -453,7 +541,7 @@ def _read(key):
                 "The configuration {file} is from a version before Tuttiphon 2.0 and cannot be read by this one. "
                 "Tuttiphon does not start and has changed nothing – move the file away to start with a new setup.",
                 file=CONFIG_FILE))
-    except ConfigDamaged as e:
+    except ValueError as e:   # ConfigDamaged, or saved in another encoding by an editor (UnicodeDecodeError)
         if _cfg_cache["cfg"] is not None:
             _damaged(key, e)
             return
@@ -485,6 +573,8 @@ def save_config(cfg):
 
 
 SERVER_FIELDS = ("file", "takeover")
+UNDO_SECS = 600   # so long a playlist deleted on a page is remembered (recently_deleted())
+_deleted = {}   # id -> (time.monotonic(), the playlist as it was)
 PLAYLIST_EXT = (".nsp", ".m3u")
 
 
@@ -493,6 +583,24 @@ def plain_playlist_file(name):
     everything else in the field "file" – otherwise it could be used to write or delete files outside the folder."""
     return (isinstance(name, str) and 0 < len(name) <= 255 and "/" not in name and "\\" not in name and "\0" not in name
             and not name.startswith(".") and name.lower().endswith(PLAYLIST_EXT))
+
+
+def recently_deleted(pid):
+    """The playlist as it was when someone deleted it on a page less than ten minutes ago – “Undo” sends it back, but what
+    only the server sets comes from here. None: not remembered. Only in memory: after a restart it counts as new."""
+    return copy.deepcopy(next((p for p in all_recently_deleted() if p["id"] == pid), None))
+
+
+def all_recently_deleted():
+    """The playlists “Undo” can still bring back (recently_deleted()) – only to look at."""
+    return [p for at, p in list(_deleted.values()) if time.monotonic() - at < UNDO_SECS]
+
+
+def _remember_deleted(before, after):
+    now, there = time.monotonic(), {p["id"] for p in after["playlists"]}
+    for pid in [pid for pid, (at, _p) in _deleted.items() if pid in there or now - at >= UNDO_SECS]:
+        del _deleted[pid]
+    _deleted.update({p["id"]: (now, p) for p in before["playlists"] if p["id"] not in there})
 
 
 def merge_server_fields(incoming, current, keep_accounts=False):
@@ -521,6 +629,9 @@ def merge_server_fields(incoming, current, keep_accounts=False):
         # only the server sets the cover (/api/cover/*) – a new playlist from the interface has none yet
         p.pop("cover", None)
         if not c:
+            old = recently_deleted(p.get("id")) or {}
+            if old.get("cover") and old.get("person") == p.get("person"):   # brought back by undo: its image is still there
+                p["cover"] = old["cover"]
             # new (or brought back by undo): take the file name from the interface – but only a plain name that no
             # other playlist uses and that is not a handmade file in the folder
             # (otherwise a foreign file could be overwritten, applied in Navidrome and deleted)
@@ -561,7 +672,8 @@ def apply_changes(cfg, changes):
         fields with "after": id of the one before], "deleted": [ids]}
       settings: {"item": {…}, "fields": {name: how}} · dismissed, ignored: {"add": […], "remove": […]}
     how: true (the value of the item; missing there = removed) or {"add", "remove"} for a list of names.
-    A changed one that was deleted elsewhere comes back – a change wins over a deletion. ValueError for anything else."""
+    A changed one that was deleted elsewhere comes back, at the end – a change wins over a deletion. ValueError for
+    anything else."""
     cfg = copy.deepcopy(cfg)
     try:
         for kind in ITEMS:
@@ -572,13 +684,15 @@ def apply_changes(cfg, changes):
             for entry in change.get("items") or []:
                 item, fields = entry["item"], entry.get("fields")
                 old = there.get(item["id"])
+                if fields is not None and not fields:   # nothing changed in it
+                    continue
                 if old is not None and fields:
                     _take_fields(old, item, fields)
                 elif old is not None:   # new, but already here: the answer to the first attempt got lost
                     old.clear()
                     old.update(item)
                 else:
-                    after = entry.get("after")   # unknown here: at the end
+                    after = entry.get("after", "")   # None: at the beginning; missing or unknown here: at the end
                     items.insert(0 if after is None else next((n + 1 for n, x in enumerate(items) if x["id"] == after), len(items)), item)
                     there[item["id"]] = item
         settings = changes.get("settings") or {}
@@ -593,6 +707,8 @@ def apply_changes(cfg, changes):
 
 def _take_fields(target, item, fields):
     for key, how in fields.items():
+        if isinstance(how, dict) and key in item and isinstance(target.get(key), str):
+            how = True   # a list on that page, a single value by now (the music worlds of a playlist): the last one wins
         if isinstance(how, dict):
             add, remove, old = how.get("add") or [], how.get("remove") or [], target.get(key) or []
             if not all(isinstance(x, str) for names in (add, remove) for x in names) or not isinstance(old, list):
@@ -616,9 +732,15 @@ def stamp_dismissed(target, old):
 
 def normalize_playlists(cfg):
     """Playlists with a sound filter (their own or that of their vibe) only exist as a mix – Navidrome cannot filter
-    by sound. The interface already sets it up that way; here it applies to everything else too."""
+    by sound. The interface already sets it up that way; here it applies to everything else too. An empty list sent as
+    null counts as missing, and so does a day in the trash that is not text (langzeit.expire_trash() then dates it)."""
     sound = {s["id"] for s in cfg.get("stile", []) if s.get("sound")}
     for p in cfg.get("playlists", []):
+        for k in ("excludeArtists", "addArtists", "excludeTitles"):
+            if k in p and p[k] is None:
+                del p[k]
+        if "deletedAt" in p and not isinstance(p["deletedAt"], str):
+            del p["deletedAt"]
         if p.get("rules") is None and (p.get("sound") or p.get("stil") in sound) and p.get("type") != "mix":
             p["type"] = "mix"
             p.setdefault("mix", {"size": 40, "perArtist": 3, "every": "week"})
@@ -631,18 +753,26 @@ def save_from_ui(incoming, keep_accounts=False):
     so nothing the server changed in between gets lost (e.g. login, roles)."""
     with _lock:
         current = load_config()
-        new = incoming(copy.deepcopy(current)) if callable(incoming) else incoming
-        new = normalize_persons(normalize_playlists(merge_server_fields(new, current, keep_accounts)))
+        try:   # a wrong type (a list as a person, say) can already fail while merging – ValueError like validate_config()
+            new = incoming(copy.deepcopy(current)) if callable(incoming) else incoming
+            new = normalize_persons(normalize_playlists(merge_server_fields(new, current, keep_accounts)))
+        except (TypeError, AttributeError, KeyError) as e:
+            raise ValueError(_("config: invalid value ({error})", error=f"{type(e).__name__}: {e}")) from None
         lang = (new.get("settings") or {}).get("language")
         if lang and lang != current["settings"].get("language"):
             localize_defaults(new, lang)
         save_config(new)
+        _remember_deleted(current, new)
 
 
 def normalize_persons(cfg):
-    """A child profile always has kid-safe mode. Music worlds that no longer exist leave tasteExclude."""
+    """A child profile always has kid-safe mode. Music worlds that no longer exist leave tasteExclude. A prefix, likes and
+    dislikes sent as null count as missing."""
     persons = [p for p in cfg.get("personen") or [] if isinstance(p, dict)]
     for p in persons:
+        for k in ("prefix", "likes", "dislikes"):
+            if k in p and p[k] is None:
+                del p[k]
         if p.get("child") is True:
             p["clean"] = True
     worlds = {w.get("id") for w in cfg.get("welten") or [] if isinstance(w, dict)}
@@ -709,8 +839,22 @@ def _area_bands(bands):
                              and all(isinstance(x, str) and 0 < len(x) <= 300 for x in bands))
 
 
+DEPTH_MAX = 50   # levels of a configuration – the delivered one has 6
+
+
+def _too_deep(value):
+    """Nested deeper than DEPTH_MAX? Level by level, without recursion: copying such a configuration would exceed
+    Python's recursion limit – every request would fail, and the next start as well."""
+    level = [value]
+    for _n in range(DEPTH_MAX):
+        level = [x for v in level for x in (v.values() if isinstance(v, dict) else v) if isinstance(x, (dict, list))]
+        if not level:
+            return False
+    return True
+
+
 def _validate_config(cfg):
-    if not isinstance(cfg, dict):
+    if not isinstance(cfg, dict) or _too_deep(cfg):
         raise ValueError(_("config: {kind} invalid", kind="config"))
     for key in ("welten", "stile", "playlists", "settings", "personen"):
         if key not in cfg:
@@ -751,8 +895,9 @@ def _validate_config(cfg):
             raise ValueError(_("config: playlist '{id}': a mix from examples needs 1 to {n} songs it sounds like",
                                id=p.get('id'), n=EXAMPLES_MAX))
         special = p.get("fav") or p.get("review") or p.get("together") or p.get("daytime") or p.get("unheard") \
-            or p.get("album") or p.get("episodes") or p.get("mixtape") or examples   # favorite bands, recap, family mix,
-        #                    the morning, never played, album of the week, next episode, mixtape of the week, from examples
+            or p.get("album") or p.get("episodes") or p.get("mixtape") or p.get("heard") or examples   # favorite bands,
+        #                    recap, family mix, the morning, never played, album of the week, next episode, mixtape of the
+        #                    week, only songs already played, from examples
         # an instrument narrows the whole library enough (“ruhige Klaviermusik”, combined search)
         special = special or (isinstance(p.get("sound"), dict) and (p["sound"].get("instruments") or p["sound"].get("themes")))
         if not wl and p.get("stil") == "*" and not radio and not taste_mix and not special:   # “Your sound” picks from everything
@@ -923,7 +1068,7 @@ def _validate_types(cfg):
                 raise ValueError(_("config: playlist '{id}': {key} must be a list of names", id=p['id'], key=k))
             if long(p.get(k), 300):
                 raise ValueError(_("config: playlist '{id}': {key} is too long", id=p['id'], key=k))
-        for k in ("hits", "yearRound", "weeklyNew"):
+        for k in ("hits", "heard", "yearRound", "weeklyNew"):
             if p.get(k) is not None and not isinstance(p[k], bool):
                 raise ValueError(_("config: playlist '{id}': {key} invalid", id=p['id'], key=k))
         w = p.get("welt")
@@ -947,6 +1092,15 @@ LIST_MAX = 2000
 # a person's color goes into the page's styles: only #rgb, #rrggbb or hsl(…), never url(…) or the like
 COLOR = re.compile(r"#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?|hsl\(\s*\d{1,3}(?:\.\d+)?(?:deg)?\s*,?\s*\d{1,3}(?:\.\d+)?%\s*,?\s*"
                    r"\d{1,3}(?:\.\d+)?%\s*\)")
+
+
+def with_offset(at):
+    """A stored local time ("2026-10-12 08:15", without an offset) as the interface gets it: with the offset of this
+    server – the browser may be in another time zone. None and anything else stay as they are."""
+    try:
+        return dt.datetime.fromisoformat(at).astimezone().isoformat()
+    except (TypeError, ValueError):
+        return at
 
 
 def _num(d, key, lo, hi, name):

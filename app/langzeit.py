@@ -2,11 +2,12 @@
 (tasks.TaskRunner, never in a dry run), while nobody else writes the files:
 
 * Trash: playlists that have been in it for 30 days and are no longer in Navidrome are removed for good.
-* Vanished songs: Navidrome gives a file a new ID when it moves or is converted (FLAC → Opus). Entries for IDs that
-  have not existed for 30 days drop out of deezer.json, audio.json, ml.json, lyrics.json, sound_vectors.json,
-  lautstaerke.json, what the mixes learned (feedback/) and the first plays of the recap (plays/<account>/first.json).
-  Never when the song list is noticeably
-  smaller than usual (say, because the music folder is not mounted right now).
+* Vanished songs: deleted, or under a new ID (Navidrome keeps the ID of a file that is only moved or converted – not when
+  its tags change at the same time). Entries for IDs that have not existed for 30 days drop out of deezer.json, audio.json,
+  ml.json, lyrics.json, sound_vectors.json, lautstaerke.json, what the mixes learned (feedback/) and the first plays of the
+  recap (plays/<account>/first.json). Which stars Tuttiphon gave (deezer.json) stays for a year: when the music comes back
+  – a disk connected again –, Navidrome gives the songs their ID and stars back, and they would count as given by hand.
+  Never when the song list is noticeably smaller than usual (say, because the music folder is not mounted right now).
 * Mixes learn: skip marks older than two years drop out – they hardly count any more anyway.
 * Hidden suggestions: come back after half a year (if they still fit then) – so “Discover” never runs dry. Deleted
   music worlds („scene|…“) stay hidden.
@@ -18,12 +19,14 @@ import datetime as dt
 import json
 
 from .config import STATE_DIR, load_config, load_to_write, read_text, update_config, write_atomic
-from .i18n import _s, _sn
+from .i18n import _s, _sn, join
 
 STATE_FILE = STATE_DIR / "langzeit.json"
 EVERY_DAYS = 7
+PLAUSIBLE_DAYS = 60   # the last pass longer ago, or in the future: the clock may be wrong – then nothing is thrown away
 TRASH_DAYS = 30
 GONE_DAYS = 30
+STARS_DAYS = 365      # the same for songs Tuttiphon gave stars
 MARKS_DAYS = 730
 COMPACT_DAYS = 30
 HEALTHY = 0.8   # song list at least this share of the usual size – otherwise forget nothing
@@ -38,17 +41,24 @@ def _load():
         return {}
 
 
+def _save(st):
+    try:
+        write_atomic(STATE_FILE, json.dumps(st))
+    except OSError:
+        pass
+
+
 def _days(since, today):
     try:
         return (today - dt.date.fromisoformat(since[:10])).days
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, KeyError):   # KeyError: an object instead of text
         return 0
 
 
 def due(today=None):
     today = today or dt.date.today()
     last = _load().get("at")
-    return not last or _days(last, today) >= EVERY_DAYS
+    return not last or not 0 <= _days(last, today) < EVERY_DAYS
 
 
 def run(lib, log=print, today=None, force=False):
@@ -58,8 +68,14 @@ def run(lib, log=print, today=None, force=False):
         st = load_to_write(STATE_FILE, {})
     except OSError:   # not readable just now: another day – without the usual size nothing would protect the songs
         return None
-    if not force and st.get("at") and _days(st["at"], today) < EVERY_DAYS:
-        return None
+    if not force and st.get("at"):
+        days = _days(st["at"], today)
+        if not 0 <= days <= PLAUSIBLE_DAYS:   # or Tuttiphon was off that long: the week starts over
+            st["at"] = today.isoformat()
+            _save(st)
+            return None
+        if days < EVERY_DAYS:
+            return None
     out = {"trash": expire_trash(today), "songs": 0, "marks": 0, "compacted": None, "dismissed": expire_dismissed(today)}
     try:   # live plays of the Navidrome plugin older than they are kept – also of accounts that stopped playing
         from . import listen
@@ -75,13 +91,12 @@ def run(lib, log=print, today=None, force=False):
         known = set().union(*(set(ids()) for ids, _ in stores))
         for sid in known - current:
             missing.setdefault(sid, today.isoformat())
-        missing = {sid: d for sid, d in missing.items() if sid in known and sid not in current}
+        missing = {sid: min(str(d), today.isoformat()) for sid, d in missing.items() if sid in known and sid not in current}
         gone = {sid for sid, d in missing.items() if _days(d, today) >= GONE_DAYS}
         if gone:
-            for _, forget in stores:
-                forget(gone)
-            missing = {sid: d for sid, d in missing.items() if sid not in gone}
-            out["songs"] = len(gone)
+            old = {sid for sid in gone if _days(missing[sid], today) >= STARS_DAYS}
+            out["songs"] = len(set().union(*(forget(gone, old) for _, forget in stores)))
+            missing = {sid: d for sid, d in missing.items() if sid not in old}
     elif usual:
         log(_s("Long-term maintenance: with {n} songs the song list is clearly smaller than usual ({usual}) – vanished "
                "songs are not forgotten this time.", n=n, usual=usual))
@@ -93,10 +108,7 @@ def run(lib, log=print, today=None, force=False):
             st["compacted"] = today.isoformat()
     # the usual size slowly follows a collection that got smaller (3 % per week)
     st.update(at=today.isoformat(), maxSongs=max(n, int(usual * 0.97)), missing=missing)
-    try:
-        write_atomic(STATE_FILE, json.dumps(st))
-    except OSError:
-        pass
+    _save(st)
     parts = []   # independent clauses, listed with "; "
     if out["trash"]:
         parts.append(_sn(len(out["trash"]), "{n} playlist removed from the trash ({names})",
@@ -114,7 +126,7 @@ def run(lib, log=print, today=None, force=False):
         parts.append(_s("Lyrics index compacted ({before} → {after} MB)", before=before // 1024 // 1024,
                         after=after // 1024 // 1024))
     if parts:
-        log(_s("Long-term maintenance: {items}.", items="; ".join(parts)))
+        log(_s("Long-term maintenance: {items}.", items=join("; ", parts)))
     return out
 
 
@@ -202,28 +214,29 @@ def _json(path):
 
 
 def _stores():
-    """[(deliver IDs, forget IDs -> count)] for every file with entries per song."""
+    """[(deliver IDs, forget(IDs, those of them gone for STARS_DAYS) -> the ones forgotten)] for every file with entries
+    per song."""
     from . import audio, deezer, feedback, lautstaerke, lyrics, ml, rueckblick, similar
     out = []
 
-    def nested(path, key, save):   # {key: {song ID: …}} – deezer.json, audio.json, ml.json, lyrics.json
+    def nested(path, key, save, stays=lambda entry: False):   # {key: {song ID: …}} – deezer.json, audio.json, ml.json …
         def ids():
             data = _json(path)
             return (data.get(key) or {}).keys() if data else ()
 
-        def forget(gone):
+        def forget(gone, old):
             data = _json(path)
             songs = (data or {}).get(key)
             if not isinstance(songs, dict):
-                return 0
-            hit = [sid for sid in songs if sid in gone]
+                return set()
+            hit = {sid for sid, entry in songs.items() if sid in old or (sid in gone and not stays(entry))}
             for sid in hit:
                 del songs[sid]
             if hit:
                 save(data)
-            return len(hit)
+            return hit
         out.append((ids, forget))
-    nested(deezer.STATE_FILE, "songs", deezer.save_state)
+    nested(deezer.STATE_FILE, "songs", deezer.save_state, stays=lambda e: isinstance(e, dict) and bool(e.get("u")))
     nested(audio.STATE_FILE, "songs", audio.save)
     nested(ml.STATE_FILE, "songs", ml.save)
     nested(lyrics.STATE_FILE, "songs", lyrics.save_state)
@@ -235,18 +248,16 @@ def _stores():
         def ids():
             return (_json(path) or {}).keys()
 
-        def forget(gone):
-            data = _json(path)
-            hit = [sid for sid in (data or {}) if sid in gone]
-            for sid in hit:
-                del data[sid]
-            if hit:
-                write_atomic(path, json.dumps(data))
-            return len(hit)
-        def locked(gone):   # a play or a snapshot may be writing the same file right now
-            with lock:
-                return forget(gone)
-        out.append((ids, locked))
+        def forget(gone, old):
+            with lock:   # a play or a snapshot may be writing the same file right now
+                data = _json(path)
+                hit = {sid for sid in (data or {}) if sid in gone}
+                for sid in hit:
+                    del data[sid]
+                if hit:
+                    write_atomic(path, json.dumps(data))
+                return hit
+        out.append((ids, forget))
     for path in sorted(feedback.FEEDBACK_DIR.glob("*.json")) if feedback.FEEDBACK_DIR.is_dir() else ():
         if ".defekt-" not in path.name:   # set aside after damage: stays as it is
             flat(path, feedback._lock)

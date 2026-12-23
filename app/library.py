@@ -12,7 +12,7 @@ import time
 from .config import load_env
 from .i18n import _
 from .navidrome import Navidrome
-from .rules import Library
+from .rules import APPENDED, Library
 
 MAX_AGE = 15 * 60       # seconds until Navidrome is asked whether it has scanned meanwhile
 FULL_AGE = 6 * 3600     # read again at the latest after this – for what changes without a scan (average stars, images)
@@ -42,12 +42,27 @@ def artist_meta(env):
     return {a["id"]: bool(a.get("imageHash")) for a in artists}
 
 
+def added_texts(env):
+    """What Navidrome appends in brackets in the song list: {tag: its texts in the library, lower case} for the subtitle of
+    a title and the version of an album (rules.APPENDED). None: not known."""
+    from .navidrome import NavidromeError, native_session
+    try:
+        native = native_session(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
+        return {tag: frozenset(x["tagValue"].strip().lower()
+                               for x in native._request("GET", f"/api/tag?tag_name={tag}&_start=0&_end=100000")
+                               if x.get("tagName") == tag and x.get("tagValue")) for tag in APPENDED.values()}
+    except (NavidromeError, KeyError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def real_paths(env):
-    """-> (song ID -> real file path relative to the library, song ID -> embedded lyrics). Subsonic only delivers a path
-    built from tags; for .m3u mixes Navidrome needs the real one. Takes a few seconds – only when needed."""
+    """-> (song ID -> real file path relative to the library, song ID -> embedded lyrics, song ID -> title without the
+    subtitle, for songs that have one). Subsonic only delivers a path built from tags; for .m3u mixes Navidrome needs the
+    real one. It also appends the subtitle to the title – smart playlist rules compare the title alone (rules.in_files()).
+    Takes a few seconds – only when needed."""
     from .navidrome import NavidromeError, native_session
     from .liedtext import embedded_text
-    paths, embedded, page, start = {}, {}, 2000, 0
+    paths, embedded, plain, page, start = {}, {}, {}, 2000, 0
     try:
         native = native_session(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
         while True:   # page by page: a single request for all songs took over 150 MB that Python does not give back
@@ -57,12 +72,14 @@ def real_paths(env):
                     paths[s["id"]] = s["path"]
                 if s.get("lyrics") not in (None, "", "[]"):   # lyrics embedded in the file (text for the lyrics search)
                     embedded[s["id"]] = embedded_text(s["lyrics"])
+                if (s.get("tags") or {}).get("subtitle") and s.get("title"):
+                    plain[s["id"]] = s["title"]
             if len(songs) < page:
                 break
             start += page
     except (NavidromeError, KeyError, ValueError) as e:   # do not return empty – that would create empty mixes
         raise RuntimeError(_("Could not read file paths from Navidrome: {error}", error=e))
-    return paths, embedded
+    return paths, embedded, plain
 
 
 def release_memory():
@@ -91,15 +108,23 @@ def _unchanged(lib):
 
 def _load():
     """Song list fresh from Navidrome -> (Library, account of the stars or None). The shared list is neutral: read as
-    the Navidrome administrator with the average rating – a person's own view (their stars, plays) is
-    stats.songs_for(), mixer.person_lib()."""
+    the Navidrome administrator, but with the average rating only, without the stars, favorites and plays of that account –
+    a person's own view is stats.songs_for(), mixer.person_lib()."""
+    from .stats import USER_FIELDS   # only here: stats imports the library
     env = load_env()
     nav = Navidrome(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
     stamp = scan_stamp(env)   # before the songs: a scan while they are read is noticed the next time
-    lib = Library(nav.all_songs(), ratings_exact=False, user=None)
+    songs = nav.all_songs()
+    average = any("averageRating" in s for s in songs)   # a Navidrome that does not name it: these stars are all there is
+    for s in songs:
+        for k in USER_FIELDS:
+            if average or k != "userRating":
+                s.pop(k, None)
+    lib = Library(songs, ratings_exact=False, user=None)
     lib.scan_stamp = stamp
     lib.album_meta = album_meta(env)
     lib.artist_meta = artist_meta(env)
+    lib.added = added_texts(env)
     lib.path_loader = lambda env=env: real_paths(env)
     return lib, None
 
@@ -121,12 +146,12 @@ class LibraryCache:
         """The song list. After invalidate() a fresh one – old_ok: if Navidrome does not deliver it, the previous one."""
         with self._lock:
             if self._lib is not None and self._at and not force:
-                if time.time() - self._checked > MAX_AGE:
+                if not 0 <= time.time() - self._checked <= MAX_AGE:   # in the future: the clock was wrong then
                     self._refresh_soon()
                 return self._lib
             wait = self._lib is not None and old_ok and not force
             if wait:
-                if time.time() - self._failed < AWAY_RETRY:
+                if 0 <= time.time() - self._failed < AWAY_RETRY:
                     return self._lib
                 if self._reader is None or not self._reader.is_alive():
                     self._reader = threading.Thread(target=self._try_read, daemon=True, name="songliste")
@@ -145,7 +170,7 @@ class LibraryCache:
         asked = time.time()
         with self._reading:
             with self._lock:
-                if self._lib is not None and self._at > asked:
+                if self._lib is not None and asked < self._at <= time.time():
                     return self._lib
                 gen = self._gen
             try:
@@ -186,7 +211,9 @@ class LibraryCache:
         old = self._lib
         if (getattr(lib, "scan_stamp", None) is not None and getattr(old, "scan_stamp", None) == lib.scan_stamp
                 and getattr(old, "_real_paths", None) is not None):
-            lib._real_paths, lib._embedded = old._real_paths, old._embedded
+            lib._plain, lib._real_paths, lib._embedded = old._plain, old._real_paths, old._embedded
+        if getattr(lib, "added", None) is None:   # Navidrome did not say: as before, so that no playlist changes for it
+            lib.added = getattr(old, "added", None)
         self._lib, self.source = lib, source
         self._at = self._checked = time.time()
         self._gen += 1

@@ -25,18 +25,23 @@ All data lives in a dedicated data folder that never goes into Git. `app/config.
 image sets `TUTTIPHON_DATA=/config` and `TUTTIPHON_BASE=/nas` (the template `docker-compose.yaml` sets the music folder
 itself with `MUSIC_DIR=/music`).
 At startup (`tuttiphon.py`, both `serve` and `run`), `ensure_dirs()` creates the data folder and the three subfolders
-and checks with a short probe file `.schreibtest` whether it is writable; if not, startup aborts with a
-message.
+and checks with a short probe file `.schreibtest` whether it and `state/` are writable, and whether `config.json`,
+`.env`, `state/secret`, `state/admin_password.json` and `state/sessions.json` can be read (a backup unpacked as another user); if not, startup
+aborts with a message that names the folder or file.
 
 ```text
 data/                      (in the container: /config)
 ├── config.json            configuration: settings, people, music worlds, vibes, playlists, accounts
-├── .env                   credentials (permissions 600 – on every write and at every start; every other file 640)
+├── .env                   credentials (permissions 600 – on every write and at every start)
 ├── setup-code.txt         one-time setup code, only while there is no administrator password (600, not in backups)
 ├── state/                 state, tracking files and caches
 ├── logs/                  one log per run
 └── backup/                originals of overwritten playlist files
 ```
+
+Permissions: keys, sign-ins, credentials and the built-in backups `600`, the history and the logs `664`,
+`state/install_id` `644`, everything else that Tuttiphon writes here with `write_atomic()` `640` – not for other users
+of the NAS.
 
 `setup-code.txt` (`localadmin.CODE_FILE`) exists only while a server on the network waits for its setup – no
 `state/admin_password.json` ([Security](07-security.md#setup-mode)): the code as
@@ -194,8 +199,7 @@ If the playlist folder is not inside the music folder, `playlists.playlist_dir()
 | `deezer.pipelineMode` | string | `"new"` | mode of the `deezer` step if the run doesn't specify its own: `new` (new songs) or `missing` (new songs **and** songs not found so far; the step then runs in mode `both`) | one of the two values |
 | `deezer.topBoost` | boolean | `true` | one star more for the top songs of each band when too many songs would otherwise share the highest star count | – |
 | `deezer.refresh` | boolean | `true` | recheck 1,500 songs on Deezer every night | – |
-| `loudness.enabled` | boolean | `false` | even out loudness: measure loudness and write ReplayGain values into the music files ([Maintenance](05-maintenance.md#even-out-loudness)) | – |
-| `loudness.album` | boolean | `true` | album values as well | – |
+| `deezer.listenbrainz` | boolean | `true` | ask ListenBrainz for songs Deezer does not find ([Maintenance](05-maintenance.md#listenbrainz-as-the-second-source)) | – |
 | `deezer.rate` | number | `9` | requests per second to Deezer | 1–15 |
 
 #### Lyrics
@@ -208,7 +212,7 @@ If the playlist folder is not inside the music folder, `playlists.playlist_dir()
 | `lyrics.upgradePlain` | boolean | `true` | keep searching songs that have a `.txt` for synced lyrics | – |
 | `lyrics.instrumental` | string | `"mark"` | `mark`: create a `.lrc` with `[au: instrumental]`, `skip`: write nothing (the song then counts as not found) | one of the two values |
 | `lyrics.retryDays` | number | `30` | songs searched without success are retried only after this many days (spread ±20%) | 1–365 |
-| `lyrics.workers` | number | `6` | concurrent requests | 1–8 |
+| `lyrics.workers` | number | `6` | songs searched at the same time (LRCLIB is still asked for one at a time) | 1–8 |
 | `lyrics.budgetMinutes` | number | `5` | time limit in the full run, `0` = none | 0–600 |
 | `lyrics.providers` | list `{id, on}` | `lrclib` on, `netease` off | providers in query order | only `lrclib`, `netease` |
 
@@ -225,6 +229,8 @@ If the playlist folder is not inside the music folder, `playlists.playlist_dir()
 | `opus.minAgeMinutes` | number | `10` | newer files are left alone | 0–1440 |
 | `opus.owner` | string | `""` | `UID:GID` for new Opus/AAC files and archive folders (`chown`, if permitted); empty = the user Tuttiphon runs as | empty or pattern `number:number` |
 | `opus.jobs` | number | `1` | concurrent conversions | 1–8 |
+| `loudness.enabled` | boolean | `false` | even out loudness: measure loudness and write ReplayGain values into the music files ([Maintenance](05-maintenance.md#even-out-loudness)) | – |
+| `loudness.album` | boolean | `true` | album values as well | – |
 
 #### Intelligence
 
@@ -254,10 +260,10 @@ If the playlist folder is not inside the music folder, `playlists.playlist_dir()
 | `welten.auto` | boolean | `true` | create music worlds automatically ([Intelligence](06-intelligence.md#automatic-music-worlds-appautoweltenpy)) | – |
 | `covers.enabled` | boolean | `true` | fetch missing album covers ([Maintenance](05-maintenance.md#step-cover-fetch-missing-covers)) | – |
 | `seasonRest` | boolean | `true` | seasonal playlists are in Navidrome only during their season ([Playlists](04-playlists.md#seasonal-playlists-rest)) | – |
-| `kinderschutz.allow` | list | `[]` | song IDs that are allowed despite detected explicit lyrics (Settings → Lyrics) | strings |
+| `kinderschutz.allow` | list | `[]` | song IDs that are allowed despite detected explicit lyrics (Settings → Lyrics); when such a song gets a new ID, the entry follows it (`liedtext.follow_allowed()`, `state/kidsafe.json`) | strings |
 | `notify.enabled` | boolean | `false` | notifications on – via the app on the signed-in devices and via ntfy | – |
 | `notify.server` | string | `"https://ntfy.sh"` | ntfy server | `http(s)://…` |
-| `notify.topic` | string | `""` | the administrator's topic (run failed, new music, classified bands) | `[A-Za-z0-9_-]{1,64}` |
+| `notify.topic` | string | `""` | the administrator's topic (run failed, new music, new music worlds, classified bands) | `[A-Za-z0-9_-]{1,64}` |
 | `notify.url` | string | `""` | Tuttiphon's address; tapping the message opens it (with a target, such as `#/verlauf`) | `http(s)://…` |
 | `notify.events.<event>` | boolean | `true` | `failed`, `newMusic`, `autoAssigned` (to the administrator), `favorites`, `review`, `weekly`, `year` (to the people's topics) | – |
 
@@ -278,7 +284,7 @@ person too, with an account Tuttiphon created for it.
 | `user` | string | **required** – Navidrome account, unique among the people (case-insensitive): owner of the playlists, whose stars, favorites and plays count; maps the account to its person (`auth.own_person()`) |
 | `family` | boolean | `true` = the family entry, at most one. Its account belongs to Tuttiphon (`POST /api/family` creates it or takes one Navidrome already has; nobody signs in to Tuttiphon with it, shared devices can use it in their music app). Its playlists are for everyone: public in Navidrome (`rules.build_nsp()`) and visible to every account in Tuttiphon (`auth.visible_playlist()`); only its playlists can be “What everyone likes” (`together`); the names of its formats speak of “us” (“Our sound”, “Discovered for us”). Never a child profile. Only administrators change the entry |
 | `prefix` | string | is put in front of the playlist names, e.g. `"Anna · "` (the family: `""`) |
-| `likes.welten` / `likes.stile` / `likes.artists` | lists | favorite worlds, vibes and bands: basis for suggestions, radio and “You’re still missing” |
+| `likes.welten` / `likes.stile` / `likes.artists` | lists | favorite worlds, vibes and bands: basis for suggestions, radio and “You might still be missing” |
 | `dislikes.artists` / `dislikes.genres` | lists | dislikes: left out of every playlist of this person |
 | `clean` | boolean | kid-safe mode: songs with explicit lyrics are left out of all playlists and mixes of the person (`rules.clean_rules()`, [Intelligence](06-intelligence.md#lyrics-search-and-kid-safe-mode)); the family starts with `true` |
 | `push` | string | own ntfy topic for notifications (`[A-Za-z0-9_-]{1,64}`): news from the favorite bands, new for you this week, monthly recap ([Operations](08-operations.md#notifications)); other accounts never see it. Notifications via the app need no topic – there the account's devices count (`state/push.json`) |
@@ -392,18 +398,19 @@ unchanged (`rules`). The interface's playlist editor removes empty fields instea
 | Field | Type | Meaning | Validation |
 |---|---|---|---|
 | `welt` | string or list | music world ID, list of several IDs or `*` (all except “Separate world”) | IDs must exist |
-| `stil` | string | vibe ID or `*` (everything) | ID must exist; `*` × `*` only as radio |
+| `stil` | string | vibe ID or `*` (everything) | ID must exist; `*` × `*` only as radio, with `heard` or one of the kinds below |
 | `hits` | boolean | “Only the hits” (star threshold from `settings.hitsShare`) | boolean |
 | `minRating` | number | minimum rating; replaces the one from music world and vibe (including `0`) | 0–5 |
 | `addArtists` | list | additional bands | list of strings |
 | `excludeArtists` | list | bands that are left out | list of strings |
 | `notPlayedDays` | number | not played for n days | 1–3650 |
+| `heard` | boolean | only songs the person's account has played before or marked as favorite – “Forgotten favorites” from the statistics page (with `minRating` 4 and `notPlayedDays` 90); not set in the editor; “All × Everything” is allowed | boolean |
 | `minDuration` | number (s) | minimum length; read, but the interface doesn't set it | 0–3600 or `null` |
 | `sound` | object | own sound filter; read, but the interface sets it only on vibes | as above, only with `type: "mix"` (see below) |
 
 In addition, `validate_config()` checks the types (`_validate_types()`): `name`, `file`, `person`, `stil`, `sort`, `icon`,
 `color`, `status`, `source`, `created`, `sortRaw`, `originalName` must be strings, `excludeArtists`, `addArtists`,
-`excludeTitles` lists of strings, `hits`, `yearRound` and `weeklyNew` booleans, `welt` a string or a list of strings, `rules` a list,
+`excludeTitles` lists of strings, `hits`, `heard`, `yearRound` and `weeklyNew` booleans, `welt` a string or a list of strings, `rules` a list,
 `rulesExtra` and `takeover` objects, `mix.flavor` a string; `name` at most 120 characters, `color` as for people.
 Otherwise a wrong type would make writing all playlists fail. A playlist stored before with a value that can't be
 built is left out when writing (its file stays) and shows `state: "fehler"` – it never stops the others.
@@ -447,7 +454,7 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 
 | Field | Type | Meaning | Validation |
 |---|---|---|---|
-| `examples.like` | list | songs the mix sounds like: `{id, title, artist}` – title and band find the song again when its id changed (converted, moved) | 1–10 entries (`config.EXAMPLES_MAX`); `id` text up to 100 characters, `title` and `artist` text up to 300 |
+| `examples.like` | list | songs the mix sounds like: `{id, title, artist}` – title and band find the song again when its id changed ([when that happens](05-maintenance.md#song-ids)) | 1–10 entries (`config.EXAMPLES_MAX`); `id` text up to 100 characters, `title` and `artist` text up to 300 |
 | `examples.unlike` | list | songs it should not sound like, in the same form | 0–10 entries |
 | `examples.area` | list | made from an area of the sound map: its biggest bands, they name the mix (“Sound map · A & B …”) as long as there is no `unlike`; the editor drops it when the songs change | 1–3 texts (`config.AREA_BANDS`) up to 300 characters |
 
@@ -470,7 +477,7 @@ mix: `type: "mix"` and, if `mix` is missing, `{"size": 40, "perArtist": 3, "ever
 |---|---|---|
 | `rules` | list | rules from the `.nsp`, unchanged |
 | `rulesOp` | string | `all` or `any` |
-| `sortRaw` | string | `sort` of the `.nsp` |
+| `sortRaw` | string | `sort` of the `.nsp` (`title` without one, as in Navidrome) – until `sort` is chosen in the editor |
 | `rulesExtra` | object | further keys of the `.nsp` (e.g. `order`) |
 | `originalName` | string | original name |
 
@@ -491,7 +498,8 @@ recognized rules instead of the rule fields; if Tuttiphon recognizes nothing, th
 On save, the server takes these three fields from its own state (see
 [Saving from the interface](#saving-from-the-interface)). A new playlist may bring `file` along (e.g. after
 “Undo”) – but only a plain file name that no other playlist uses and that isn't a handmade
-file in the playlist folder ([Security](07-security.md#playlist-file-names)) – and never `cover`.
+file in the playlist folder ([Security](07-security.md#playlist-file-names)) – and never `cover`: after “Undo” the server
+puts back the one it remembers of a playlist deleted less than ten minutes ago (`config.recently_deleted()`).
 
 ```json
 { "id": "kinder-rock", "person": "familie", "status": "aktiv", "created": "2026-10-01", "source": "assistent",
@@ -527,8 +535,8 @@ those in `accounts.<account>`; `/api/config` delivers each person their own unde
 
 | List | Keys (examples) |
 |---|---|
-| `dismissed` – suggestions (`suggest.key_of()`) | `<person>\|<welt>\|<stil>\|<hits>[\|mix][\|radio:<bands>]` plus the marks of special formats (`\|fav`, `\|review:<period>`, `\|together`, `\|sound`, `\|daytime:<when>`, `\|unheard`, `\|album`, `\|episodes`) and `\|flavor:<flavor>` of a mix, e.g. `familie\|kinder\|*\|` or `familie\|kinder\|*\|\|mix\|flavor:ausgewogen`; two or more worlds as `favorites`; good morning, “What everyone likes” and the car ride with world `*`; also `likes\|<person>` and `scene\|<scene>` |
-| `ignored` – notices under “To review” | administrators: `cred`, `deezer-<n>`, `hand\|<file>`, `new\|<band>`, `class\|<band>`, `scenes-<n>`, `check\|<playlist>\|<songs in Navidrome>`, `low\|<playlist>\|<n>`, `gone\|<welt>\|<n>`, `untagged-<n>`; users: `profil`, `likes\|<person>`, `erste-playlist`, `passwort` |
+| `dismissed` – suggestions (`suggest.key_of()`) | `<person>\|<welt>\|<stil>\|<hits>[\|mix][\|radio:<bands>]` plus the marks of special formats (`\|fav`, `\|review:<period>`, `\|together`, `\|sound`, `\|daytime:<when>`, `\|unheard`, `\|album`, `\|episodes`, `\|mixtape`, `\|examples:<song ids>`) and `\|flavor:<flavor>` of a mix, e.g. `familie\|kinder\|*\|` or `familie\|kinder\|*\|\|mix\|flavor:ausgewogen`; two or more worlds as `favorites`; good morning, “What everyone likes” and the car ride with world `*`; also `likes\|<person>` and `scene\|<scene>` |
+| `ignored` – notices under “To review” | administrators: `cred`, `deezer-<n>`, `hand\|<file>`, `stray\|<n>`, `new\|<band>`, `class\|<band>`, `scenes-<n>`, `check\|<playlist>\|<songs in Navidrome>`, `low\|<playlist>\|<n>`, `gone\|<welt>\|<n>`, `untagged-<n>`; users: `profil`, `likes\|<person>`, `erste-playlist`, `passwort` |
 
 Keys containing a number reappear as soon as the number changes. Hidden suggestions come back after
 180 days ([long-term maintenance](05-maintenance.md#long-term-maintenance), `langzeit.expire_dismissed()`), so that “Discover” never
@@ -552,10 +560,11 @@ writes it back with the next save.”), and the next save writes the file again.
 conversion in `config._read()` – there is none. While `load_config()` reads the file, messages from inside use the last known server
 language (`i18n.reading_config()`), so they never read the file again.
 
-A **damaged** `config.json` (no valid JSON, not an object, `settings`/lists or `version` of the wrong type) is never
-replaced silently: before the first good state `load_config()` raises `ConfigDamaged` – `web.serve()` then refuses to
-start with a clear message (“… is damaged and cannot be read … please correct the file or replace it with a backup
-(config.json from a tuttiphon-sicherung-*.zip), then start again.”). If the file becomes damaged – or gets a lower
+A **damaged** `config.json` (no valid JSON, not saved as UTF-8, not an object, `settings`/lists or `version` of the
+wrong type) is never replaced silently: before the first good state `load_config()` raises `ConfigDamaged` –
+`web.serve()` and `tuttiphon.py run` then refuse to start with a clear message (“… is damaged and cannot be read …
+please correct the file or replace it with a backup (config.json from a tuttiphon-sicherung-*.zip), then start
+again.”). If the file becomes damaged – or gets a lower
 `version` – while Tuttiphon is running, it keeps working with the last good state from memory, copies the damaged file
 to `config.defekt-<YYYYMMDD-HHMMSS>.json` next to it, says so once in the server log and writes the good state back
 with the next save. A byte order mark (editor) and `null` for `settings` or a list are accepted; `NaN`/`Infinity` (an
@@ -581,27 +590,29 @@ stays valid JSON.
 | `save_config(cfg)` | `validate_config()`, then `_write()` – JSON with indent 2, umlauts and other non-ASCII characters unescaped, trailing newline |
 | `update_config(fn)` | load fresh, apply `fn(cfg)`, save – all under one lock. This is how the server writes its own changes (`file`, `takeover`, `cover`, newly taken-over playlists, `accounts`, automatically classified bands) |
 | `save_from_ui(incoming, keep_accounts)` | configuration from the interface, all under the lock: load the current state; if `incoming` is a function, it builds the new configuration from a copy of this state (this is how users save); then `merge_server_fields()`, `normalize_playlists()` and `save_config()` |
-| `write_atomic(path, data, mode)` | create the temporary file `.<name>.<pid>.<thread>.<random>.tmp` right away with the target permissions (`os.open(…, mode)` with `O_EXCL \| O_NOFOLLOW`, default `664`), write it, set the permissions explicitly once more, then replace, and set them once more after the rename (NAS share). The permissions are always set with `fchmod` on the open file, never via the path – in a shared folder someone could have put a link there in the meantime. Used for `config.json`, `.env` (`600`), the files in `state/` (except appending to `history.jsonl`), the files in `.tuttiphon/`, and playlist and lyrics files on the NAS share |
+| `write_atomic(path, data, mode)` | create the temporary file `.<name>.<pid>.<thread>.<random>.tmp` right away with the target permissions (`os.open(…, mode)` with `O_EXCL \| O_NOFOLLOW`, default `640` in the data folder, otherwise `664`), write it, for what cannot be restored (`FLUSHED`: `config.json`, `.env`, sign-in, keys, uploaded covers, plays, what the mixes learned …) wait until it is on the disk (`fsync` – after a power cut some file systems otherwise have an empty file under the new name), set the permissions explicitly once more, then replace, and set them once more after the rename (NAS share). The permissions are always set with `fchmod` on the open file, never via the path – in a shared folder someone could have put a link there in the meantime. Used for `config.json`, `.env` (`600`), the files in `state/` (except appending to `history.jsonl`), the files in `.tuttiphon/`, and playlist and lyrics files on the NAS share |
 
 `validate_config()` checks: required keys `welten`, `stile`, `playlists`, `settings`, `personen`; `version` an
 integer equal to `CONFIG_VERSION` (what `load_config()` would refuse after a restart is never saved); `dismissed` and
-`ignored`, if present, lists of strings; unique, non-empty IDs (not `*`) per list; the field types of people and playlists (`_validate_types()`, see above);
+`ignored`, if present, lists of strings; nothing nested deeper than 50 levels (`DEPTH_MAX`); unique, non-empty IDs (not `*`) per list; the field types of people and playlists (`_validate_types()`, see above);
 references from playlists to music worlds, vibes and people; the value ranges from the tables above; roles in
 `accounts`. On an error, nothing is written and the request
 ends with status 400.
 
 **Locks:** `config.py` has a process-wide lock (`threading.RLock`) that wraps loading, saving, `update_config()`,
 `save_from_ui()` and `save_env()`. There is no lock on `config.json` between two processes; only
-runs lock each other out (via `.tuttiphon/`, see [below](#shared-folder-tuttiphon)).
+runs lock each other out (via `.tuttiphon/`, see [below](#shared-folder-tuttiphon)). What takes a while – e.g.
+classifying bands – is therefore worked out before `update_config()`, which then only enters the result: a run on the command
+line does not undo what the server saves meanwhile.
 
 #### Saving from the interface
 
-After every change (450 ms pause), the interface sends what was changed with `PUT /api/config`
+After every change (450 ms pause), the interface sends what was changed with `PUT /api/config/changes`
 ([API](03-api.md#configuration)). Several people and devices can work at the same time: what the others changed stays.
 
 ```mermaid
 flowchart TD
-  UI["Interface: PUT /api/config<br/>(the changes)"] --> C["save_from_ui(function), under the lock:<br/>apply_changes() on the current state"]
+  UI["Interface: PUT /api/config/changes<br/>(the changes)"] --> C["save_from_ui(function), under the lock:<br/>apply_changes() on the current state"]
   C --> R{Role}
   R -- Administrator --> A["everything"]
   R -- User --> U["auth.merge_user_changes()<br/>on the current state, under the lock:<br/>only the own person, the playlists<br/>they may edit, own hide lists"]
@@ -622,8 +633,8 @@ flowchart TD
   `newEvery` (`auth.PERSON_FIELDS`) of the user's own person – or, if their account has none yet, the one person they
   create for it (welcome assistant; `user` is set to their account) –, the playlists they may edit
   (`auth.editable_persons()`: their own person's, and the family's unless `settings.familyEdit` is `admins`; create,
-  change, delete – without `rules`, `rulesExtra`, `sortRaw`, `takeover`, `originalName`, which only the server and
-  administrators set; `together` only on the family's playlists, and there a user only adds or removes themselves – the
+  change, delete – without `rules`, `rulesOp`, `rulesExtra`, `sortRaw`, `takeover`, `originalName`, which only the server and
+  administrators set (a copy keeps the rules of a playlist they see); `together` only on the family's playlists, and there a user only adds or removes themselves – the
   other members stay as saved, a new playlist of a user gets no other members) and `dismissed`/`ignored` into
   `accounts.<account>`. `user`, `family` and `child` are never taken from a user (only the administrator sets them),
   and kid-safe mode once on stays on. The song preview for users
@@ -679,7 +690,9 @@ The same list is used by the `deezer` step and the notice “Passwords missing�
   `LASTFM_API_KEY`, `NTFY_TOKEN` – the server rejects others (“Unknown key”); the password of the
   local administrator never goes to `.env` – it is set in the browser and kept as a hash in
   `state/admin_password.json` ([admin_password.json](#admin_passwordjson));
-- empty string: skipped – the value stays unchanged; otherwise only printable text without line breaks;
+- empty string: skipped – the value stays unchanged; otherwise only printable text without line breaks. In a password
+  (`NAV_PASS_…`, `NAV_ADMIN_PASS`) every character except control characters and line ends counts, invisible ones such as
+  a non-breaking space included (`config._fits_env()`);
 - `null` deletes only a real line `KEY=…`; a commented-out template `# KEY=…` stays;
 - setting replaces the real line; if there is none, a commented-out template is replaced, otherwise the line is appended;
 - if a value starts or ends with whitespace or a quote character, `save_env()` writes it in double
@@ -708,7 +721,7 @@ The code reads these directly from the process environment; entered in `.env`, t
 | `TUTTIPHON_FPCALC` | program file of Chromaprint's `fpcalc` for the audio fingerprints (default: `fpcalc` from the search path; Docker image: Debian package `libchromaprint-tools`) |
 | `TUTTIPHON_DOCKER` | `1` = this instance counts as Docker (otherwise only if `/.dockerenv` exists) |
 | `TUTTIPHON_SHARED_DIR` | folder for instance heartbeats and the run lock instead of `<playlist folder>/.tuttiphon/` (test servers must not touch the real playlist folder; `tools/testserver.sh` sets it) |
-| `TUTTIPHON_SANDBOX` | folder of a test server for its playlist files instead of the real playlist folder; Navidrome is only read (no scan, no sync, calls that change something are refused; `tools/testserver.sh` sets it) |
+| `TUTTIPHON_SANDBOX` | folder of a test server for its playlist files instead of the real playlist folder; Navidrome is only read (no scan, no sync, calls that change something are refused) and no notifications go out; `tools/testserver.sh` sets it |
 | `TUTTIPHON_NO_SCHEDULER` | `1` = no daily refresh, no folder watch, no daily tidy-up, no per-minute instance heartbeat, no recap counter snapshot at startup (for tests). A run that is started still reports itself in `.tuttiphon/` at its start and end |
 
 `TUTTIPHON_HOSTS` and `TUTTIPHON_TRUSTED_PROXIES`, on the other hand, are read via `load_env()` – they work in the
@@ -725,25 +738,26 @@ environment and in `.env` ([Keys](#keys)).
 | `plugin_key.json` | the key of the Navidrome plugin: only its SHA-256 and when it was created (`{"sha256", "at"}`) | `sonic.new_key()`, `sonic.remove_key()` (`/api/plugin/key…`) | secret; deleting it = the plugin is shut out until a new key is entered in Navidrome |
 | `install_id` | random ID of this installation (16 hex characters) – tells announcements of the own installation in `.tuttiphon/` apart from those of another one ([Shared folder .tuttiphon/](#shared-folder-tuttiphon)) | `instances.install_id()` on first need – a new one only if the file is missing or doesn't contain a valid ID; if it is briefly unreadable, no new one (that would look like another installation), it is read again later | state, deletable (a new one is created at the next start); not in the backup (`backup.SKIP_STATE`) – a copy elsewhere is another installation |
 | `deezer.json` | Deezer rank and stars set per song | `deezer` step | important |
-| `lautstaerke.json` | measured loudness and peak per song, and which of it has already been written to the file | `analyse` step (`lautstaerke.run()`) | state; deleting = measure everything again (only what changes is written) |
+| `lautstaerke.json` | measured loudness and peak per song, which of it has already been written to the file, and that file's size and time | `analyse` step (`lautstaerke.run()`) | state; deleting = measure everything again (only what changes is written) |
 | `plays/<account>/` | plays per day for the recap, live plays from the Navidrome plugin | `rueckblick.snapshot()`, `listen.record()` | important, not recoverable |
 | `managed_playlists.json` | which files in the playlist folder belong to Tuttiphon | `playlists` step | important |
 | `history.jsonl` | history of the runs | `TaskRunner`, trimmed by `tasks.tidy()` | history |
 | `audio.json` | raw measurements of the sound analysis | `analyse` step | cache, recomputing takes hours |
 | `ml.json` | results of the AI sound analysis per song | `analyse` step | cache, recomputing takes several nights on the NAS |
 | `sound_vectors.json` | sound vector of the AI per song (128 bytes, base64) – for sound similarity | `analyse` step (`ml.run()`) | cache like `ml.json` (about 4.5 MB for 25,000 songs); deleting = the AI analyzes all songs again |
-| `sound_map.json` | the sound map: areas (centres, layout) and a place per song – [Intelligence](06-intelligence.md#sound-map-appsoundmappy) | warm-up, `GET /api/soundmap` (`soundmap.prepare()`), songs analysed later when the map is asked for | cache (about 1 MB for 23,000 songs), deletable – drawn again in the background, the map then starts in a new place |
+| `sound_map.json` | the sound map: areas (centres, layout) and a place per song – [Intelligence](06-intelligence.md#sound-map-appsoundmappy) | warm-up, `GET /api/soundmap` (`soundmap.prepare()`), songs analyzed later when the map is asked for | cache (about 1 MB for 23,000 songs), deletable – drawn again in the background, the map then starts in a new place |
 | `fingerprints.json` | audio fingerprint per song (about 3.3 KB each) | `analyse` step (`fingerprint.run()`) | cache, deletable (renewed by itself in the next nights); not in the backup |
 | `fingerprint_matches.json` | result of the last comparison of the fingerprints – groups of the same recording in the same album or folder – and counters for the status | `analyse` step (`fingerprint.run()`) | state, small; deleting = compared again in the next run |
 | `bands.json` | similar bands and tags from ListenBrainz, MusicBrainz and Deezer | `analyse` step (`bandinfo.refresh()`) | cache (30 days) |
 | `lastfm.json` | tags and similar bands from Last.fm (only with a key) | `analyse` step | cache (30 days); without a key it is not fetched again – keep it |
 | `lyrics.json` | when each song was last searched | `lyrics` step | state, deletable |
-| `liedtexte.db` (with `-wal`/`-shm`) | full-text index of all lyrics (SQLite FTS5, WAL mode) with source, modification time, language and “explicit” per song – for lyrics search, kid-safe mode and automatic music worlds | `scan` step, first search (`liedtext.update()`) | cache, deletable (re-indexed in the background, a few minutes); not in the backup |
+| `liedtexte.db` (with `-wal`/`-shm`) | full-text index of all lyrics (SQLite FTS5, WAL mode) with source, modification time, language and “explicit” per song – for lyrics search, kid-safe mode and automatic music worlds | `scan` step, first search, warm-up when it is missing, was damaged or its first indexing was interrupted and someone has kid-safe mode on (`liedtext.update()`) | cache, deletable (re-indexed in the background, a few minutes); not in the backup |
+| `kidsafe.json` | what kid-safe mode knew before: `names` – song ID → `[title, band, album]` of the songs allowed in `kinderschutz.allow`, to find them again under a new ID –, `blocked` – the IDs of the songs it left out when the playlists were written last | `names`: warm-up and `scan` step (`liedtext.follow_allowed()`); `blocked`: whenever playlists are written (`liedtext.remember_blocked()`) | state, deletable (written again; an allowed song whose ID changes at just that moment has to be allowed once more) |
 | `covers.json` | per album: when a cover was searched, whether one was found and where from (`t`, `ok`, `src`) | `cover` step | state, deletable (then everything is searched again) |
 | `notified.json` | which notifications have been delivered (key → date, 400 days) – entered only after successful sending | `notify.once()` | state, deletable (then a message may arrive twice, once) |
-| `push.json` | devices for notifications via the app, per account (lowercase): the browser's push address, its two keys, whether signed in as administrator (only used while the roles are not known), Tuttiphon's address, date, the language of its interface (`lang` – its notifications speak it); at most 10 per account, expired ones drop out when sending | `webpush.add()`, `webpush.remove()` | state, deletable (each device signs up again by itself the next time Tuttiphon is opened on it) |
+| `push.json` | devices for notifications via the app, per account (lowercase): the browser's push address, its two keys, whether signed in as administrator (only used while the roles are not known), Tuttiphon's address, date, the language of its interface (`lang` – its notifications speak it); at most 10 per account, expired ones drop out when sending. `push.lock` next to it is empty: only one process at a time changes the list | `webpush.add()`, `webpush.remove()` | state, deletable (each device signs up again by itself the next time Tuttiphon is opened on it) |
 | `push_keys.json` | key pair with which Tuttiphon identifies itself to the push services (VAPID, P-256), permissions 0600 | `webpush._keys()` on first need | secret; belongs in the backup – a new key invalidates all registered devices |
-| `eigene-cover/<playlist-id>.img` | copy of every uploaded custom playlist cover – if Navidrome recreates the playlist (seasonal rest, trash and back), the scan step uploads it again (`covers.refresh_auto()`) | `/api/cover/upload`, cleaned up by `refresh_auto()` | state; deleting = custom covers don't come back after a recreation |
+| `eigene-cover/<playlist-id>.img` (or `h-<checksum>.img` for an id with special characters) | copy of every uploaded custom playlist cover – if Navidrome recreates the playlist (seasonal rest, trash and back), the scan step uploads it again (`covers.refresh_auto()`) | `/api/cover/upload`, cleaned up by `refresh_auto()` | state; deleting = custom covers don't come back after a recreation |
 | `mixes.json` | written selection per mix | `playlists` step | state, deletable |
 | `mix_history.json` | selection of the last periods per mix (basis for “Mixes that learn”) | `playlists` step | state, deletable (learning starts over) |
 | `feedback/<account>.json` | what was learned per account: skipped and played songs from mixes | `playlists` step (`feedback.learn()`) | state, not recoverable; deleting = forget everything |
@@ -755,7 +769,7 @@ environment and in `.env` ([Keys](#keys)).
 | `night.json` | what is left of the current night analysis | night run (`night.py`) | state, deletable (then the night analysis may start once more this night) |
 | `watch.json` | state of the folder watch | scheduler | state, deletable |
 | `watch_files.json` | folders of the music folder with modification time, audio files and subfolders at the last look; written only when something changed | scheduler (`watch.check()`) | state, deletable (the next look reads everything and only takes note); not in the backup |
-| `langzeit.json` | state of [long-term maintenance](05-maintenance.md#long-term-maintenance): last pass, last compaction, usual size of the song list, vanished song IDs with date | `langzeit.run()` | state, deletable (then the 30 days for vanished songs start over) |
+| `langzeit.json` | state of [long-term maintenance](05-maintenance.md#long-term-maintenance): last pass, last compaction, usual size of the song list, vanished song IDs with date | `langzeit.run()` | state, deletable (then the periods for vanished songs start over) |
 | `seen.json` | `{"tour": [account, …], "welcome": [account, …]}` – accounts (lowercase, `""` without sign-in) that have completed the tour or the welcome assistant | `POST /api/seen` (`auth.mark_seen()`) | state, deletable (then both come back once – not on devices that remembered it in the browser, `tuttiphon-tour:<account>`/`tuttiphon-welcome:<account>`) |
 | `cache/img/`, `cache/artist_info.json` | images and artist info from Navidrome | `images.py`, cleaned up by `tasks.tidy()` | cache, deletable |
 
@@ -766,9 +780,10 @@ and `fingerprints.json` in the `analyse` step, `deezer.json` in the `deezer` ste
 starts with fresh ranks), `mix_history.json` and `feedback/<account>.json` when mixes learn, the files in
 `plays/<account>/` at the counter snapshot, `push_keys.json` (then a new key – devices sign up again), and everything read
 with `config.load_to_write()`: `push.json`, `notified.json`, `sessions.json`, `passwords.json`, `seen.json`, `mixes.json`,
-`bands.json`, `lastfm.json`, `lyrics.json`, the loudness results, the search for covers and `langzeit.json`. A damaged
-`liedtexte.db` is set aside as `liedtexte.defekt-….db` and indexed anew right away; when that finds rude songs and
-someone has kid-safe mode on, the playlists are written again (also without “apply automatically”). A file that is
+`bands.json`, `lastfm.json`, `lyrics.json`, `kidsafe.json`, the loudness results, the search for covers and
+`langzeit.json`. A damaged `liedtexte.db` is set aside as `liedtexte.defekt-….db`; when someone has kid-safe mode on, it is
+indexed anew within half a minute (`web._warm_check()`), and until that is through, the rude songs known so far keep
+counting. When it finds rude songs, the playlists are written again (also without “apply automatically”). A file that is
 only briefly not readable (NAS) is never replaced: the snapshot or step waits for the next time. New code that reads a file
 in order to write it again uses `config.load_to_write()`, which does exactly this.
 
@@ -820,8 +835,9 @@ The password of the local administrator, set in the browser – at the first sta
 seconds. Only the hash is stored (`localadmin.make_hash()`): scrypt with `n = 16384`, `r = 8`, `p = 1`, a random
 16-byte salt and 32 bytes of result, salt and hash in base64url without `=`; where Python has no scrypt
 `pbkdf2:600000:<salt>:<hash>` (PBKDF2-SHA256, 600,000 rounds). Every new password gets a new salt. Permissions `600`,
-written with `write_atomic()`; the server reads the file again only when modification time or size change (briefly
-unreadable: the last state). Deleting the file resets a forgotten password:
+written with `write_atomic()` (`ensure_dirs()` sets them again at startup); the server reads the file again only when
+modification time or size change (briefly unreadable: the last state; right after the start, when there is none yet, the
+request gets a `503` – never the setup). Deleting the file resets a forgotten password:
 on the network the server is in setup mode again within about 10 s and writes a new setup code to the log, on the PC
 without network binding sign-in is off again ([Security](07-security.md#local-administrator)).
 
@@ -836,7 +852,7 @@ a restart) – so that roles are correct even then. After a failure, the server 
 
 ```json
 { "version": 1, "lastRun": "12.10.2026 05:41", "lastFull": "01.10.2026 03:10",
-  "full": { "started": 1760240000, "total": 22400 },
+  "full": { "started": 1760240000, "total": 22400 }, "caughtUp": ["anna-lena"],
   "songs": {
     "<song-id-1>": { "r": 412345, "s": 3, "t": 1760240000, "u": { "anna-lena": 3 } },
     "<song-id-2>": { "r": null, "s": null, "t": 1760240000, "u": {} } } }
@@ -845,12 +861,14 @@ a restart) – so that roles are correct even then. After a failure, the server 
 | Field | Meaning |
 |---|---|
 | `r` | Deezer rank – or, with `src`, a rank on Deezer's scale from the number of ListenBrainz listeners; `null` = found nowhere. Near a star level it is kept on the side of the song's stars ([ranks near a level](05-maintenance.md#search-and-rank)) |
-| `s` | stars computed from it |
+| `d` | only if `r` was kept on the side of the stars: the rank as it was delivered last – “Recalculate stars now” uses it |
+| `s` | stars computed from `r` |
 | `t` | time of the check (seconds) |
 | `u` | stars Tuttiphon has set per account. A star in Navidrome that matches neither the new value nor `u` (and isn't 0) counts as set by hand and stays – except with `overwriteManual` |
 | `i` | ISRC through which the song was found (MusicBrainz → Deezer) – used directly on the next check |
 | `b` | 1 = as a top song of its band, one star more than the levels give |
 | `src` | `"lb"` = the rank comes from ListenBrainz (Deezer did not find the song or did not answer); missing = Deezer |
+| `caughtUp` | accounts that have the stars of the songs rated before – a [new account](05-maintenance.md#accounts-for-the-stars) gets them first; missing = all accounts found in `u` |
 | `full` | only while a full check (mode `full`) is running or interrupted: start and song count; afterwards the end is in `lastFull` |
 
 If `deezer.json` is missing, all songs count as new. Process and modes: [Maintenance](05-maintenance.md).
@@ -862,12 +880,12 @@ One folder `plays/<account>/` per Navidrome account (name via `slug()`, i.e. low
 | File | Content |
 |---|---|
 | `baseline.json` | `{since, at, counts}`: start of recording, last counter snapshot, play counter per song ID |
-| `<YYYY-MM-DD>.json` | `{song-id: n}`: new plays of this listening day – the day midway between the previous and this measurement (measurement at 05:30 or 07:00: the previous day; a second one in the afternoon: today); without an earlier measurement, the time minus 6 hours |
+| `<YYYY-MM-DD>.json` | `{song-id: n}`: new plays of this listening day – the middle between the previous and this measurement, minus 4 hours (`DAY_SHIFT`; measurement at 05:30 or 07:00: the previous day, also after one in the evening; a second one in the afternoon: today); without a usable time of the earlier measurement, the time these songs were played last minus 6 hours |
 | `first.json` | `{song-id: day}`: when a song was counted for the first time |
 | `moments.json` | `{"v": 1, "moments": [[song-id, played], …]}`: listening clock – for every song with new plays its last play (`played` from Navidrome, UTC) at the time of the snapshot, so a later play doesn't erase it; kept 120 days, at most 30,000 (`listenclock.record()`, [06](06-intelligence.md#listening-clock-applistenclockpy)) |
 | `hours-<YYYY>.json` | `{"v": 1, "days": [day, …], "hours": [plays per hour 0–23]}`: the time of day of the year for the year recap – once a day (`rueckblick.snapshot_all()` → `listenclock.keep_hours()`) the moments of the finished days not counted yet are added, so the hours stay when the moments go after 120 days; unreadable or damaged → counted anew from the moments there are |
-| `queue-<YYYY-MM-DD>.jsonl` | what the smart queue was given (`nextsong.note()`), one line per question while the account is listening: `{"t": Unix seconds, "id": the song asked about, "s": [[song-id, transition 0–1, taste −1…1 or null, 1 = never played], …]}` – the first five songs; permissions 0640, kept as long as the live plays ([06](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)) |
-| `live-<YYYY-MM-DD>.jsonl` | live plays from the Navidrome plugin (`listen.record()`), one event per line: `{"t": Unix seconds, "k": "start" \| "play" \| "report", "id": song-id, "pos": seconds, "dur": the song's length in seconds, "st": state, "pl": player}` – the day of `t` in local time, permissions 0640, only for accounts with a person in Tuttiphon that are not blocked; kept 120 days (`KEEP_DAYS`: older days go with the next event of the account and with the long-term maintenance, [Maintenance](05-maintenance.md#long-term-maintenance)). A broken line (cut off while writing, a damaged byte) is skipped when reading, the rest of the day counts. For an account without `baseline.json` every `play` also goes into `<YYYY-MM-DD>.json` and `first.json` (the listening day: time minus 6 hours) – with the first counter snapshot that stops ([Playlists](04-playlists.md#mixes-that-learn-appfeedbackpy)) |
+| `queue-<YYYY-MM-DD>.jsonl` | what the smart queue was given (`nextsong.note()`), one line per question of the account or while it is listening: `{"t": Unix seconds, "id": the song asked about, "s": [[song-id, transition 0–1, taste −1…1 or null, 1 = never played], …]}` – the first five songs; permissions 0640, kept as long as the live plays ([06](06-intelligence.md#for-navidrome-the-plugin-appsonicpy)) |
+| `live-<YYYY-MM-DD>.jsonl` | live plays from the Navidrome plugin (`listen.record()`), one event per line: `{"t": Unix seconds, "k": "start" \| "play" \| "report", "id": song-id, "pos": seconds, "dur": the song's length in seconds, "st": state, "pl": player}` – the day of `t` in local time, permissions 0640, only for accounts with a person in Tuttiphon that are not blocked; kept 120 days (`KEEP_DAYS`: older days go with the next event of the account – unless that would be all days before today, then the clock may be wrong – and with the long-term maintenance, [Maintenance](05-maintenance.md#long-term-maintenance)). A broken line (cut off while writing, a damaged byte) is skipped when reading, the rest of the day counts. For an account without `baseline.json` every `play` also goes into `<YYYY-MM-DD>.json` and `first.json` (the listening day: time minus 6 hours) – with the first counter snapshot that stops ([Playlists](04-playlists.md#mixes-that-learn-appfeedbackpy)) |
 
 Navidrome only knows counters, not a history – what is missing here can't be recovered. Counter snapshots are taken at
 server start, once a day from `settings.dailyAt` on and when the recap is fetched (at most every 30 minutes); only for
@@ -876,23 +894,29 @@ accounts with a password. See [Intelligence](06-intelligence.md).
 ### managed_playlists.json
 
 ```json
-{ "current": { "Auto – Kinder · Rock & Punk.nsp": "kinder-rock" }, "ever": ["Auto – Kinder · Rock & Punk.nsp"] }
+{ "current": { "Auto – Kinder · Rock & Punk.nsp": "kinder-rock" }, "ever": ["Auto – Kinder · Rock & Punk.nsp"],
+  "folder": "00_SmartPlaylists", "music": "/music", "old": {} }
 ```
 
 `current` maps each file that Tuttiphon manages after the last `playlists` step to its playlist ID; `ever`
-collects all files Tuttiphon has ever written. With this, `playlists.py` decides which files it may change or
+collects all files Tuttiphon has ever written. `folder` is the playlist folder they are in, relative to the music folder (missing in
+files of 2.6.0 and older: the current one), `music` that music folder (absolute; with it, a playlist folder that has not moved is
+recognized when the music folder setting changes), `old` the files still to be removed from a folder used before (`{folder: {file:
+playlist ID}}`). With this, `playlists.py` decides which files it may change or
 delete and which count as handmade. See [Playlists](04-playlists.md).
 
 `playlists.load_managed()` reads the file: missing → empty; no valid JSON → set aside as
 `managed_playlists.defekt-<YYYYMMDD-HHMMSS>.json` (server log “⚠ managed_playlists.json was damaged – set aside as …”)
-and empty; wrong types are coerced (`current` an object, `ever` a list, only string file names kept). A file that is
+and empty; wrong types are coerced (`current` and `old` objects, `ever` a list, only string file names kept). A file that is
 briefly not readable (`OSError`, e.g. on the NAS share) stops the run instead – an empty list would make the own files
 look foreign.
 
 ### history.jsonl
 
-One JSON line per run, appended at the end of the run (permissions `664`). `tasks.tidy()` trims the file once a day to
-the last 2000 lines.
+One JSON line per run, appended at the end of the run (permissions `664`, ASCII only). A line that was cut off (disk full,
+power failure) is skipped when reading, and the next entry starts on a line of its own. An entry that cannot be written stays in
+memory (`tasks._unsaved`, at most 100): `history()` returns it as well, and it goes into the file with the next run – only
+a restart loses it. `tasks.tidy()` trims the file once a day to the last 2000 lines.
 
 ```json
 { "start": "2026-10-12T05:30:09", "end": "2026-10-12T05:30:20", "name": "Daily refresh",
@@ -906,7 +930,7 @@ the last 2000 lines.
 to apply changes, also for the step that was running; the continuation gets its own entry named
 “… (continued)”). If a step appears twice in `steps` (folder watch: `scan` before and after `analyse`),
 `results` holds only the result of the last one. Optional: `byHand` (canceled by hand), `again` (another try follows by itself), `music` (new music from the folder watch: when its first run started). After a scan, `summary` additionally contains `selfcheck: {checked, problems}`; after `analyse`, one entry per part:
-`bands`, `lastfm`, `audio`, `ml` and possibly `assigned`. A run that the lock against other instances doesn't even let start leaves no entry.
+`bands`, `lastfm`, `audio`, `ml` and possibly `assigned`; after `deezer` its mode and counts, among them `skipped` (songs left for the next run) and `away` (because a service did not answer – another try soon helps). A run that the lock against other instances doesn't even let start leaves no entry.
 A run that was killed (power failure, `docker kill`) has a log in `logs/`, but no entry either. An
 entry may refer to a log that tidy-up has already deleted.
 
@@ -991,7 +1015,7 @@ songs concerned are then simply analyzed again. Read by `app/similar.py`
 answered (`listenbrainz`, `deezer`), the band's MusicBrainz ID and Deezer ID (`""`/`0`: none found), up to 30 tags
 `[name, 0–100]` from MusicBrainz, the similar bands `[name, 0–1]` of ListenBrainz (up to 60) with their MusicBrainz IDs
 (`ids`: `{name: ID}`, for the links to ListenBrainz) and those of Deezer (up to 20).
-An entry is fetched again after 30 days and as soon as a source turned on is missing from `src`
+An entry is fetched again after 30 days; as soon as a source turned on is missing from `src`, only that one is added
 ([Intelligence](06-intelligence.md#similar-bands-and-tags)).
 
 ### lastfm.json
@@ -1017,7 +1041,7 @@ many there were to choose from (`mixer.remember(…, albums=n)`), so the preview
 right pool; for the mixtape also `seed`, the id of the song it is built around (summary, weekly push). A smart playlist with albums of the week
 ([Playlists](04-playlists.md#new-music-in-mixes-and-playlists-appfreshpy)) has `{day, key, fresh, past}` instead: the
 Monday of the mix week, the fingerprint, the album names of this week and those of up to 8 weeks before. As long as period and fingerprint match, the mix delivers
-exactly this selection. Entries of playlists that are no longer in `config.json` drop out on the next write.
+exactly this selection – unless [most of its songs are gone](04-playlists.md#selection). Entries of playlists that are no longer in `config.json` drop out on the next write.
 Without the file, the selection is recomputed; it may then differ slightly.
 
 ### mix_history.json
@@ -1073,10 +1097,10 @@ a briefly unreadable file (`OSError`) stops writing – otherwise bands taken ou
 
 | File | Format | Meaning |
 |---|---|---|
-| `daily.json` | `{date, mode, attempt, at, result}` | day and kind (`playlists`/`alles`) of the most recently started daily refresh, which attempt of the day it was (`attempt`, 1–10), start time in Unix seconds (`at`) and – added as soon as the run is over – `result` (`ok`, or `fehler` if a step ended with `fehler` or the run was interrupted). On `fehler`, the scheduler starts a new attempt no earlier than 15 minutes after `at` (from the fourth on: an hour), until `attempt` reaches 10 ([Maintenance](05-maintenance.md#daily-refresh)). Written only once the run has actually started – if the start fails (something is already running, another instance is working), the scheduler tries again the next minute. If the file is missing, the refresh runs once more today (after `dailyAt`) |
+| `daily.json` | `{date, mode, attempt, at, result}` | day it was due and kind (`playlists`/`alles`) of the most recently started daily refresh, which attempt of the day it was (`attempt`, 1–10), start time in Unix seconds (`at`) and – added as soon as the run is over – `result` (`ok`, also when it was canceled by hand, or `fehler` if a step ended with `fehler` or the run was interrupted). On `fehler`, the scheduler starts a new attempt no earlier than 15 minutes after `at` (from the fourth on: an hour), until `attempt` reaches 10 ([Maintenance](05-maintenance.md#daily-refresh)). Written only once the run has actually started – if the start fails (something is already running, another instance is working), the scheduler tries again the next minute. If the file is missing, the refresh runs once more today (after `dailyAt`) |
 | `night.json` | `{end, left, failed}` | `end` = end of the night window (local time, `2026-12-22T05:00:00`), which identifies the night; `left` = steps of its run that are not over yet (`cover`, `deezer`, `analyse`). A step is over when it ended without an error; `failed` (`{step: [failures, time of the last one]}`) names those that get another try. Empty = this night is done ([Maintenance](05-maintenance.md#night-analysis)) |
-| `watch.json` | `{last, checked, found, lastRun, todo}` | files with a modification time (`max(ctime, mtime)`) after `last` count as new if their path isn't in `watch_files.json`; `checked` = last look. `last` only advances if there was nothing new or the run for the new files has started. `todo` = what the run for new music has not finished: `{files, steps, left, failed, tries, since, at}` – `left`/`failed` count the steps from the end ([Maintenance](05-maintenance.md#folder-watch)). Turning the watch off empties the file; turning it on starts watching from that moment |
-| `watch_files.json` | `{"v": 2, "dirs": {"Band/Album": [mtime in ns or null, ["01 Title.flac", …], [subfolders …]], …}}` (the music folder itself as `""`) | per folder, what it contained at the last look; `null` = read again next time. The known paths follow from this. Rewritten if there was nothing new or the run for the new files has started. If the file is missing, unreadable or malformed (`watch._load_files()`: `dirs` not an object of `[mtime, [files], [subfolders]]` entries), nothing counts as new at the next look – it only takes note, like the first look. This way, changed permissions or tags (new `ctime`) don't turn an old file into “new music” |
+| `watch.json` | `{last, checked, found, lastRun, todo}` | files with a modification time (`max(ctime, mtime)`) after `last` count as new if their path isn't in `watch_files.json`, in a folder that was moved here as a whole also older ones ([Maintenance](05-maintenance.md#folder-watch)); `checked` = last look. `last` only advances if there was nothing new or the run for the new files has started. `todo` = what the run for new music has not finished: `{files, steps, left, failed, tries, since, at, arrived}` – `left`/`failed` count the steps from the end, `arrived` = when files left over from an earlier run came ([Maintenance](05-maintenance.md#folder-watch)). Turning the watch off empties the file; turning it on starts watching from that moment |
+| `watch_files.json` | `{"v": 2, "dirs": {"Band/Album": [mtime in ns or null, ["01 Title.flac", …], [subfolders …]], …}}` (the music folder itself as `""`) | per folder, what it contained at the last look; `null` = read again next time. The known paths follow from this. Rewritten if there was nothing new or the run for the new files has started; ASCII only (`\uXXXX`), so that file names that are not valid UTF-8 survive too. If the file is missing, unreadable or malformed (`watch._load_files()`: `dirs` not an object of `[mtime, [files], [subfolders]]` entries), nothing counts as new at the next look – it only takes note, like the first look. This way, changed permissions or tags (new `ctime`) don't turn an old file into “new music” |
 
 ### Shared folder .tuttiphon/
 
@@ -1114,17 +1138,17 @@ Playlist covers (`pl-…`) never land on disk, only briefly in memory.
 ## logs/
 
 One log per run: `<YYYY-MM-DD_HHMMSS>_<step>-<step>….log`, e.g. `2026-10-12_053009_playlists-scan.log`.
-Every line starts with `[HH:MM:SS]`; the first names the run and its start (`▶ …`), the last the result per step
-(`■ Done. …`). Permissions `664`. `tasks.tidy()` deletes logs older than 90 days. Administrators read
-them via `/api/log` (the last 400,000 characters). A run that doesn't start because of another instance creates no
-log. A run paused to apply changes (`pause_for()`) and its continuation “… (continued)” each have
-their own file. The server log (startup, sign-ins, errors, run summaries) doesn't go to
-`logs/` but to standard output ([Operations](08-operations.md#server-log)).
+Every line starts with `[HH:MM:SS]`; the first names the run and its start (`▶ …`, the date as usual in the server
+language), the last the result per step (`■ Done. …`). Permissions `664`. `tasks.tidy()` deletes logs older than 90
+days. Administrators read them via `/api/log` (the last 400,000 characters). A run that doesn't start because of
+another instance creates no log. A run paused to apply changes (`pause_for()`) and its continuation “… (continued)”
+each have their own file. The server log (startup, sign-ins, errors, run summaries) doesn't go to `logs/` but to
+standard output ([Operations](08-operations.md#server-log)).
 
 ## backup/
 
 Before Tuttiphon overwrites or removes a file in the playlist folder that doesn't certainly belong to it,
-`playlists._backup()` copies it to `backup/<YYYY-MM-DD_HHMMSS>_<filename>` (permissions `664`):
+`playlists._backup()` copies it to `backup/<YYYY-MM-DD_HHMMSS>_<filename>` (permissions `640`):
 
 - on the first overwrite of a taken-over handmade `.nsp` – the name of the backup goes into `takeover.backup`;
 - before a taken-over playlist that is paused or in the trash is removed without Tuttiphon ever having
@@ -1141,6 +1165,8 @@ In a dry run, this is only logged (on removal, not even that). Backups are never
   conversion output ffmpeg writes into (`encode`, [Maintenance](05-maintenance.md#conversion)), the copy into an archive
   on another volume (`copy`), the cover from the file (`cover`) and the copy for the loudness tags (`tuttiphon-rg`);
   renamed or deleted at the end, only left behind after a crash.
+- In both, a long `<name>` is cut so that the whole stays within 140 bytes: file systems allow 255 bytes for a name,
+  encrypted folders (eCryptfs) 143 – otherwise a file whose own name just fits could not be written.
 - `.tuttiphon-sicherung-….zip.<pid>.<random>.tmp` in the backup folder – temporary file of `backup.create()`
   (permissions `600`); removed again if the backup fails.
-- `.schreibtest` in the data folder – probe file of `ensure_dirs()`, deleted again immediately.
+- `.schreibtest` in the data folder and in `state/` – probe file of `ensure_dirs()`, deleted again immediately.

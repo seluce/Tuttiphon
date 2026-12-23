@@ -13,7 +13,7 @@
   import { go } from '../../lib/router.svelte.js'
   import { openArtist } from '../../lib/artist.js'
   import { fmt, plural, uid, today } from '../../lib/format.js'
-  import { t } from '../../lib/i18n.svelte.js'
+  import { t, tword } from '../../lib/i18n.svelte.js'
 
   let { w, d } = $props()
 
@@ -56,9 +56,9 @@
       <div class="eyebrow">{t('Music world')}</div>
       <h1 class="flex gap-2.5 items-center"><Glyph value={w.icon} size={30} />{w.name}<HelpLink /></h1>
       <div class="hero-meta">
-        <span><b>{fmt(d.memberList.length)}</b> {d.memberList.length === 1 ? t('band') : t('bands')}</span>
-        <span><b>{fmt(d.songs)}</b> {d.songs === 1 ? t('song') : t('songs')}</span>
-        {#if d.scene}<span class="pill acc">{d.scene.name}</span>{/if}
+        <span><b>{fmt(d.memberList.length)}</b> {tword(d.memberList.length, 'band', 'bands')}</span>
+        <span><b>{fmt(d.songs)}</b> {tword(d.songs, 'song', 'songs')}</span>
+        {#if d.scene}<span class="pill acc max-w-full"><span class="ell">{d.scene.name}</span></span>{/if}
       </div>
       {#if d.scene?.description}<p class="muted small max-w-[560px]">{d.scene.description}</p>{/if}
       <div class="btns mt-2">

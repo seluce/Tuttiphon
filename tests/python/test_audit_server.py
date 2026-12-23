@@ -17,8 +17,9 @@ import unittest
 from unittest import mock
 
 from app import (auth, config, deezer, events, feedback, i18n, langzeit, lautstaerke, library, liedtext, mixer, notify, playlists,
-                 rueckblick, similar, suggest, web, webpush)
+                 rueckblick, similar, stats, suggest, web, webpush)
 from app.library import Library
+from app.navidrome import NavidromeError
 from app.rules import BuildContext
 from tests.python.factory import base_config, random_songs, song
 
@@ -348,7 +349,7 @@ class NotifyTestTest(unittest.TestCase):
         web._notify_tests.clear()
         as_user(self)
         self.sent = []
-        patcher = mock.patch.object(notify, "send", lambda topic, *a, **k: self.sent.append(topic) or True)
+        patcher = mock.patch.object(notify, "_post", lambda topic, *a, **k: self.sent.append(topic))   # None: arrived
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -489,6 +490,23 @@ class StoredPasswordTest(unittest.TestCase):
         self.assertTrue(auth.password_rejected("Jonas"))
         with mock.patch.object(auth.Navidrome, "ping", side_effect=AssertionError("asked again too soon")):
             auth.check_password_soon("Jonas", {"NAV_URL": "http://nav", config.pass_key("Jonas"): "old"})
+
+    def test_a_password_entered_in_the_settings(self):
+        """It has not been tried yet – for every account, also one without stars and the administrator's."""
+        cfg = base_config()
+        cfg["settings"]["deezer"] = {"users": ["Jonas"]}
+        save(cfg)
+        self.addCleanup(save, base_config())
+        self.addCleanup(env.reset_caches)
+        self.addCleanup(config.ENV_FILE.unlink, missing_ok=True)
+        config.save_env({"NAV_ADMIN_USER": "Root", "NAV_ADMIN_PASS": "old", config.pass_key("Anna.B"): "old"})
+        for body, renewed in (({config.pass_key("Anna.B"): "new"}, "Anna.B"), ({"NAV_ADMIN_PASS": "new"}, "Root"),
+                              ({config.pass_key("Jonas"): "new"}, "Jonas")):
+            for user in ("Anna.B", "Root", "Jonas"):
+                auth.note_password(user, False)
+            with self.subTest(renewed), mock.patch.object(web, "schedule_warm"), mock.patch.object(web.CACHE, "invalidate"):
+                web.api_env_save(body)
+                self.assertEqual([u for u in ("Anna.B", "Root", "Jonas") if not auth.password_rejected(u)], [renewed])
 
     def test_unreachable_is_not_rejected(self):
         with mock.patch.object(auth.Navidrome, "ping", side_effect=web.NavidromeError("timed out")):
@@ -656,27 +674,33 @@ class ConfigFileTest(unittest.TestCase):
         for p in config.DATA_DIR.glob("config.defekt-*.json"):
             p.unlink()
 
+    # cut off, and saved by an editor in another encoding (the letter is one byte that UTF-8 does not know)
+    DAMAGED = (b'{"version": 10, "settings": {', '{"version": 13, "settings": {"family": "Café"}}'.encode("latin-1"))
+
     def test_damaged_at_start(self):
-        config.CONFIG_FILE.write_text('{"version": 10, "settings": {', encoding="utf-8")
-        env.reset_caches()
-        with self.assertRaises(config.ConfigDamaged) as cm:
-            config.load_config()
-        self.assertIn("config.json", str(cm.exception))
-        self.assertEqual(config.CONFIG_FILE.read_text(encoding="utf-8"), '{"version": 10, "settings": {')   # untouched
-        with self.assertRaises(SystemExit):
-            web.serve("127.0.0.1", 0)
+        for damaged in self.DAMAGED:
+            with self.subTest(damaged):
+                config.CONFIG_FILE.write_bytes(damaged)
+                env.reset_caches()
+                with self.assertRaises(config.ConfigDamaged) as cm:
+                    config.load_config()
+                self.assertIn("config.json", str(cm.exception))
+                self.assertEqual(config.CONFIG_FILE.read_bytes(), damaged)   # untouched
+                with self.assertRaises(SystemExit):
+                    web.serve("127.0.0.1", 0)
 
     def test_damaged_while_running(self):
-        save(base_config())
-        good = config.load_config()
-        time.sleep(0.01)
-        config.CONFIG_FILE.write_text("[]", encoding="utf-8")
-        os.utime(config.CONFIG_FILE, ns=(time.time_ns(), time.time_ns() + 10**9))
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(config.load_config(), good)
-            self.assertEqual(config.load_config(), good)
-        self.assertEqual(out.getvalue().count("keeps working"), 1)
-        self.assertTrue(list(config.DATA_DIR.glob("config.defekt-*.json")))
+        for damaged in (b"[]", *self.DAMAGED):
+            with self.subTest(damaged):
+                save(base_config())
+                good = config.load_config()
+                config.CONFIG_FILE.write_bytes(damaged)
+                os.utime(config.CONFIG_FILE, ns=(time.time_ns(), time.time_ns() + 10**9))
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(config.load_config(), good)
+                    self.assertEqual(config.load_config(), good)
+                self.assertEqual(out.getvalue().count("keeps working"), 1)
+                self.assertIn(damaged, [p.read_bytes() for p in config.DATA_DIR.glob("config.defekt-*.json")])
 
     def test_gone_while_running(self):
         """config.json deleted or moved while running: the last good state stays – the template would have no
@@ -762,6 +786,37 @@ class SuggestionNamesTest(unittest.TestCase):
         named = {s["playlist"]["name"]: s["title"] for s in out if (s.get("playlist") or {}).get("name")}
         self.assertEqual(named["Jonas · Querbeet"], "Jonas · All Sorts")   # the name in Navidrome, the card's title
         self.assertEqual(named["Jonas · Neu dazugekommen"], "Jonas · Newly added")
+
+
+class NoPasswordTest(unittest.TestCase):
+    """Without a stored password the statistics answer with a marker – the pages offer to store one in every language."""
+
+    def answers(self, patch):
+        cfg = base_config()
+        pid = next(p["id"] for p in cfg["personen"] if p.get("user"))
+        with mock.patch.object(web, "load_config", return_value=cfg), patch, \
+                mock.patch.object(web.CACHE, "get", return_value=Library([song("s1")])):
+            for lang in i18n.LANGS:
+                for path in ("/api/stats?", "/api/rueckblick?kind=woche&"):
+                    status, _, body = request("GET", f"{path}person={pid}", headers={"X-Lang": lang})
+                    yield (lang, path), status, json.loads(body)
+
+    def test_marker(self):
+        texts = set()
+        for case, status, body in self.answers(mock.patch.object(stats, "user_password", return_value="")):
+            with self.subTest(case):
+                self.assertIn(" 400 ", status)
+                self.assertEqual(body.get("code"), "no-password")
+                texts.add(body["error"])
+        self.assertEqual(len(texts), len(i18n.LANGS))
+
+    def test_other_errors_have_none(self):
+        """Navidrome's own numbers (40: wrong user name or password) stay on the server."""
+        for error in (NavidromeError("Wrong username or password", code=40), ValueError("x")):
+            for case, status, body in self.answers(mock.patch.object(stats, "songs_for", side_effect=error)):
+                with self.subTest(case, error=str(error)):
+                    self.assertIn(" 400 ", status)
+                    self.assertEqual(list(body), ["error"])
 
 
 if __name__ == "__main__":

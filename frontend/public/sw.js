@@ -28,14 +28,17 @@ async function prune(html) {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || /^\/(api|img|live|cover)\b/.test(url.pathname) || url.pathname === BUILD) return;
+  // offline – and a reverse proxy without Tuttiphon behind it (restart, update): the last loaded interface, which starts by itself
+  const saved = () => caches.match(e.request).then((hit) => hit || caches.match("/"));
   e.respondWith(fetch(e.request).then((res) => {
+    if ([502, 503, 504].includes(res.status)) return saved().then((hit) => hit || res);
     if (res.ok && res.type === "basic") {
       const copy = res.clone();
       e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)));
       if (e.request.mode === "navigate" && /^\/(index\.html)?$/.test(url.pathname)) { const page = res.clone(); e.waitUntil(page.text().then(prune).catch(() => {})); }
     }
     return res;
-  }).catch(() => caches.match(e.request).then((hit) => hit || caches.match("/"))));
+  }).catch(saved));
 });
 self.addEventListener("push", (e) => {
   let d = {};

@@ -258,15 +258,15 @@ def learn(today=None, log=lambda *_: None):
                     item = fb.setdefault(ids[i], {"s": [], "p": 0})
                     item["p"] = item.get("p", 0) + 1
                     out["plays"] += 1
+        if changed:
+            try:   # first the marks "done": without them the same periods would be learned again with every run
+                write_atomic(HISTORY, json.dumps(data))
+            except OSError:   # e.g. the disk is full: next time
+                return {"periods": 0, "skips": 0, "plays": 0}
         for user, fb in per_user.items():
             try:
                 FEEDBACK_DIR.mkdir(parents=True, exist_ok=True)
                 write_atomic(_feedback_file(user), json.dumps(fb))
-            except OSError:
-                pass
-        if changed:
-            try:
-                write_atomic(HISTORY, json.dumps(data))
             except OSError:
                 pass
     if out["periods"]:

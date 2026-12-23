@@ -16,9 +16,15 @@ _lock = threading.Lock()
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏  ‪-‮⁦-⁩]")
 
 
+def printable(text):
+    """A file name that is not valid UTF-8 (Python keeps such bytes as lone surrogates) can neither be printed nor
+    written: “?” in their place."""
+    return str(text).encode("utf-8", "replace").decode("utf-8")
+
+
 def clean(text, keep_lines=True):
     """Text without control characters; keep_lines=False: also without line breaks and tabs."""
-    text = _CONTROL.sub("", str(text))
+    text = _CONTROL.sub("", printable(text))
     return text if keep_lines else re.sub(r"[\t\n]+", " ", text)
 
 

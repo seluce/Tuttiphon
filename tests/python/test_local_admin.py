@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import io
 import json
+import os
 import socket
 import stat
 import threading
@@ -46,6 +47,19 @@ class HashTest(unittest.TestCase):
             pbkdf2 = localadmin.make_hash("ein-gutes-passwort")
         self.assertTrue(pbkdf2.startswith("pbkdf2:"))
         self.assertTrue(localadmin.verify_hash("ein-gutes-passwort", pbkdf2))
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads everything")
+    def test_not_readable_is_never_not_set_up(self):
+        """The file belongs to another user (a backup unpacked as root): the setup would be open to everyone."""
+        localadmin.set_password("ein-gutes-passwort")
+        self.assertTrue(localadmin.configured())
+        localadmin.HASH_FILE.chmod(0)
+        with mock.patch.object(config.time, "sleep"):
+            localadmin._cache.update(key="changed")   # known from before: the last state
+            self.assertTrue(localadmin.configured())
+            localadmin._cache.update(key=None, hash="")   # right after the start
+            with self.assertRaises(OSError):
+                localadmin.configured()
 
     def test_setting_it(self):
         self.assertFalse(localadmin.configured())

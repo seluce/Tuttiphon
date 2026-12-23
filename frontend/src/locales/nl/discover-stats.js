@@ -40,6 +40,8 @@ export default {
     'Mijn profiel',
   'Show {n} hidden again':
     '{n} verborgen weer tonen',
+  'Show the hidden suggestion again':
+    'Verborgen suggestie weer tonen',
   '{n} hidden suggestion comes back by itself after six months.':
     '{n} verborgen suggestie komt na zes maanden vanzelf terug.',
   '{n} hidden suggestions come back by themselves after six months.':
@@ -120,7 +122,7 @@ export default {
     'nu',
   'Sound map':
     'Klankkaart',
-  'Every song of the library by sound – what sounds alike lies close together, the colours are the music worlds. Tap a dot to listen.':
+  'Every song of the library by sound – what sounds alike lies close together, the colors are the music worlds. Tap a dot to listen.':
     'Alle nummers van de bibliotheek op klank – wat op elkaar lijkt, ligt dicht bij elkaar, de kleuren zijn de muziekwerelden. Tik op een punt om te luisteren.',
   'The sound map could not be loaded':
     'De klankkaart kon niet worden geladen',
@@ -128,9 +130,9 @@ export default {
     'Klankkaart laden …',
   'No sound map yet':
     'Nog geen klankkaart',
-  'The sound map comes from the AI sound analysis – it appears as soon as songs are analysed.':
+  'The sound map comes from the AI sound analysis – it appears as soon as songs are analyzed.':
     'De klankkaart komt uit de AI-klankanalyse – ze verschijnt zodra er nummers geanalyseerd zijn.',
-  'The sound map appears once {needed} songs are analysed – {count} so far.':
+  'The sound map appears once {needed} songs are analyzed – {count} so far.':
     'De klankkaart verschijnt zodra {needed} nummers geanalyseerd zijn – tot nu toe {count}.',
   'The sound map is being drawn – the first time takes about a minute.':
     'De klankkaart wordt getekend – de eerste keer duurt dat ongeveer een minuut.',
@@ -216,12 +218,10 @@ export default {
     'nov',
   'Dec':
     'dec',
-  '{name}: {plays} plays from {songs} songs':
-    '{name}: {plays} keer gespeeld uit {songs} nummers',
+  '{name}: {plays} from {songs}':
+    '{name}: {plays} uit {songs}',
   'Forgotten favorites':
     'Vergeten favorieten',
-  'The vibe “Favorite songs” is missing':
-    'De sfeer “Favoriete nummers” ontbreekt',
   '“Forgotten favorites” created':
     '“Vergeten favorieten” gemaakt',
   'No plays counted yet':
@@ -258,15 +258,19 @@ export default {
     'Favoriete albums',
   'Music worlds':
     'Muziek­werelden',
-  '{name}: {plays} plays · {never} of {songs} songs never played':
-    '{name}: {plays} keer gespeeld · {never} van {songs} nummers nooit gespeeld',
+  '{name}: {plays} · {never} of {songs} songs never played':
+    '{name}: {plays} · {never} van {songs} nummers nooit gespeeld',
   'Decades':
     'Decennia',
   'Music from the {decade}: {n} plays':
     'Muziek uit de {decade}: {n} keer gespeeld',
+  'Music from the {decade}: {n} play':
+    'Muziek uit de {decade}: {n} keer gespeeld',
   'Genres':
     'Genres',
   '{name}: {n} plays':
+    '{name}: {n} keer gespeeld',
+  '{name}: {n} play':
     '{name}: {n} keer gespeeld',
   'Recently played':
     'Onlangs gespeeld',
@@ -310,8 +314,8 @@ export default {
     'Band van het jaar',
   'Most played':
     'Meest gespeeld',
-  '{plays} plays from {songs} songs':
-    '{plays} keer gespeeld uit {songs} nummers',
+  '{plays} from {songs}':
+    '{plays} uit {songs}',
   'Over the year':
     'Door het jaar heen',
   'Day by day':
@@ -644,6 +648,8 @@ export default {
     'akoestisch',
   'Saving failed: {error} – the last change was discarded.':
     'Opslaan mislukt: {error} – de laatste wijziging is verworpen.',
+  'Saving failed: {error} – discarded: {names}':
+    'Opslaan mislukt: {error} – verworpen: {names}',
   'Undone':
     'Ongedaan gemaakt',
   '{name} – done ✓':
@@ -652,6 +658,7 @@ export default {
     '{name} – niet alles is gelukt. De geschiedenis toont de details.',
   'Your changes are not in Navidrome yet – Tuttiphon tries again by itself.':
     'Je wijzigingen staan nog niet in Navidrome – Tuttiphon probeert het vanzelf opnieuw.',
+  'Your changes are not in Navidrome yet.': 'Je wijzigingen staan nog niet in Navidrome.',
   'Your changes are now in Navidrome ✓ – your music app shows them after the next sync':
     'Je wijzigingen staan nu in Navidrome ✓ – je muziek-app toont ze na de volgende synchronisatie',
   'Yes':

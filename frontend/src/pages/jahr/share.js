@@ -2,7 +2,7 @@
 // year with its picture, top bands and songs, world and decade – drawn on a canvas in the interface language. The
 // pictures come from Tuttiphon itself (/img/…), so the canvas stays readable.
 import { t, tword } from '../../lib/i18n.svelte.js'
-import { fmt, initials, gradFor } from '../../lib/format.js'
+import { fmt, plural, initials, gradFor } from '../../lib/format.js'
 
 const W = 1080
 const H = 1920
@@ -133,7 +133,7 @@ export async function yearPicture(d, title, extra = {}) {
     ctx.fillText(fit(ctx, top.name, width - 270), PAD + 260, y + 150)
     ctx.fillStyle = 'rgba(255, 255, 255, .85)'
     ctx.font = `600 38px ${family}`
-    ctx.fillText(fit(ctx, t('{plays} plays from {songs} songs', { plays: fmt(top.plays), songs: fmt(top.songs) }), width - 270), PAD + 260, y + 205)
+    ctx.fillText(fit(ctx, t('{plays} from {songs}', { plays: plural(top.plays, 'play', 'plays'), songs: plural(top.songs, 'song', 'songs') }), width - 270), PAD + 260, y + 205)
     y += 300
   }
 

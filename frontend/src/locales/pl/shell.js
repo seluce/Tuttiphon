@@ -410,30 +410,24 @@ export default {
     'Teksty',
   'Scan':
     'Skan',
-  '{n} converted':
-    'Skonwertowano: {n}',
-  '{n} lyrics found':
-    'Znalezione teksty: {n}',
-  '{n} lyrics tidied up':
-    'Uporządkowane teksty: {n}',
+  '{n} converted': { few: 'Skonwertowano: {n}', many: 'Skonwertowano: {n}' },
+  '{n} lyrics found': { few: 'Znalezione teksty: {n}', many: 'Znalezione teksty: {n}' },
+  '{n} lyrics tidied up': { few: 'Uporządkowane teksty: {n}', many: 'Uporządkowane teksty: {n}' },
   '{n} playlist written, {removed} removed':
     'Zapisano {n} playlistę, usunięto: {removed}',
   '{n} playlists written, {removed} removed': { few: 'Zapisano {n} playlisty, usunięto: {removed}', many: 'Zapisano {n} playlist, usunięto: {removed}' },
   '{n} playlist written':
     'Zapisano {n} playlistę',
   '{n} playlists written': { few: 'Zapisano {n} playlisty', many: 'Zapisano {n} playlist' },
-  '{n} adjusted in Navidrome':
-    'Dostosowano w Navidrome: {n}',
-  '{n} removed from Navidrome':
-    'Usunięto z Navidrome: {n}',
+  '{n} adjusted in Navidrome': { few: 'Dostosowano w Navidrome: {n}', many: 'Dostosowano w Navidrome: {n}' },
+  '{n} removed from Navidrome': { few: 'Usunięto z Navidrome: {n}', many: 'Usunięto z Navidrome: {n}' },
   '{n} song analyzed':
     'Przeanalizowano {n} piosenkę',
   '{n} songs analyzed': { few: 'Przeanalizowano {n} piosenki', many: 'Przeanalizowano {n} piosenek' },
   '{n} band classified':
     'Sklasyfikowano {n} zespół',
   '{n} bands classified': { few: 'Sklasyfikowano {n} zespoły', many: 'Sklasyfikowano {n} zespołów' },
-  'Stars recalculated: {n} changed':
-    'Przeliczono gwiazdki, zmienione: {n}',
+  'Stars recalculated: {n} changed': { few: 'Przeliczono gwiazdki, zmienione: {n}', many: 'Przeliczono gwiazdki, zmienione: {n}' },
   'Deezer: {found} found, {n} star set':
     'Deezer: znaleziono {found}, ustawiono {n} gwiazdkę',
   'Deezer: {found} found, {n} stars set': { few: 'Deezer: znaleziono {found}, ustawiono {n} gwiazdki', many: 'Deezer: znaleziono {found}, ustawiono {n} gwiazdek' },
@@ -649,7 +643,7 @@ export default {
   'Audio fingerprints':
     'Odciski audio',
   'Learning from mixes':
-    'Nauka z miksów',
+    'Nauka z mixów',
   'Writing playlists':
     'Zapisywanie playlist',
   'Navidrome is reading everything in':

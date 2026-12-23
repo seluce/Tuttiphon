@@ -127,10 +127,10 @@ class ReadOnceTest(unittest.TestCase):
         calls = []
         real = module.load
 
-        def slow():
+        def slow(**kw):
             calls.append(1)
             time.sleep(0.2)
-            return real()
+            return real(**kw)
         with mock.patch.object(module, "load", side_effect=slow):
             threads = [threading.Thread(target=read) for _ in range(4)]
             for t in threads:

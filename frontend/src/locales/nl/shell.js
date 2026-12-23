@@ -413,10 +413,8 @@ export default {
     'Scan',
   '{n} converted':
     '{n} geconverteerd',
-  '{n} lyrics found':
-    '{n} songteksten gevonden',
-  '{n} lyrics tidied up':
-    '{n} songteksten opgeruimd',
+  '{n} lyrics found': { one: '{n} songtekst gevonden', other: '{n} songteksten gevonden' },
+  '{n} lyrics tidied up': { one: '{n} songtekst opgeruimd', other: '{n} songteksten opgeruimd' },
   '{n} playlist written, {removed} removed':
     '{n} playlist geschreven, {removed} verwijderd',
   '{n} playlists written, {removed} removed':
@@ -646,7 +644,7 @@ export default {
   'Searching lyrics':
     'Songteksten zoeken',
   'Fetching covers':
-    'Hoezen ophalen',
+    'Covers ophalen',
   'Fetching Last.fm knowledge':
     'Last.fm-kennis ophalen',
   'Fetching similar bands': 'Vergelijkbare bands ophalen',

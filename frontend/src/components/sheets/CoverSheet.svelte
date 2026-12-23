@@ -11,7 +11,7 @@
   import { plStatus, loadPlaylists } from '../../lib/state.svelte.js'
   import { O, closeSheet, toast } from '../../lib/overlay.svelte.js'
   import { api } from '../../lib/api.js'
-  import { t, lang } from '../../lib/i18n.svelte.js'
+  import { t } from '../../lib/i18n.svelte.js'
 
   let { p, d, styles = null, ondone = undefined } = $props()
 
@@ -61,10 +61,7 @@
     status = t('Preparing the image …')
     busy = true
     try {
-      const blob = await shrink(f)
-      const res = await fetch(`/api/cover/upload?id=${encodeURIComponent(id)}`, { method: 'POST', headers: { 'X-Tuttiphon': '1', 'X-Lang': lang(), 'Content-Type': blob.type }, body: blob })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      await api(`/api/cover/upload?id=${encodeURIComponent(id)}`, { body: await shrink(f) })
       await done(t('Own image set ✓'))
     } catch (e) { status = ''; toast(e.message, { error: true }); stop(); file.value = '' }
   }
@@ -103,7 +100,7 @@
     <p class="muted small">{t('The image appears in Navidrome and – after the next sync – in the music apps. Tuttiphon renews designed covers by itself when the playlist changes – so for mixes with every new selection.')}</p>
     <div class="cover-grid">
       {#each Object.entries(styles || {}) as [k, label] (k)}
-        <button type="button" class={['cover-opt', { on: current === k, busy: busyKey === k }]} disabled={busy || loaded[k] === 'err'}
+        <button type="button" class={['cover-opt', { on: current === k, busy: busyKey === k }]} aria-pressed={current === k} disabled={busy || loaded[k] === 'err'}
           onclick={() => apply(k)}>
           <div class={['ph', { skel: !loaded[k] }]}>
             {#if loaded[k] === 'err'}

@@ -19,7 +19,7 @@
   const home = $derived(cache.home)
   const active = $derived(S.config.playlists.filter((p) => (p.status || 'aktiv') === 'aktiv').length)
   const lastScan = $derived(S.status?.navidrome?.scan?.lastScan)
-  const date = $derived(new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
+  const date = $derived(S.now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
   const opts = () => ({ dry_run: !!cache.dryRun, full_scan: !!cache.fullScan })
 
   // During a run "What happens?" is open (with progress), closed again afterwards
@@ -50,7 +50,7 @@
 
 <div class="hero grad compact">
   <div class="eyebrow">{date}</div>
-  <h1>{greeting()}<HelpLink /></h1>
+  <h1>{greeting(S.now)}<HelpLink /></h1>
   <div class="hero-meta">
     {#if home}
       <span>{plural(home.songs, 'song', 'songs')}</span>

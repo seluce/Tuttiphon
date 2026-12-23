@@ -14,6 +14,7 @@ import math
 import random
 import re
 import threading
+import time
 import weakref
 from collections import Counter, OrderedDict, defaultdict, deque
 
@@ -33,6 +34,62 @@ def _find(items, item_id):
         if item["id"] == item_id:
             return item
     raise KeyError(item_id)
+
+
+_ASCII_LOWER = {k: k + 32 for k in range(ord("A"), ord("Z") + 1)}
+
+
+def fold(text):
+    """Text as "contains" compares it: Navidrome's database ignores upper and lower case for A–Z only – “É” is not “é”."""
+    return text.lower() if text.isascii() else text.translate(_ASCII_LOWER)
+
+
+def spellings(word):
+    """The keyword as it may be written in a tag, for "contains" rules: one with accents also in lower case, in capitals and
+    with a capital first letter, of the keyword or of every word ("l’été": also “L’ÉTÉ” and “L’Été”) – fold()."""
+    if not isinstance(word, str) or word.isascii():
+        return [word]
+    out = {}
+    for x in (word, word.lower(), word.upper(), word[:1].upper() + word[1:].lower(), word.title()):
+        out.setdefault(fold(x), x)
+    return list(out.values())
+
+
+# Navidrome appends these tags in brackets in the song list …
+APPENDED = {"title": "subtitle", "album": "albumversion"}   # i18n-ignore: names of tags
+APPENDED_MAX = 200   # … at most so many of their texts for the keywords of a list, the most frequent first
+_OPENING = {")": "(", "]": "[", "}": "{", ">": "<"}
+_seen_appended = set()   # (tag, text) found appended in a song list – only for these a rule on the tag is evaluated locally
+
+
+def in_brackets(text):
+    """A subtitle or album version as Navidrome appends it: “ (Live in Paris)” – brackets of its own stay as they are."""
+    return " " + text if len(text) > 1 and _OPENING.get(text[-1]) == text[0] else f" ({text})"
+
+
+def containing(field, words, op="contains", lib=None):
+    """One rule per spelling of the keywords. lib (for an .nsp): also for keywords in what Navidrome appends to titles and
+    album names (“Song (Live in Paris)”) – its rules find that in the tag only, there by its whole text."""
+    out = [{op: {field: x}} for word in words or () for x in spellings(word)]
+    if lib is not None and out and field in APPENDED:
+        found = {}
+        for r in out:
+            found.update(lib.appended(field, r[op][field]))
+        out += [{"isNot" if op == "notContains" else "is": {APPENDED[field]: x}}
+                for x in sorted(sorted(found, key=lambda x: (-found[x], x))[:APPENDED_MAX])]
+    return out
+
+
+def is_album(lib, name):
+    """Rule for an album by its name in the song list, without its other editions – Navidrome's rules know “Album (Deluxe)” by
+    the album name alone and the version as a tag."""
+    rule, tag = {"is": {"album": name}}, APPENDED["album"]
+    if lib is None:
+        return rule
+    if others := lib.other_versions(name):
+        rule = {"all": [rule, *({"isNot": {tag: x}} for x in others)]}
+    versions = [{"all": [{"is": {"album": name[:-len(in_brackets(x))]}}, {"is": {tag: x}}]} for x in lib.versions_of(name)]
+    return {"any": [rule, *versions]} if versions else rule
 
 
 def _dedupe(items):
@@ -55,10 +112,8 @@ def welt_ids(playlist):
 def season_active(season, today=None):
     if not season:
         return False
-    md = (today or dt.date.today()).strftime("%m-%d")
-    if md == "02-29":
-        md = "02-28"   # leap day counts as the 28th – otherwise e.g. winter ("until 02-28") would end a day early
-    start, end = season
+    # leap day counts as the 28th – otherwise e.g. winter ("until 02-28") would end a day early; so does a border on it
+    start, end, md = ("02-28" if x == "02-29" else x for x in (*season, (today or dt.date.today()).strftime("%m-%d")))
     return start <= md <= end if start <= end else (md >= start or md <= end)
 
 
@@ -116,18 +171,21 @@ def scene_members(welt, ctx):
 
 def welt_artists(welt, ctx=None):
     """Manual artists + automatically recognized bands of the scene – excluded ones."""
-    out = list(welt.get("artists", []))
+    out = list(dict.fromkeys(welt.get("artists", [])))   # a double tap could store a band twice
     if welt.get("autoScene") and welt.get("scene") and ctx is not None:
         excluded = set(welt.get("excludedArtists", []))
         out += [a for a in scene_members(welt, ctx) if a not in excluded and a not in out]
     return out
 
 
+def scene_artists(welt, ctx):
+    """Every band the scene brings in by itself – those added by hand or taken out too."""
+    return scene_members(welt, ctx) if welt.get("autoScene") and welt.get("scene") else []
+
+
 def auto_artists(welt, ctx):
     manual = set(welt.get("artists", []))
-    if not (welt.get("autoScene") and welt.get("scene")):
-        return []
-    return [a for a in scene_members(welt, ctx) if a not in manual]
+    return [a for a in scene_artists(welt, ctx) if a not in manual]
 
 
 def welt_block(welt, ctx=None):
@@ -136,8 +194,7 @@ def welt_block(welt, ctx=None):
         rules += [{"is": {"artist": a}}, {"is": {"albumartist": a}}]
     # "contains" as in welt_negation(): Navidrome has no "notStartsWith" – this way exactly what the separate music
     # world takes in drops out of the all-playlists
-    rules += [{"contains": {"album": x}} for x in welt.get("albums", [])]
-    rules += [{"contains": {"genre": g}} for g in welt.get("genres", [])]
+    rules += containing("album", welt.get("albums"), lib=getattr(ctx, "lib", None)) + containing("genre", welt.get("genres"))
     return rules
 
 
@@ -148,20 +205,20 @@ def welt_negation(welt, ctx=None, keep=()):
         if a in keep:
             continue
         rules += [{"isNot": {"artist": a}}, {"isNot": {"albumartist": a}}]
-    rules += [{"notContains": {"album": x}} for x in welt.get("albums", [])]
-    rules += [{"notContains": {"genre": g}} for g in welt.get("genres", [])]
+    rules += containing("album", welt.get("albums"), "notContains", getattr(ctx, "lib", None))
+    rules += containing("genre", welt.get("genres"), "notContains")
     return rules
 
 
 # --------------------------------------------------------------------------- vibes
 
-def stil_block(stil, titles=()):
+def stil_block(stil, titles=(), lib=None):
     """The vibe's options (any): genres, artists, keywords in album and title – plus titles that belong to it
-    (vibe_titles())."""
-    return ([{"contains": {"genre": g}} for g in stil.get("genres", [])]
+    (vibe_titles()). lib: as for containing()."""
+    return (containing("genre", stil.get("genres"))
             + [{"is": {"artist": a}} for a in stil.get("artists", [])]
-            + [{"contains": {"album": k}} for k in stil.get("albums", [])]
-            + [{"contains": {"title": k}} for k in stil.get("titles", [])]
+            + containing("album", stil.get("albums"), lib=lib)
+            + containing("title", stil.get("titles"), lib=lib)
             + [{"is": {"title": t}} for t in titles])
 
 
@@ -195,7 +252,7 @@ def vibe_titles(cfg, lib):
             return hit
 
     def found(ex, fields):
-        block = [{"contains": {field: x}} for field, name in fields for x in ex.get(name) or []]
+        block = [rule for field, name in fields for rule in containing(field, ex.get(name))]
         return set(lib.ids({"any": block})) if block else set()
 
     everywhere = set().union(*(found(ex, (("album", "albums"), ("title", "titles"), ("genre", "genres")))
@@ -428,6 +485,8 @@ def describe(cfg, playlist):
         text = _s("Good morning in the sound of the mornings: {text}", text=text)
     if playlist.get("unheard"):
         text = _s("Never played yet, picked by taste: {text}", text=text)
+    if playlist.get("heard"):
+        text = _s("Songs already played or marked as favorite: {text}", text=text)
     if playlist.get("album"):
         return _s("Album of the week – one whole album never played yet, picked by taste, new every week")
     if playlist.get("episodes"):
@@ -461,12 +520,17 @@ def build_nsp(cfg, playlist, ctx=None):
         "comment": f"{MARKER}: {describe(cfg, playlist)}",
         "public": public,
     }
-    if playlist.get("rules") is not None:   # taken over unchanged
-        return {**head, playlist.get("rulesOp", "all"): playlist["rules"],
-                "sort": playlist.get("sortRaw") or SORTS.get(playlist.get("sort"), "random"),
+    if playlist.get("rules") is not None:   # taken over unchanged – only kid-safe mode adds something
+        op, own = playlist.get("rulesOp", "all"), playlist["rules"]
+        bad = clean_rules(cfg, [{op: own}], ctx) if kid_safe(cfg, playlist) else []
+        if bad:
+            op, own = "all", [{op: own}, *_grouped("all", bad)]
+        chosen = SORTS.get(playlist.get("sort"))   # in the editor – otherwise the order stays as taken over
+        return {**head, op: own,
+                "sort": chosen or playlist.get("sortRaw") or "random",
                 **({"limit": int(playlist["limit"])} if playlist.get("limit") else {}),
                 **{k: v for k, v in (playlist.get("rulesExtra") or {}).items()   # e.g. "order", "offset"
-                   if k not in ("name", "comment", "public", "all", "any", "sort", "limit")}}
+                   if k not in ("name", "comment", "public", "all", "any", "sort", "limit") and not (chosen and k == "order")}}
 
     welten = [_find(cfg["welten"], w) for w in welt_ids(playlist)]
     stil = None if playlist.get("stil", ALL) == ALL else _find(cfg["stile"], playlist["stil"])
@@ -499,17 +563,17 @@ def build_nsp(cfg, playlist, ctx=None):
 
     # WHAT
     seasonal = []
-    learned = vibe_titles(cfg, ctx.lib)
+    learned = {vibe: in_files(ctx.lib, titles) for vibe, titles in vibe_titles(cfg, ctx.lib).items()}
     if stil:
         if stil.get("kind") == "season":
             seasonal = active_season_stile(cfg, ctx.today)
-            block = [rule for s in seasonal for rule in stil_block(s, learned.get(s["id"], ()))]
+            block = [rule for s in seasonal for rule in stil_block(s, learned.get(s["id"], ()), ctx.lib)]
             if not block:   # no season active right now -> the playlist stays empty instead of "everything"
                 block = [{"is": {"title": _s("– no season active –")}}]   # matches nothing
         else:
-            block = stil_block(stil, learned.get(stil["id"], ()))
+            block = stil_block(stil, learned.get(stil["id"], ()), ctx.lib)
         if block:
-            rules.append({"any": _dedupe(block)})
+            rules.append({"any": _grouped("any", _dedupe(block))})
         rules += filter_rules(stil.get("filters") or {})
 
     # hide seasonal/topic content (Christmas, lantern songs, lullabies …) everywhere else
@@ -518,9 +582,8 @@ def build_nsp(cfg, playlist, ctx=None):
         if s["id"] in own:
             continue
         ex = s.get("excludeElsewhere") or {}
-        rules += [{"notContains": {"album": k}} for k in ex.get("albums", [])]
-        rules += [{"notContains": {"title": k}} for k in ex.get("titles", [])]
-        rules += [{"notContains": {"genre": k}} for k in ex.get("genres", [])]
+        for field in ("album", "title", "genre"):
+            rules += containing(field, ex.get(field + "s"), "notContains", ctx.lib)
         rules += [{"isNot": {"title": t}} for t in learned.get(s["id"], ())]
 
     # Dislikes of the person and the playlist – in the family mix ("What everyone likes") those of everyone involved
@@ -532,13 +595,13 @@ def build_nsp(cfg, playlist, ctx=None):
         nogo_genres += (x.get("dislikes") or {}).get("genres", [])
     for a in dict.fromkeys(nogo_artists):
         rules += [{"isNot": {"artist": a}}, {"isNot": {"albumartist": a}}]
-    rules += [{"notContains": {"genre": g}} for g in dict.fromkeys(nogo_genres)]
+    rules += containing("genre", dict.fromkeys(nogo_genres), "notContains")
 
     # clean up: live, instrumental, karaoke, too short …
     w0 = welten[0] if len(welten) == 1 else None
     titles = list(S.get("excludeTitles", [])) + [t for w in welten for t in w.get("excludeTitles", [])]
-    rules += [{"notContains": {"title": t}} for t in titles]
-    rules += [{"notContains": {"album": a}} for w in welten for a in w.get("excludeAlbums", [])]
+    rules += containing("title", titles, "notContains", ctx.lib)
+    rules += [rule for w in welten for rule in containing("album", w.get("excludeAlbums"), "notContains", ctx.lib)]
     min_duration = playlist.get("minDuration")
     if min_duration is None:
         min_duration = w0.get("minDuration") if w0 and w0.get("minDuration") is not None else S.get("minDuration")
@@ -555,9 +618,12 @@ def build_nsp(cfg, playlist, ctx=None):
     if min_rating > 0:
         from . import fresh
         new = fresh.albums(cfg, playlist, ctx, rules, min_rating)   # every week a few albums with songs never played
-        rules.append({"any": [{"gt": {"rating": min_rating - 1}}, {"is": {"loved": True}}] + ([fresh.rule(new)] if new else [])})
+        rules.append({"any": [{"gt": {"rating": min_rating - 1}}, {"is": {"loved": True}},
+                              *([fresh.rule(new, ctx.lib)] if new else [])]})
     if playlist.get("notPlayedDays"):
         rules.append({"notInTheLast": {"lastplayed": int(playlist["notPlayedDays"])}})
+    if playlist.get("heard"):   # "Forgotten favorites": songs the account knows – not every song with many stars
+        rules.append({"any": [{"gt": {"playcount": 0}}, {"is": {"loved": True}}]})
 
     desc = describe(cfg, playlist)
     if seasonal:
@@ -568,8 +634,41 @@ def build_nsp(cfg, playlist, ctx=None):
     rules.append({"is": {"missing": False}})
     if any(x.get("clean") for x in [person or {}] + together):
         rules += clean_rules(cfg, rules, ctx)
-    return {**head, "all": _dedupe(rules), "sort": SORTS.get(playlist.get("sort"), "random"),
+    return {**head, "all": _grouped("all", _dedupe(rules)), "sort": SORTS.get(playlist.get("sort"), "random"),
             "limit": int(playlist.get("limit") or S.get("limit") or 100)}
+
+
+GROUP = 400   # rules on titles from this many on in groups
+
+
+def _grouped(op, rules):
+    """Navidrome turns a list of rules into one chain of conditions, and its database takes at most 1000 of them in a chain
+    – with more, the playlist stays empty. Many single titles (kid-safe mode, learned titles) therefore go into groups at
+    the end, with the same meaning."""
+    parts = [], []
+    for r in rules:
+        (kind, arg), = r.items()
+        parts[kind in ("is", "isNot") and list(arg) == ["title"]].append(r)
+    others, titles = parts
+    if len(titles) <= GROUP:
+        return rules
+    return others + [{op: titles[i:i + GROUP]} for i in range(0, len(titles), GROUP)]
+
+
+def _title_alone(lib, title):
+    """In the song list Navidrome appends a subtitle to the title (“Song (Album Version)”, “Song [Live]”), but its rules
+    compare the title alone. -> the titles alone behind this title (none: it has no subtitle)"""
+    if lib is None or not title.endswith((")", "]", "}", ">")):
+        return set()
+    known = lib.plain_titles()
+    if known is None:   # Navidrome does not say right now which ones have a subtitle: rather one title too many
+        return {re.sub(r"(?<=\S)\s*(?:\([^()]*\)|\[[^][]*\]|\{[^{}]*\}|<[^<>]*>)$", "", title)}
+    return known.get(title, set())
+
+
+def in_files(lib, titles):
+    """Titles for rules in an .nsp: those of songs with a subtitle also alone (_title_alone()). -> sorted titles"""
+    return sorted(set(titles).union(*(_title_alone(lib, t) for t in titles)))
 
 
 def kid_safe(cfg, playlist):
@@ -577,13 +676,37 @@ def kid_safe(cfg, playlist):
     return any(x.get("clean") for x in [person_of(cfg, playlist) or {}] + together_of(cfg, playlist))
 
 
+def _explicit(cfg):
+    """-> (IDs of the songs with explicit lyrics (liedtext.py), IDs of the songs allowed by hand)"""
+    from . import liedtext
+    allow = frozenset((cfg["settings"].get("kinderschutz") or {}).get("allow", []))
+    return liedtext.derb(allow), allow
+
+
+def _taken_out(found, allow):
+    return lambda s: s["id"] in found or (s.get("explicitStatus") in ("explicit", "e") and s["id"] not in allow)
+
+
 def rude(cfg):
     """-> function song -> does kid-safe mode take it out? Recognized by the lyrics (liedtext.py) or marked "explicit"
     in the file – not the songs allowed by hand."""
-    from . import liedtext
-    allow = set((cfg["settings"].get("kinderschutz") or {}).get("allow", []))
-    found = liedtext.derb(allow)
-    return lambda s: s["id"] in found or (s.get("explicitStatus") in ("explicit", "e") and s["id"] not in allow)
+    return _taken_out(*_explicit(cfg))
+
+
+def _rude_songs(cfg, lib):
+    """Index of every song kid-safe mode takes out (rude()). Looked for once per song list, until other songs are explicit
+    or allowed: the rules of every playlist and suggestion need these few hundred among all songs."""
+    key, (known, found) = _explicit(cfg), lib._shared.rude
+    if known != key:
+        bad = _taken_out(*key)
+        found = [i for i, s in enumerate(lib.songs) if bad(s)]
+        lib._shared.rude = key, found
+    return found
+
+
+def blocked(cfg, lib):
+    """IDs of all songs of the library kid-safe mode takes out."""
+    return {lib.songs[i]["id"] for i in _rude_songs(cfg, lib)}
 
 
 def clean_rules(cfg, rules, ctx):
@@ -591,14 +714,18 @@ def clean_rules(cfg, rules, ctx):
     because Navidrome evaluates smart playlists itself and does not know the lyrics detection."""
     if ctx is None or ctx.lib is None:
         return []
-    bad = rude(cfg)
     lib = ctx.lib
 
     # Pool without rules on stars, favorites and plays – Navidrome evaluates those with the person's account, here the
     # song list of another account would be used (an explicit favorite song of the child would otherwise slip through)
-    pool = lib.match({"all": _account_free(rules)})
-    titles = sorted({lib.songs[i].get("title") for i in pool if bad(lib.songs[i]) and lib.songs[i].get("title")})
-    return [{"isNot": {"title": t}} for t in titles]
+    try:
+        pool = lib.match({"all": _account_free(rules)})
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):   # taken over: only Navidrome can evaluate them
+        pool = range(len(lib.songs))
+    # … and the songs with a subtitle, whatever the rules say about it: they need not name every subtitle (containing())
+    titles = {title for i in _rude_songs(cfg, lib)
+              if (title := lib.songs[i].get("title")) and (i in pool or _title_alone(lib, title))}
+    return [{"isNot": {"title": t}} for t in in_files(lib, titles)]
 
 
 ACCOUNT_FIELDS = {"rating", "loved", "playcount", "lastplayed", "dateloved", "daterated"}
@@ -617,11 +744,25 @@ def _account_free(rules):
             inner = _account_free(arg)
             if inner and len(inner) == len(arg):
                 out.append({"any": inner})
-        elif isinstance(arg, dict) and set(arg) & ACCOUNT_FIELDS:
+        elif isinstance(arg, dict) and {f.lower() for f in arg} & ACCOUNT_FIELDS:   # handmade ones: “playCount”
             continue
         else:
             out.append(r)
     return out
+
+
+def needs_account(rule):
+    """Do the rules (an .nsp or a part of it) select by what an account has played or marked as a favorite? The shared song
+    list has nobody's: evaluated on it they are wrong, not just approximate as with the stars (the average there).
+    An OR with an option that needs neither (“3 stars or favorite”) is approximate."""
+    if not isinstance(rule, dict):
+        return False
+    if "all" in rule:
+        return any(needs_account(r) for r in rule["all"])
+    if "any" in rule:
+        return bool(rule["any"]) and all(needs_account(r) for r in rule["any"])
+    return any(isinstance(arg, dict) and {f.lower() for f in arg} & (ACCOUNT_FIELDS - {"rating", "daterated"})
+               for arg in rule.values())
 
 
 def hits_threshold(cfg, rules, ctx, floor=0):
@@ -708,7 +849,7 @@ def _scan(test, values):
 # Fields whose values do not depend on the account (and not on Navidrome's file paths): song lists with the same songs
 # in the same order share what is computed from them (_Shared)
 SHARED_FIELDS = frozenset({"artist", "albumartist", "genre", "album", "title", "year", "duration", "dateadded",
-                           "missing"})
+                           "missing", *APPENDED.values()})
 TEXT_OPS = ("contains", "notContains", "startsWith", "endsWith")
 _shared_ids = itertools.count(1)
 # keys of shared caches whose song lists are gone: caches of other modules drop their entries for them (ml.gone()) –
@@ -725,8 +866,9 @@ class _Shared:
         self.key = next(_shared_ids)   # for caches of other modules (ml.songs_key)
         if keyed:   # only remembers the number (no lock: may run in the middle of anything, during garbage collection)
             weakref.finalize(self, RELEASED.append, self.key)
-        self.bits, self.values, self.groups, self.lowered, self.present = {}, {}, {}, {}, {}
-        self.artist_index = None
+        self.bits, self.values, self.groups, self.lowered, self.present, self.endings = {}, {}, {}, {}, {}, {}
+        self.artist_index = self.band_names = self.search_titles = None   # band_names: classify._band_names()
+        self.rude = None, ()   # _rude_songs(): what counts as explicit, index of these songs
 
 
 class Library:
@@ -748,7 +890,10 @@ class Library:
         self.user = user
         self._cache = {}       # rule results of fields that depend on the account or the file paths
         self._own = _Shared()  # values, index … of these fields
+        self._plain, self._plain_titles, self._plain_failed = {}, None, 0.0   # titles without subtitles (plain_titles())
         self._shared = _Shared(keyed=True)
+        self.added = None   # what Navidrome appends in the song list (library.added_texts()) – None: not known
+        self._appended = {}   # keyword -> appended()
 
     def share_with(self, other):
         """Use the account-independent caches of another song list with the same songs in the same order (the caller
@@ -771,6 +916,13 @@ class Library:
                     idx[scenes.norm(a["name"])].add(a["name"])
             shared.artist_index = dict(idx)
         return shared.artist_index
+
+    def search_titles(self):
+        """The title of every song as the search compares it (scenes.searchable())."""
+        shared = self._shared
+        if shared.search_titles is None:
+            shared.search_titles = [scenes.searchable(s.get("title")) for s in self.songs]
+        return shared.search_titles
 
     def field_values(self, field):
         return self._field(field)
@@ -836,7 +988,7 @@ class Library:
         return out
 
     def _lowered(self, field):
-        """Lowercased text of a field -> song number(s), for contains & co. (songs without a value are missing)."""
+        """Text of a field (fold()) -> song number(s), for contains & co. (songs without a value are missing)."""
         store = self._store(field)
         if field in store.lowered:
             return store.lowered[field]
@@ -845,11 +997,11 @@ class Library:
         if field in MULTI_FIELDS:
             for i, v in enumerate(values):
                 for x in v:
-                    _add(out, x.lower(), i)
+                    _add(out, fold(x), i)
         else:
             for i, v in enumerate(values):
                 if v is not None:
-                    _add(out, (v if v.__class__ is str else str(v)).lower(), i)
+                    _add(out, fold(v if v.__class__ is str else str(v)), i)
         store.lowered[field] = out
         return out
 
@@ -861,6 +1013,55 @@ class Library:
             store.present[field] = ((1 << len(values)) - 1) ^ _mask([[i for i, v in enumerate(values) if v is None]],
                                                                       len(values))
         return store.present[field]
+
+    def _endings(self, field):
+        """“ (Live in Paris)” -> number(s) of the songs whose title or album name ends with these brackets."""
+        store = self._shared.endings
+        if field not in store:
+            out = {}
+            for i, text in enumerate(self._field(field)):
+                bracket = _OPENING.get(text[-1:]) if isinstance(text, str) else None
+                at = text.find(" " + bracket) if bracket else -1
+                while at > 0:
+                    _add(out, text[at:], i)
+                    at = text.find(" " + bracket, at + 1)
+            store[field] = out
+        return store[field]
+
+    def _added(self, field, ending):
+        """The texts the tag behind such an ending may have (“Live” or “(Live)”) – none: it belongs to the name itself."""
+        known = (self.added or {}).get(APPENDED[field]) or ()
+        out = [x for x in (ending[1:], ending[2:-1]) if x.lower() in known and in_brackets(x) == ending]
+        _seen_appended.update((APPENDED[field], x) for x in out)
+        return out
+
+    def appended(self, field, word):
+        """{subtitle or album version: number of songs} – those that contain the keyword as Navidrome appends them."""
+        key = field, fold(word)
+        if key not in self._appended:
+            out = {}
+            for ending, idx in self._endings(field).items() if (self.added or {}).get(APPENDED[field]) else ():
+                if key[1] in fold(ending):
+                    out.update(dict.fromkeys(self._added(field, ending), 1 if idx.__class__ is int else len(idx)))
+            self._appended[key] = out
+        return self._appended[key]
+
+    def versions_of(self, album):
+        """The texts the version may have that Navidrome has appended to an album name – none: it has no version."""
+        bracket = _OPENING.get(album[-1:])
+        at = album.find(" " + bracket) if bracket else -1
+        while at > 0:
+            if out := self._added("album", album[at:]):
+                return out
+            at = album.find(" " + bracket, at + 1)
+        return []
+
+    def other_versions(self, album):
+        """The versions of the other albums with this name: “Deluxe” for “Album” when “Album (Deluxe)” is there, too."""
+        if not (self.added or {}).get(APPENDED["album"]):
+            return []
+        return sorted({x for name in self._groups("album") if isinstance(name, str) and name.startswith(album + " ")
+                       for x in self._added("album", name[len(album):])})
 
     def ids(self, rule):
         """Indices of the songs a rule matches."""
@@ -906,13 +1107,18 @@ class Library:
     def _leaf(self, op, field, value):
         """Bit mask of one rule part – from the value index where possible, otherwise song by song (_scan). Both give
         exactly the same result as the predicate applied to every song."""
+        if op in ("is", "isNot") and isinstance(value, str) and (field, value) in _seen_appended:
+            name = next(k for k, v in APPENDED.items() if v == field)   # the song list has it at the end of this field
+            idx = self._endings(name).get(in_brackets(value))
+            bits = _mask([] if idx is None else [idx], len(self.songs))
+            return bits if op == "is" else ((1 << len(self.songs)) - 1) & ~bits
         test = self._predicate(op, field, value)   # unknown operator: error before the field is looked at
         values = self._field(field)
         n = len(values)
         full = (1 << n) - 1
         multi = field in MULTI_FIELDS
         if op in TEXT_OPS and isinstance(value, str):
-            low = value.lower()
+            low = fold(value)
             items = self._lowered(field).items()
             if op == "startsWith":
                 hit = [idx for text, idx in items if text.startswith(low)]
@@ -953,12 +1159,12 @@ class Library:
 
     def _predicate(self, op, field, value):
         multi = field in MULTI_FIELDS
-        low = value.lower() if isinstance(value, str) else value
+        low = fold(value) if isinstance(value, str) else value
 
         def strings(v):
             if multi:
-                return [x.lower() for x in v]
-            return None if v is None else [str(v).lower()]
+                return [fold(x) for x in v]
+            return None if v is None else [fold(str(v))]
 
         if op in ("contains", "notContains", "startsWith", "endsWith"):
             check = {"contains": lambda x: low in x, "notContains": lambda x: low in x,
@@ -968,6 +1174,9 @@ class Library:
                 return lambda v: (strings(v) is not None) and not any(check(x) for x in strings(v))
             return lambda v: strings(v) is not None and any(check(x) for x in strings(v))
         if op in ("is", "isNot"):
+            if field in ("year", "duration") and isinstance(value, str):   # a number for Navidrome's database: as for “gt”
+                raise TypeError(field)
+
             def eq(v):
                 if multi:
                     return any(x == value for x in v)
@@ -1047,22 +1256,41 @@ class Library:
 
     def real_path(self, idx):
         """Real file path of a song (for .m3u). Loaded once when first needed
-        (if loading fails, it is tried again next time)."""
+        (if loading fails, it is tried again next time). Converted since the last scan: the new file."""
+        from .opus import moved_to
         self._load_paths()
-        return self._real_paths.get(self.songs[idx]["id"])
+        return moved_to(self._real_paths.get(self.songs[idx]["id"]))
 
     def _load_paths(self):
         if getattr(self, "_real_paths", None) is None:
             loader = getattr(self, "path_loader", None)
             data = loader() if loader else {}
-            paths, self._embedded = data if isinstance(data, tuple) else (data, set())
-            self._real_paths = paths   # last: it says that both are there
+            paths, self._embedded, *more = data if isinstance(data, tuple) else (data, set())
+            self._plain = more[0] if more else {}
+            self._real_paths = paths   # last: it says that all are there
 
     def embedded_lyrics(self):
         """Songs with lyrics embedded in the file (Navidrome already shows them): song ID -> text
         (or only the IDs if the loader returns no texts)."""
         self._load_paths()
         return self._embedded
+
+    def plain_titles(self):
+        """Title with its subtitle, as in the song list -> the titles alone, for songs with a subtitle in the file
+        (library.real_paths()). None: Navidrome cannot be asked right now (not tried again for a minute)."""
+        if self._plain_titles is None and not 0 <= time.time() - self._plain_failed < 60:
+            try:
+                self._load_paths()
+            except RuntimeError:
+                self._plain_failed = time.time()
+                return None
+            out = defaultdict(set)
+            for s in self.songs if self._plain else ():
+                plain = self._plain.get(s["id"])
+                if plain and plain != s.get("title"):
+                    out[s.get("title")].add(plain)
+            self._plain_titles = out
+        return self._plain_titles
 
     def index_of(self):
         """Song ID -> index in self.songs."""
@@ -1097,26 +1325,118 @@ class Library:
             "cover": f"al-{s.get('albumId')}" if self.has_art(s.get("albumId")) else None,
             "duration": s.get("duration"),
             "genres": [g["name"] for g in s.get("genres") or []],
-            "rating": s.get("userRating") or (None if self.ratings_exact else s.get("averageRating")),
+            # the shared list: everyone's average, never the stars of the account it is read with
+            "rating": (s.get("userRating") if self.ratings_exact else s.get("averageRating")) or None,
         }
+
+
+def matches(lib, playlist, nsp):
+    """The songs of a playlist (Library.match()) – None for rules taken over unchanged that only Navidrome can evaluate (a
+    field or operator Library does not know, a number written as text). Any other playlist that fails is broken."""
+    try:
+        return lib.match(nsp)
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+        if playlist.get("rules") is None:
+            raise
+        return None
+
+
+def owner_matches(cfg, lib, playlist, nsp):
+    """matches() as places in the shared list, but rules on plays and favorites (needs_account()) as the owner has them: from
+    the account's own song list. While that is not known, the shared one decides: as if the account had played and marked
+    nothing – None where a rule needs just that (favorites)."""
+    if not needs_account(nsp):
+        return matches(lib, playlist, nsp)
+    from .mixer import owner_lib
+    own = owner_lib(cfg, playlist, lib)
+    if own is None or not own.user:
+        ids = matches(lib, playlist, nsp)
+        asks = ids is not None and not ids and any(needs_account(r) and not lib.ids(r) for r in nsp.get("all") or [nsp])
+        return None if asks else ids
+    ids = matches(own, playlist, nsp)
+    if ids is None or own is lib:
+        return ids
+    index = lib.index_of()
+    return frozenset(index[sid] for i in ids if (sid := own.songs[i]["id"]) in index)
+
+
+def owner_count(cfg, lib, playlist, nsp):
+    """How many songs a playlist has for its owner: rules on plays and favorites (needs_account()) are counted on the
+    account's own song list – None while that is not known. Others on the shared list with its average stars; if that
+    gives only a few, the owner's own stars and favorites decide where they are known."""
+    from .mixer import owner_lib
+
+    def n(lib):
+        ids = matches(lib, playlist, nsp)
+        return None if ids is None else len(apply_sound(cfg, lib, playlist, ids))
+    account = needs_account(nsp)
+    shared = None if account else n(lib)
+    if not account and (shared is None or shared >= FEW):
+        return shared
+    own = owner_lib(cfg, playlist, lib)
+    return shared if own is None else n(own)
+
+
+def _moves(rule):
+    """Can a song that fits this rule stop fitting by itself (it is played, time passes)?"""
+    if not isinstance(rule, dict):
+        return False
+    for op, arg in rule.items():
+        if op in ("all", "any"):
+            if any(map(_moves, arg if isinstance(arg, list) else ())):
+                return True
+        elif isinstance(arg, dict) and arg and (op in ("inTheLast", "notInTheLast")
+                                                or {f.lower() for f in arg} & {"lastplayed", "playcount"}):
+            return True
+    return False
+
+
+def moving(cfg, playlist):
+    """Do songs leave this playlist by themselves – as soon as they are played (“not heard for 90 days”, “never played”) or
+    some time after they were added (“newly added”)? What is in it now then says neither whether it is listened to
+    (suggest.unused_playlists()) nor whether its selection is too narrow (too_few())."""
+    if playlist.get("rules") is not None:   # taken over unchanged
+        return _moves({"all": playlist["rules"]})
+    filters = (next((s for s in cfg["stile"] if s["id"] == playlist.get("stil")), None) or {}).get("filters") or {}
+    return bool(playlist.get("fav") or playlist.get("notPlayedDays")
+                or any(filters.get(k) for k in ("notPlayedDays", "neverPlayed", "addedDays")))
+
+
+FEW = 15   # from this many songs on a playlist is worth it
+SMALL_FORMATS = ("album", "mixtape", "episodes", "review")   # these may be small
+
+
+def too_few(cfg, playlist, n, today=None):
+    """Are n songs so few that a looser selection would help (“To review”, playlist page, editor)? Not for the formats that
+    are small by design, not where songs come and go by themselves (moving()) and not out of season: a resting playlist,
+    “Right for the season” between the seasons."""
+    if (n is None or n >= FEW or any(playlist.get(k) for k in SMALL_FORMATS) or moving(cfg, playlist)
+            or resting(cfg, playlist, today)):
+        return False
+    stil = next((s for s in cfg["stile"] if s["id"] == playlist.get("stil")), None) or {}
+    return stil.get("kind") != "season" or bool(active_season_stile(cfg, today))
 
 
 def preview(cfg, lib, playlist, sample=15, today=None):
     ctx = BuildContext(lib, today)
     nsp = build_nsp(cfg, playlist, ctx)
-    ids = lib.match(nsp)
     if is_mix(playlist):   # mix: show exactly today's selection
         from .mixer import pick
         order, pool = pick(cfg, lib, playlist, nsp, today)
         chosen = frozenset(order)
         return {"name": nsp["name"], "count": len(order), "pool": pool, "limit": len(order), "nsp": nsp, "mix": True,
+                "few": too_few(cfg, playlist, pool, today),
                 "topArtists": lib.artist_rows(chosen, 12), "artistCount": len({lib._main_artist(lib.songs[i]) for i in chosen}),
                 "covers": lib.covers(chosen), "color": lib.main_color(chosen),
                 "sample": _with_sound(lib, order if sample >= 25 else order[:sample]), "summary": summary(cfg, playlist, ctx)}
     from . import fresh
-    ids = apply_sound(cfg, lib, playlist, ids)
+    ids = owner_matches(cfg, lib, playlist, nsp)
+    count = None if ids is None else len(ids := apply_sound(cfg, lib, playlist, ids))
+    ids = ids or frozenset()
+    own = None if count is None else owner_count(cfg, lib, playlist, nsp)
     picks = random.sample(sorted(ids), min(sample, len(ids)))
-    return {"name": nsp["name"], "count": len(ids), "limit": nsp.get("limit"), "nsp": nsp,
+    return {"name": nsp["name"], "count": count, "ownerCount": own, "few": too_few(cfg, playlist, own, today),
+            "limit": nsp.get("limit"), "nsp": nsp,
             "canGrow": fresh.can_grow(cfg, playlist),   # the editor offers the switch "Add something new every week"
             "topArtists": lib.artist_rows(ids, 12), "artistCount": len({lib._main_artist(lib.songs[i]) for i in ids}),
             "covers": lib.covers(ids), "color": lib.main_color(ids), "sample": _with_sound(lib, picks),
@@ -1159,7 +1479,8 @@ def inherited_min_rating(cfg, playlist):
 def summary(cfg, playlist, ctx=None):
     """The rules of a playlist in everyday language (for the detail view)."""
     if playlist.get("rules") is not None:
-        return [_("Custom rules, taken over unchanged from the handmade .nsp file.")]
+        return [_("Custom rules, taken over unchanged from the handmade .nsp file.")] + (
+            [_("Kid-safe mode: songs with explicit lyrics stay out")] if kid_safe(cfg, playlist) else [])
     from . import fresh
     S = cfg["settings"]
     lines = []
@@ -1220,6 +1541,10 @@ def summary(cfg, playlist, ctx=None):
                        "morning come more often"))
     if playlist.get("unheard"):
         lines.append(_("Only songs this account has never played – what sounds like its taste comes much more often"))
+    if playlist.get("heard"):
+        lines.append(_("Only songs this account has played before or marked as favorite"))
+    if playlist.get("notPlayedDays"):
+        lines.append(_n(int(playlist["notPlayedDays"]), "Not played for {n} day", "Not played for {n} days"))
     snd = sound_of(cfg, playlist)
     if snd:
         from .audio import MOODS
@@ -1434,7 +1759,9 @@ def _sound_matches(lib, snd):
 
 
 def count(cfg, lib, playlist, ctx):
-    return len(apply_sound(cfg, lib, playlist, lib.match(build_nsp(cfg, playlist, ctx))))
+    """How many songs a playlist has – None: not known (owner_matches())."""
+    ids = owner_matches(cfg, lib, playlist, build_nsp(cfg, playlist, ctx))
+    return None if ids is None else len(apply_sound(cfg, lib, playlist, ids))
 
 
 def matrix(cfg, lib, today=None):
@@ -1540,6 +1867,4 @@ def library_index(songs):
         "songs": len(songs),
         "suffix": dict(suffix),
         "mp3Albums": mp3_albums,
-        "loved": sum(1 for s in songs if s.get("starred")),
-        "played": sum(1 for s in songs if s.get("playCount")),
     }

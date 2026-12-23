@@ -32,6 +32,7 @@
   import { go } from '../../lib/router.svelte.js'
   import { passwordModal } from '../../lib/account.js'
   import { genreSuggestions } from '../../lib/richtungen.js'
+  import { fixTogether } from '../../lib/playlist.js'
   import { users, pwOk, takenAccounts, dropStars } from './shared.js'
   import Switch from '../../components/Switch.svelte'
   import { api } from '../../lib/api.js'
@@ -90,19 +91,12 @@
         : t('The Navidrome account “{account}” stays – you can remove it in Navidrome.', { account: p.user }))
       : n ? tn(n, 'Their {n} playlist is deleted too.', 'Their {n} playlists are deleted too.') : t('This person has no playlists.')
     if (!await confirmDialog(t('Delete {name}?', { name: p.name }), text, t('Delete'), true)) return
+    const { id, name, user } = p   // p goes with the person
     snapshot()
-    S.config.playlists = S.config.playlists.filter((x) => x.person !== p.id)   // their playlists go too
-    S.config.playlists.forEach((x) => {
-      if (Array.isArray(x.together) && x.together.includes(p.id)) {   // family mix: without this person
-        x.together = x.together.filter((id) => id !== p.id)
-        if (x.together.length < 2) delete x.together
-        if (!x.together && !x.fav && !x.review && !x.radio && !x.examples && !(x.mix?.flavor === 'geschmack')
-          && (!x.welt || x.welt === '*') && (x.stil || '*') === '*') x.mix = { ...x.mix, flavor: 'geschmack' }
-      }
-    })
-    const name = p.name
-    dropStars(S.config.settings.deezer, p.user)   // Deezer no longer rates the account – it may be deleted in Navidrome next
-    S.config.personen = S.config.personen.filter((x) => x !== p)
+    S.config.playlists = S.config.playlists.filter((x) => x.person !== id)   // their playlists go too
+    S.config.personen = S.config.personen.filter((x) => x.id !== id)
+    S.config.playlists.forEach((x) => { if (x.together?.includes(id)) fixTogether(x) })   // “What everyone likes”: without this person
+    dropStars(S.config.settings.deezer, user)   // Deezer no longer rates the account – it may be deleted in Navidrome next
     changed()
     toast(t('{name} deleted', { name }), { undo: true })
     go('#/personen')
@@ -204,7 +198,7 @@
           ? t('You get news from your favorite bands, what is new for you each Monday and your monthly recap as a notification – on every device where you turn it on.')
           : t('{name} gets news from their favorite bands, what is new for them each Monday and their monthly recap as a notification – on the devices they turn on in their profile.', { name: p.name })}</p>
         {#if own}<PushDevice />{/if}
-        <details class="small" open={!!p.push}>
+        <details class="small" {@attach (el) => { if (p.push) el.open = true }}>
           <summary class="muted cursor-pointer">{own ? t('Or via the ntfy app') : t('Via the ntfy app')}</summary>
           <div class="grid gap-2 mt-2">
             <p class="muted">{t('Subscribe to the topic in the ntfy app, server: {server}.', { server: S.config.settings.notify.server || 'https://ntfy.sh' })}</p>

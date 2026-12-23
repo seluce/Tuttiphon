@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 
-from . import lastfm, progress
+from . import lastfm, outage, progress
 from .config import STATE_DIR, load_env, load_to_write, read_text, write_atomic
 from .i18n import _s, _sn
 from .version import VERSION
@@ -45,6 +45,7 @@ LB_WEIGHT = 0.8     # ListenBrainz counts a little less: its lists lean towards 
 DZ_STEP = 0.04      # Deezer gives an order without values: the first 1.0, each further one 0.04 less (at least 0.2)
 MAX_TAGS, MAX_SIMILAR = 30, 60
 GIVE_UP = 5         # this many failures in a row: the source is left out for the rest of the run
+HANGS = 60          # … or one that took so many seconds, if the run has a time limit – the other source needs it, too
 _MBID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 _lock = threading.Lock()
@@ -108,11 +109,12 @@ def _get(url, pace, attempts=3):
 
 
 def _key(name):
-    """Comparable form of a band name: lower case, no diacritics, no punctuation, no leading "the", "&" = "and"."""
+    """Comparable form of a band name: lower case, no diacritics, no punctuation, no leading "the", "&" = "and". One of
+    nothing but signs ("!!!") keeps them."""
     s = unicodedata.normalize("NFKD", (name or "").casefold())
     s = "".join(c for c in s if not unicodedata.combining(c)).replace("&", " and ")
     s = re.sub(r"^\s*the\s+", "", s)   # i18n-ignore: data
-    return re.sub(r"[\W_]+", "", s)
+    return re.sub(r"[\W_]+", "", s) or "".join(s.split())
 
 
 # ---------------------------------------------------------------------------- the sources
@@ -228,10 +230,12 @@ def load():
 
 
 def save(data):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(STATE_FILE, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 def stamp():
@@ -294,7 +298,8 @@ def sources(an):
 
 def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids=None):
     """Fetch the bands that are missing, expired or still lack a source turned on. use: the sources (sources()),
-    budget in minutes (0/None = no limit), ids: band -> MusicBrainz ID (default: Navidrome's)."""
+    budget in minutes (0/None = no limit), ids: band -> MusicBrainz ID (default: Navidrome's).
+    -> {"artists": fetched, "later": still due – no time left, or no source answered} – "problem": not saved, why"""
     with _lock:
         data = load_to_write(STATE_FILE, {})
     if not isinstance(data.get("artists"), dict):
@@ -307,7 +312,8 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
         a = arts.get(name)
         return everything or not a or now - a.get("t", 0) > TTL or not set(want) <= set(a.get("src") or [])
 
-    todo = [n for n in names if due(n)]
+    # bands nothing is known about yet first – with a source gone for days the others would never get their turn
+    todo = sorted((n for n in names if due(n)), key=lambda n: bool((arts.get(n) or {}).get("src")))
     if not want:
         return {"artists": 0, "later": 0}
     deadline = now + budget * 60 if budget else None
@@ -322,6 +328,7 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
         ids = navidrome_ids() if "listenbrainz" in want else {}
     fails, off = Counter(), set()
     done = later = 0
+    error = None   # why the results could not be saved
     progress.part("bands", len(todo), until=deadline)
     try:
         for k, name in enumerate(todo, 1):
@@ -329,13 +336,16 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
             if stop is not None and stop.is_set():
                 break
             if deadline and time.time() > deadline:
-                later = len(todo) - k + 1
+                later += len(todo) - k + 1
                 break
             old = arts.get(name) or {}
-            entry = {"t": int(time.time()), "src": []}
+            # what a source delivered less than TTL ago stays, with its date – only the others are asked
+            have = [s for s in want if s in (old.get("src") or [])] if not everything and now - old.get("t", 0) <= TTL else []
+            entry = {"t": old["t"] if have else int(time.time()), "src": []}
             for src in want:
-                if src in off:
+                if src in off or src in have:
                     continue
+                asked = time.time()
                 try:
                     if src == "listenbrainz":
                         mbid = ids.get(name) or old.get("mbid") or _mb_find(name)
@@ -343,39 +353,52 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
                         entry.update(mbid=mbid or "", tags=_lb_tags(mbid) if mbid else [], listenbrainz=sim, ids=sim_ids)
                     else:
                         dz = old.get("dz") or _dz_find(name)
-                        entry.update(dz=dz or 0, deezer=_dz_similar(dz) if dz else [])
+                        sim = _dz_similar(dz) if dz else []
+                        if not sim and old.get("dz"):   # the entry remembered may be gone (merged with another one)
+                            again = _dz_find(name)
+                            if again and again != dz:
+                                dz, sim = again, _dz_similar(again)
+                        entry.update(dz=dz or 0, deezer=sim)
                     entry["src"].append(src)
                     fails[src] = 0
                 except (BandError, ValueError, TypeError, KeyError, AttributeError) as e:   # or an answer of another shape
                     fails[src] += 1
-                    if fails[src] >= GIVE_UP:
+                    if fails[src] >= GIVE_UP or budget and time.time() - asked >= HANGS:
                         off.add(src)
                         log(_s("⚠ {source} does not answer – left out for this run: {error}", source=NAMES[src], error=e))
             if not entry["src"]:   # no source answered: what was there stays, the band comes again in the next run
                 if off >= set(want):
-                    later = len(todo) - k + 1
+                    later += len(todo) - k + 1
                     break
+                later += 1
                 continue
             for field, src in (("mbid", "listenbrainz"), ("tags", "listenbrainz"), ("listenbrainz", "listenbrainz"),
                                ("ids", "listenbrainz"), ("dz", "deezer"), ("deezer", "deezer")):
                 if src not in entry["src"] and field in old and src in want:
-                    entry[field] = old[field]   # a source that failed this time: its data so far stays
+                    entry[field] = old[field]   # a source not asked or that failed this time: its data so far stays
+            entry["src"] = [s for s in want if s in have or s in entry["src"]]
             arts[name] = entry
             done += 1
             if k % 100 == 0:
                 log(f"  … {k}/{len(todo)}")
                 with _lock:
-                    save(data)
+                    error = save(data)
+                if error:   # asking on would be for nothing
+                    later += len(todo) - k
+                    break
     finally:
         data["lastRun"] = time.strftime("%d.%m.%Y %H:%M")
         with _lock:
-            save(data)
+            error = save(data)
+    problem = outage.unsaved(error) if error else None
+    if problem:
+        log("⚠ " + _s("Similar bands") + ": " + problem)
     if later:
         log(_sn(done, "Similar bands: {n} band updated, {later} follow in the next run.",
                 "Similar bands: {n} bands updated, {later} follow in the next run.", later=later))
     else:
         log(_sn(done, "Similar bands: {n} band updated.", "Similar bands: {n} bands updated."))
-    return {"artists": done, "later": later}
+    return {"artists": done, "later": later, **({"problem": problem} if problem else {})}
 
 
 def stats():

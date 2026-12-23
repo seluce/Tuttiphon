@@ -19,19 +19,28 @@
   const durations = $derived(task.durations || [])
   const pos = $derived(task.running && task.pos != null ? task.pos : null)
 
-  /** State of a step: by its position (a step can come twice, e.g. "scan") */
+  const reached = $derived(durations.findLastIndex((x) => x != null))   // the last step that ran
+  /** State of a step: by its position. A step can come twice (e.g. "scan"), the results know only the later one –
+   *  a run is canceled in the last step it reached, the ones before it were finished. */
   function stepState(i) {
     if (pos === i) return 'running'
-    if (durations[i] != null) return task.results?.[steps[i]] || 'ok'
+    const result = task.results?.[steps[i]] || 'ok'
+    if (durations[i] != null) return result === 'abgebrochen' && i < reached ? 'ok' : result
     if (!task.running && task.results?.[steps[i]] === 'abgebrochen') return 'abgebrochen'
     return 'open'
   }
   const SYM = { ok: 'check', warnung: 'alert', fehler: 'x', abgebrochen: 'x' }
 
-  // the whole run: finished steps plus the part of the one at work
-  const finished = $derived(durations.filter((x) => x != null).length)
+  // the whole run: finished steps (not the one it was canceled in) plus the part of the one at work
+  const finished = $derived(steps.filter((_, i) => durations[i] != null && stepState(i) !== 'abgebrochen').length)
   const share = $derived(task.progress?.total ? Math.min(1, task.progress.done / task.progress.total) : 0)
-  const overall = $derived(steps.length ? Math.round(((finished + (pos != null ? share : 0)) / steps.length) * 100) : 0)
+  const overall = $derived(steps.length ? Math.round(((finished + (pos != null ? share : 0)) / steps.length) * 100) : task.running ? 0 : 100)
+  /** How it ended – as its notice says it (sayResult() in lib/state.svelte.js) */
+  const ending = $derived.by(() => {
+    const results = Object.values(task.results || {})
+    if (results.includes('fehler')) return t('{step}: error', { step: task.name })
+    return results.includes('abgebrochen') ? t('{step}: canceled', { step: task.name }) : t('Done')
+  })
 
   let logOpen = $state(false)
   let stopping = $state(false)
@@ -49,11 +58,11 @@
     <div class="flex justify-between gap-3 items-baseline">
       <b>{task.running
         ? (pos != null ? t('Step {n} of {total}', { n: pos + 1, total: steps.length }) : t('Getting ready …'))
-        : t('Done')}</b>
+        : ending}</b>
       <span class="muted small">{task.running && task.elapsed != null ? t('running for {time}', { time: duration(task.elapsed) }) : ''}</span>
     </div>
-    <div class="track" role="progressbar" aria-label={t('Progress')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={task.running ? overall : 100}>
-      <i style:width="{task.running ? overall : 100}%"></i>
+    <div class="track" role="progressbar" aria-label={t('Progress')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={overall}>
+      <i style:width="{overall}%"></i>
     </div>
   </div>
 

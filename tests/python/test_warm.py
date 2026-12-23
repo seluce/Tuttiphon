@@ -13,7 +13,7 @@ import types
 import unittest
 from unittest import mock
 
-from app import auth, config, suggest, web
+from app import auth, config, liedtext, suggest, web
 from app.library import Library
 from tests.python.factory import base_config, random_songs
 
@@ -46,6 +46,26 @@ class WatcherTest(unittest.TestCase):
         for m in self.calls.values():
             m.reset_mock()
         return n
+
+    def test_kid_safe_mode_gets_its_lyrics_index(self):
+        """After restoring a backup there is none (or only the first part, if it was interrupted) – without it, songs with
+        rude lyrics are not known."""
+        done = threading.Event()
+        read = mock.MagicMock(side_effect=lambda lib: done.set())
+        with mock.patch.object(liedtext, "complete", lambda: False), mock.patch.object(liedtext, "update", read), \
+                mock.patch.dict(liedtext._state, {"soon": 0, "running": False}):
+            web._warm_now()
+            self.assertFalse(liedtext._state["soon"])   # nobody has kid-safe mode on: with the next run is early enough
+            cfg = base_config()
+            cfg["personen"][1]["clean"] = True
+            config.save_config(cfg)
+            web._warm_now()
+            self.assertTrue(done.wait(10))
+            web._warm_now()   # a collection without lyrics stays without an index: not every time
+            read.assert_called_once_with(self.lib)
+        with mock.patch.object(liedtext, "complete", lambda: True), mock.patch.object(liedtext, "update_soon") as soon:
+            web._warm_now()
+            soon.assert_not_called()
 
     def test_prepares_once_per_change(self):
         web._warm_check()

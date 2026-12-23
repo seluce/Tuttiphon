@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,6 +29,7 @@ from .i18n import _s, _sn
 STATE_FILE = STATE_DIR / "covers.json"
 GRACE_DAYS = 2
 RETRY_DAYS = 30
+WEEK = 7   # days between two searches at night
 MAX_PER_RUN = 60
 MIN_BYTES = 8000
 GIVE_UP = 5   # so many albums in a row without an answer from the services: the internet is gone, the next run carries on
@@ -51,13 +53,15 @@ def save_state(data, done=True):
     """done=False: the services did not answer – what was found is kept, but the search is due again (due())."""
     write_atomic(STATE_FILE, json.dumps(data))
     if not done:
-        os.utime(STATE_FILE, (0, 0))
+        old = time.time() - (WEEK + 1) * 86400
+        os.utime(STATE_FILE, (old, old))
 
 
-def due(days=7):
-    """Time for the weekly search at night? (state/covers.json is written again after every run.)"""
+def due(days=WEEK):
+    """Time for the weekly search at night? (state/covers.json is written again after every run. In the future: the
+    clock was wrong back then.)"""
     try:
-        return time.time() - STATE_FILE.stat().st_mtime > days * 86400
+        return not 0 <= time.time() - STATE_FILE.stat().st_mtime <= days * 86400
     except OSError:
         return True
 
@@ -100,9 +104,12 @@ def _image(data):
     return ext
 
 
-def _norm(text):
-    text = re.sub(r"[\(\[][^\)\]]*[\)\]]", "", (text or "").lower())
-    return re.sub(r"[^0-9a-zäöüß]+", " ", text).strip()   # i18n-ignore
+def _norm(text, additions=False):
+    """Comparable form of a title or name in any script: lower case, without punctuation and (additions=False) without
+    brackets. One of nothing but signs ("÷", "( )") stays as it is – never empty for a text that is not."""
+    text = unicodedata.normalize("NFKC", text or "").casefold().strip()
+    bare = text if additions else re.sub(r"[\(\[][^\)\]]*[\)\]]", "", text).strip()
+    return re.sub(r"[\W_]+", " ", bare).strip() or bare or text
 
 
 def from_caa(album):
@@ -117,6 +124,9 @@ def from_caa(album):
 
 
 def from_deezer(album):
+    want, artist = _norm(album["name"]), _norm(album["artist"])
+    if not want or not artist:
+        return None   # nothing to compare the hits with
     q = f'artist:"{album["artist"]}" album:"{album["name"]}"'
     try:
         answer = json.loads(_get("https://api.deezer.com/search/album?" + urllib.parse.urlencode({"q": q, "limit": 5}))
@@ -125,9 +135,8 @@ def from_deezer(album):
         raise NoAnswer(str(e)) from None
     if "error" in answer:   # e.g. too many requests
         raise NoAnswer(str((answer["error"] or {}).get("message") or "Deezer"))
-    hits = answer.get("data") or []
-    want, artist = _norm(album["name"]), _norm(album["artist"])
-    for h in hits:
+    edition = _norm(album["name"], additions=True)   # "Album (Live)": this one first, then any "Album"
+    for h in sorted(answer.get("data") or [], key=lambda h: _norm(h.get("title"), additions=True) != edition):
         if _norm(h.get("title")) == want and _norm((h.get("artist") or {}).get("name")) == artist and h.get("cover_xl"):
             img = _get(h["cover_xl"])
             ext = _image(img)
@@ -172,7 +181,7 @@ def candidates(lib, root, albums_meta, state=None, today=None):
         if not created or created > (today - dt.timedelta(days=GRACE_DAYS)).isoformat():
             continue   # give Lidarr time to save its own cover
         last = state.get(a["id"])
-        if last and last.get("t", 0) > time.time() - RETRY_DAYS * 86400:
+        if last and 0 <= time.time() - last.get("t", 0) < RETRY_DAYS * 86400:
             continue
         folder = root / next(iter(folders[a["id"]]))
         try:   # only folders that really are inside the music folder (no links leading out)

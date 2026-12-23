@@ -11,8 +11,13 @@ const toKey = (b64) => {
   return Uint8Array.from(s, (c) => c.charCodeAt(0))
 }
 
+const READY_TIMEOUT = 10000   // without a registered service worker `ready` never answers
 async function current() {
-  const reg = await navigator.serviceWorker.ready
+  let timer
+  const never = new Promise((_, fail) => {
+    timer = setTimeout(() => fail(new Error(t('The browser could not start the background service for this. Often it does not trust the certificate of the https address.'))), READY_TIMEOUT)
+  })
+  const reg = await Promise.race([navigator.serviceWorker.ready, never]).finally(() => clearTimeout(timer))
   return { reg, sub: await reg.pushManager.getSubscription() }
 }
 

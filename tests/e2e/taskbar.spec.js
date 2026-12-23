@@ -58,17 +58,25 @@ test.describe('Task bar', () => {
 })
 
 test('the message at the end says how it went – a failed try only once', async ({ context, page }) => {
+  test.slow()   // six runs, each seen by the polling
   const APPLY = { name: 'Automatisch übernommen', steps: ['playlists', 'scan'], step: null, finishedAt: null, lines: [], startedAt: 1 }
   let status = { ...APPLY, running: false, results: {} }
   let asked = 0
   await login(context, 'user')
   await page.route((url) => url.pathname === '/api/task', (route) => { asked++; return route.fulfill({ json: status }) })
+  // nothing is ever written to Navidrome here: after the run that worked, one's own playlists have to be there
+  let applied = false
+  await page.route((url) => url.pathname === '/api/playlists', async (route) => {
+    const answer = await (await route.fetch()).json()
+    for (const p of answer.playlists) p.state = applied ? 'aktuell' : 'geändert'
+    return route.fulfill({ json: answer })
+  })
   const heard = async () => { const n = asked; await expect.poll(() => asked, { timeout: 15000 }).toBeGreaterThan(n + 1) }
-  /** a run starts and ends with these results */
-  const run = async (results) => {
+  /** a run starts and ends with these results (again: another try follows by itself) */
+  const run = async (results, again = true) => {
     status = { ...APPLY, running: true, results: {} }
     await heard()
-    status = { ...APPLY, running: false, results }
+    status = { ...APPLY, running: false, results, again }
     await heard()
   }
   expect(await visit(page, '#/hilfe')).toEqual([])
@@ -80,6 +88,15 @@ test('the message at the end says how it went – a failed try only once', async
   await page.getByRole('alert').getByRole('button', { name: 'Schließen' }).click()
   await run({ playlists: 'fehler', scan: 'ok' })   // the next try by itself fails too: said already
   await expect(notYet).toHaveCount(0)
+  await run({ playlists: 'fehler', scan: 'ok' }, false)   // the last try: no promise any more
+  await expect(page.getByText('Deine Änderungen sind noch nicht in Navidrome.', { exact: true })).toBeVisible()
+  await page.getByRole('alert').getByRole('button', { name: 'Schließen' }).click()
+  status = { ...APPLY, running: true, results: {} }
+  await heard()
+  status = { ...APPLY, running: false, results: { playlists: 'ok', scan: 'ok' } }
+  await heard()
+  await expect(done).toHaveCount(0)   // not all of one's own are there yet: the next run brings the rest
+  applied = true
   status = { ...APPLY, running: true, results: {} }
   await heard()
   status = { ...APPLY, running: false, results: { playlists: 'ok', scan: 'ok' } }

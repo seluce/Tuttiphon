@@ -168,6 +168,17 @@
  "Handmade playlist “{name}”": "Ręcznie zrobiona playlista „{name}”",
  "Take it over into the tool to edit it here. It stays the same playlist in Navidrome.": "Przejmij ją do narzędzia, aby edytować ją tutaj. W Navidrome pozostanie tą samą playlistą.",
  "Take over …": "Przejmij …",
+ "“{name}” is no longer in Tuttiphon": "Playlisty „{name}” nie ma już w Tuttiphonie",
+ "{n} playlists are no longer in Tuttiphon": {
+  "few": "{n} playlist nie ma już w Tuttiphonie",
+  "many": "{n} playlist nie ma już w Tuttiphonie"
+ },
+ "It is still in the music apps but is not updated any more – for example because an older backup was restored. Removing takes it out of the music apps.": "Nadal jest w aplikacjach muzycznych, ale nie jest już aktualizowana – na przykład dlatego, że przywrócono starszą kopię zapasową. Usunięcie zabiera ją z aplikacji muzycznych.",
+ "{names}: still in the music apps, but not updated any more – for example because an older backup was restored. Removing takes them out of the music apps.": {
+  "few": "{names}: nadal w aplikacjach muzycznych, ale już nieaktualizowane – na przykład dlatego, że przywrócono starszą kopię zapasową. Usunięcie zabiera je z aplikacji muzycznych.",
+  "many": "{names}: nadal w aplikacjach muzycznych, ale już nieaktualizowane – na przykład dlatego, że przywrócono starszą kopię zapasową. Usunięcie zabiera je z aplikacji muzycznych."
+ },
+ "Remove": "Usuń",
  "fits {name} (new world)": "pasuje do nowego świata {name}",
  "Assign music world …": "Przypisz świat muzyczny …",
  "{n} songs since {date:%b %-d} · {genres} – not in any music world yet.": "Piosenki: {n} od {date:%-d.%m} · {genres} – jeszcze w żadnym świecie muzycznym.",
@@ -239,6 +250,13 @@
  },
  "Never played yet, picked by taste: {text}": "Jeszcze nigdy nieodtwarzane, wybrane według gustu: {text}",
  "Only songs this account has never played – what sounds like its taste comes much more often": "Tylko piosenki, których to konto nigdy nie odtwarzało – to, co brzmi jak jego gust, pojawia się dużo częściej",
+ "Songs already played or marked as favorite: {text}": "Piosenki już odtwarzane albo oznaczone jako ulubione: {text}",
+ "Only songs this account has played before or marked as favorite": "Tylko piosenki, które to konto już odtwarzało albo oznaczyło jako ulubione",
+ "Not played for {n} day": "Nieodtwarzane od {n} dnia",
+ "Not played for {n} days": {
+  "few": "Nieodtwarzane od {n} dni",
+  "many": "Nieodtwarzane od {n} dni"
+ },
  "Album of the week – one whole album never played yet, picked by taste, new every week": "Album tygodnia – jeden cały, jeszcze nigdy nieodtwarzany album, wybrany według gustu, nowy co tydzień",
  "Album of the week: one whole album this account has never played – at least 6 songs, one band, no compilation – picked by its taste, favorite bands first, in album order": "Album tygodnia: jeden cały album, którego to konto nigdy nie odtwarzało – co najmniej 6 piosenek, jeden zespół, bez składanek – wybrany według jego gustu, najpierw ulubione zespoły, w kolejności z albumu",
  "New every week – during the week it stays the same, even once it has been played": "Nowy co tydzień – w ciągu tygodnia pozostaje taki sam, nawet gdy już był odtwarzany",

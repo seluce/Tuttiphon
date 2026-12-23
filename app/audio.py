@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
 
 from . import outage, progress
-from .config import STATE_DIR, paths, read_text, write_atomic
+from .config import READ_AGAIN, STATE_DIR, paths, read_text, write_atomic
 from .i18n import N_, _s
 
 VERSION = 2
@@ -49,11 +49,16 @@ class _TooLong(RuntimeError):
 
 # ---------------------------------------------------------------------------- State
 
-def load():
+def load(strict=False):
+    """The results – {} if there are none. strict: the OSError of a file briefly not readable goes on."""
     try:
         data = json.loads(read_text(STATE_FILE))
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except ValueError:
+        return {}
+    except OSError:
+        if strict:
+            raise
         return {}
 
 
@@ -66,7 +71,7 @@ def save(data):
     return None
 
 
-_cache = {"stamp": None, "songs": {}}
+_cache = {"stamp": None, "songs": {}, "pause": 0.0}   # pause: could not be read – not again before (monotonic clock)
 
 
 def _stamp():
@@ -82,13 +87,17 @@ def features():
     stamp = _stamp()
     if stamp is None:
         return {}
-    if _cache["stamp"] != stamp:
+    if _cache["stamp"] != stamp and time.monotonic() >= _cache["pause"]:
         with _features_lock:
             stamp = _stamp()
             if stamp is None:
                 return {}
-            if _cache["stamp"] != stamp:   # not read by another request in the meantime
-                raw = load().get("songs", {})
+            if _cache["stamp"] != stamp and time.monotonic() >= _cache["pause"]:   # not read by another request meanwhile
+                try:
+                    raw = load(strict=True).get("songs", {})
+                except OSError:   # briefly not readable: what is known stays
+                    _cache["pause"] = time.monotonic() + READ_AGAIN
+                    return _cache["songs"]
                 _cache.update(stamp=stamp, songs={k: d for k, d in ((k, derive(v)) for k, v in raw.items()) if d})
     return _cache["songs"]
 

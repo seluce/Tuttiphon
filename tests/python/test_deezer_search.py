@@ -49,6 +49,32 @@ class MatchingTest(unittest.TestCase):
         with mock.patch.object(c, "_get", return_value=[hit("Jemand", "Anders", 999999)]):
             self.assertIsNone(c.best_rank(track("Bored", "Pentatonix")))
 
+    def test_the_exact_title_comes_first(self):
+        """A longer title or the next part of the same band may be far more popular – it is another song."""
+        c = deezer.DeezerClient()
+        for title, hits, rank in (
+                ("Love", [("Love Story", 930000), ("Love", 120000)], 120000),
+                ("The Unforgiven II", [("The Unforgiven III", 800000), ("The Unforgiven II", 700000)], 700000),
+                ("Love", [("Love", 120000), ("Love (Live)", 250000), ("Love Story", 930000)], 250000),   # the same song twice
+                ("Love Storry", [("Love Story", 930000)], 930000),                    # misspelled: the similar one
+                ("Love", [(f"Love Story {k}", 930000 - k) for k in range(15)] + [("Love", 120000)], 120000),   # far below
+                ("Love", [("Love", 0), ("Love Song", 300000)], 300000)):              # no rank: as if it were not there
+            with self.subTest(title=title, hits=hits), \
+                    mock.patch.object(c, "_get", return_value=[hit("Band", t, r) for t, r in hits]):
+                self.assertEqual(c.best_rank(track(title, "Band")), rank)
+
+    def test_every_script(self):
+        for band, title in (("Кино", "Группа крови"), ("米津玄師", "Lemon"), ("Babymetal", "メギツネ"), ("Sigur Rós", "( )"),
+                            ("!!!", "???"), ("Βασίλης Καρράς", "Τηλεφώνησέ μου")):
+            with self.subTest(band=band, title=title):
+                self.assertTrue(deezer.matches(track(title, band), hit(band, title, 1)))
+                self.assertTrue(deezer.matches(track(title, band), hit(band.upper(), title.upper(), 1)))
+        for song, other in ((("Группа крови", "Кино"), ("Кино", "Звезда по имени Солнце")), (("( )", "Band"), ("Band", "???")),
+                            (("???", "Band"), ("Band", "What")), (("Lemon", "米津玄師"), ("菅田将暉", "Lemon"))):
+            with self.subTest(song=song, other=other):
+                self.assertFalse(deezer.matches(track(*song), hit(*other, 1)))
+        self.assertTrue(deezer.matches(track("Ø", "Bløf"), hit("Blof", "O", 1)))      # letters that are no letter + accent
+
 
 class TopSongsTest(unittest.TestCase):
     def test_top_songs_of_a_band_get_one_star_more(self):

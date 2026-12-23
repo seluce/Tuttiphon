@@ -5,7 +5,7 @@
 #   ./tuttiphon.sh install-launcher add a "Tuttiphon" entry to the application menu
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 PORT=8765
-# Personal settings (not in Git), e.g. TUTTIPHON_BASE=/path/to/the/Navidrome/folder – see dev.local.env in the README
+# Personal settings (not in Git), e.g. TUTTIPHON_BASE=/path/to/the/Navidrome/folder – see docs/08-operations.md
 if [ -f dev.local.env ]; then set -a; . ./dev.local.env; set +a; fi
 # Data (configuration, credentials, state, logs) lives in data/ – never put it into Git.
 export TUTTIPHON_DATA="${TUTTIPHON_DATA:-$PWD/data}"
@@ -16,12 +16,15 @@ case "${1:-}" in
   install-launcher)
     target="$HOME/.local/share/applications/tuttiphon.desktop"
     mkdir -p "$(dirname "$target")"
+    # in quotes, so that a folder with a space stays one path; " ` $ \ need a backslash there, every backslash two and
+    # every % a second one – which desktops only understand after the name of the program, hence "bash"
+    script=$(printf '%s' "$PWD/tuttiphon.sh" | sed -e 's/["`$\]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')
     cat >"$target" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Tuttiphon
 Comment=Smart playlists and maintenance for Navidrome
-Exec=$(pwd)/tuttiphon.sh
+Exec=bash "$script"
 Icon=multimedia-player
 Terminal=false
 Categories=AudioVideo;Audio;

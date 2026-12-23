@@ -63,18 +63,32 @@ class FamilySetupTest(unittest.TestCase):
         self.addCleanup(config.save_config, base_config())
         self.created, self.saved, self.runs = [], {}, []
 
-        self.env = {}
+        self.env = {"NAV_URL": "http://nav.test"}
+        self.lost = None      # "answer": the account is created, but the answer does not arrive · "request": nothing is created
+        self.away = False     # Navidrome does not answer at all · "then": from the lost answer on
 
         class Api:
             def users(api):
+                if self.away is True:
+                    raise NavidromeError("timed out", away=True)
                 return [{"userName": "root", "isAdmin": True}, {"userName": "Taken"}, {"userName": "anna-lena"},
-                        {"userName": "anna.lena"}, {"userName": "Jonas"}, {"userName": "Auto"}]
+                        {"userName": "anna.lena"}, {"userName": "Jonas"}, {"userName": "Auto"},
+                        *({"userName": name} for name, _full, _pw in self.created)]
 
             def create_user(api, name, full, password):
-                self.created.append((name, full, password))
+                if self.lost != "request":
+                    self.created.append((name, full, password))
+                self.away = bool(self.away)
+                if self.lost:
+                    raise NavidromeError("timed out", away=True)
                 return "id-1"
+
+        class Nav(PasswordNav):
+            """... and the password of an account just created"""
+            def ping(nav, timeout=60):
+                return {} if (nav.user, nav.password) in [(n, p) for n, _f, p in self.created] else super().ping()
         patches = [mock.patch.object(web.playlists, "native_api", lambda env: Api()),
-                   mock.patch.object(web, "save_env", lambda values: self.saved.update(values)),
+                   mock.patch.object(web, "save_env", lambda values: (self.saved.update(values), self.env.update(values))),
                    mock.patch.object(web.auth, "navidrome_users", lambda force=False: []),
                    mock.patch.object(web, "load_env", lambda: self.env),
                    mock.patch.object(web.RUNNER, "start", lambda steps, **opts: self.runs.append((steps, opts))),
@@ -93,18 +107,58 @@ class FamilySetupTest(unittest.TestCase):
         family = next(p for p in cfg["personen"] if p.get("family"))
         self.assertEqual((family["id"], family["user"], family["clean"]), ("familie", "familie", True))
         self.assertEqual(cfg["settings"]["deezer"]["users"], ["Jonas", "familie"])   # its stars too
-        self.assertEqual(self.runs, [(["deezer"], {"deezer_mode": "new"})])
+        self.assertEqual([steps for steps, _opts in self.runs], [["deezer"]])   # its stars
         with self.assertRaises(ValueError):
             web.api_family({})                                       # only one family
 
     def test_account_names(self):
-        self.env["NAV_PASS_OMA_2"] = "pw-test"
+        config.update_config(lambda c: c["personen"][0].update(user="oma_2"))   # not in Navidrome's list
         for body in ({"account": "root"}, {"account": "taken"}, {"account": "jonas"}, {"account": "a b"},
                      {"account": "anna.lena"}, {"account": "oma.2"}):   # the same password key as "anna-lena", "oma_2"
             with self.assertRaises(ValueError, msg=body):
                 web.api_family(body)
+        with mock.patch.dict("os.environ", {"NAV_PASS_FAMILIE": "pw-test"}):
+            self.assertRaisesRegex(ValueError, "NAV_PASS_FAMILIE is set in docker-compose.yaml", web.api_family, {"name": "Familie"})
         self.assertEqual(self.created, [])
         self.assertFalse(any(p.get("family") for p in config.load_config()["personen"]))
+
+    def test_a_password_left_over_from_an_earlier_family(self):
+        """Its account was removed in Navidrome, as the message after deleting the family suggests."""
+        self.env["NAV_PASS_FAMILIE"] = "pw-old"
+        out = web.api_family({"name": "Familie"})
+        self.assertEqual((out["account"], self.env["NAV_PASS_FAMILIE"]), ("familie", out["password"]))
+
+    def test_its_stars_are_not_taken_for_the_earlier_one_s(self):
+        """Tuttiphon noted the stars of an account of this name – the new one has none."""
+        from app import deezer
+        self.addCleanup(deezer.STATE_FILE.unlink, missing_ok=True)
+        cfg = config.load_config()
+        for body, started in (({"name": "Familie"}, True), ({"account": "auto", "existing": True, "password": "pw-family"}, False)):
+            with self.subTest(body):
+                config.save_config(cfg)
+                deezer.save_state({"version": 1, "songs": {"a": {"r": 1, "s": 4, "u": {"familie": 4, "Auto": 4, "Jonas": 4}}}})
+                self.runs.clear()
+                web.api_family(body)
+                self.assertEqual(bool(self.runs), started)
+
+    def test_only_the_answer_gets_lost(self):
+        self.lost = "answer"
+        out = web.api_family({"name": "Familie"})
+        self.assertEqual((out["account"], self.env["NAV_PASS_FAMILIE"]), ("familie", self.created[0][2]))
+        self.assertEqual(len(self.created), 1)
+
+    def test_the_account_was_not_created(self):
+        self.lost = "request"
+        self.assertRaisesRegex(ValueError, "could not create the account: timed out", web.api_family, {"name": "Familie"})
+        self.assertIsNone(self.env["NAV_PASS_FAMILIE"])                # forgotten again
+        self.lost = None
+        self.assertEqual(web.api_family({"name": "Familie"})["account"], "familie")
+
+    def test_no_telling_whether_it_was_created(self):
+        self.lost, self.away = "answer", "then"
+        self.assertRaisesRegex(ValueError, "could not create the account", web.api_family, {"name": "Familie"})
+        self.away = False
+        self.assertEqual(web.api_family({"account": "familie", "existing": True})["account"], "familie")   # without typing it
 
     def test_an_existing_account(self):
         for body, why in (({"account": "nobody"}, "not in Navidrome"),
@@ -127,7 +181,7 @@ class FamilySetupTest(unittest.TestCase):
         family = next(p for p in cfg["personen"] if p.get("family"))
         self.assertEqual((family["user"], family["name"]), ("Auto", "Wir"))
         self.assertEqual(cfg["settings"]["deezer"]["users"], ["Jonas", "Auto"])
-        self.assertEqual(self.runs, [(["deezer"], {"deezer_mode": "new"})])
+        self.assertEqual([steps for steps, _opts in self.runs], [["deezer"]])   # its stars
 
     def test_an_administrator_in_tuttiphon(self):
         config.update_config(lambda c: c.setdefault("accounts", {}).update({"auto": {"role": "admin"}}))
@@ -141,10 +195,10 @@ class FamilySetupTest(unittest.TestCase):
         self.assertEqual(self.saved, {})
 
 
-class Nav:
+class PasswordNav:
     """Navidrome for a password check: only "pw-family" works."""
     def __init__(self, url, user, password):
-        self.password = password
+        self.user, self.password = user, password
 
     def ping(self, timeout=60):
         if self.password != "pw-family":
@@ -206,6 +260,12 @@ class TogetherConsentTest(unittest.TestCase):
         self.assertEqual(self.merged([]), ["niklas", "oma"])                     # … or removed
         self.assertIsNone(self.merged(["niklas", "oma"], pid="neu"))             # a new one: not with other people
 
+    def test_a_member_saves_something_else(self):
+        """The members keep their order – in another one the mix would be put together anew in the middle of its week."""
+        self.cfg["playlists"][0]["together"] = ["jonas", "niklas", "oma"]
+        self.assertEqual(self.merged(["jonas", "niklas", "oma"]), ["jonas", "niklas", "oma"])
+        self.assertEqual(self.merged(["niklas", "oma"]), ["niklas", "oma"])
+
     def test_preview_takes_the_saved_members(self):
         body = {"id": "alle", "person": "familie", "together": ["jonas", "oma"]}
         with mock.patch.object(web.auth, "current", return_value=self.jonas), \
@@ -215,6 +275,32 @@ class TogetherConsentTest(unittest.TestCase):
             other = {"person": "familie", "together": ["niklas", "oma"]}         # not saved: no members
             web._guard_preview(other, self.cfg)
             self.assertNotIn("together", other)
+
+    def test_only_what_a_user_can_take_is_suggested(self):
+        """“What everyone likes” with its members only an administrator can create (the car ride as well)."""
+        from app import auth, suggest, taste
+        from tests.python.test_taste_exclude import library
+        self.cfg["playlists"] = []
+
+        def profile(cfg, base, user, today=None, exclude=()):
+            return {"enough": True, "welten": [["metal", 0.4], ["kinder", 0.4]], "artists": [], "childShare": 0.0}
+        config.save_config(self.cfg)
+        self.addCleanup(config.save_config, base_config())
+        web._memo.clear()
+        self.addCleanup(web._memo.clear)
+        self.addCleanup(auth.set_current, None)
+        lib, got = library(), {}
+        with mock.patch.object(taste, "profile", profile), mock.patch.object(taste, "_person_lib", lambda cfg, base, user: base), \
+                mock.patch("app.listenclock.morning_of", lambda *a, **k: None), mock.patch.object(web.CACHE, "get", lambda *a, **k: lib):
+            for m in ({"user": "niklas", "role": "admin", "own": "niklas", "local": False}, self.jonas):
+                auth.set_current(m)
+                got[m["role"]] = [x["playlist"] for x in web.api_suggestions() if x.get("playlist")]
+        self.assertTrue([p for p in got["admin"] if p.get("together")])
+        self.assertTrue([p for p in got["user"] if p["person"] == "familie"])
+        for p in got["user"]:   # stored as it was offered
+            incoming = {**self.cfg, "playlists": [{**copy.deepcopy(p), "id": "neu"}]}
+            stored = auth.merge_user_changes(self.cfg, incoming, self.jonas)["playlists"][-1]
+            self.assertEqual({k: stored.get(k) for k in suggest.CONTENT_FIELDS}, {k: p.get(k) for k in suggest.CONTENT_FIELDS})
 
 
 class DeezerCatchUpTest(unittest.TestCase):

@@ -397,16 +397,16 @@ export default {
     'Crear playlist',
   'automatic':
     'automático',
-  '{n} songs by {artists} bands · {limit} per request, always reshuffled':
-    '{n} canciones de {artists} bandas · {limit} por petición, siempre mezcladas de nuevo',
-  '{n} songs by {artists} bands':
-    '{n} canciones de {artists} bandas',
-  'This week {n} of {pool} matching songs · {bands} bands · new every week':
-    'Esta semana {n} de {pool} canciones afines · {bands} bandas · nuevo cada semana',
-  'This month {n} of {pool} matching songs · {bands} bands · new every month':
-    'Este mes {n} de {pool} canciones afines · {bands} bandas · nuevo cada mes',
-  'Today {n} of {pool} matching songs · {bands} bands · new every day':
-    'Hoy {n} de {pool} canciones afines · {bands} bandas · nuevo cada día',
+  '{songs} by {bands} · {limit} per request, always reshuffled':
+    '{songs} de {bands} · {limit} por petición, siempre mezcladas de nuevo',
+  '{songs} by {bands}':
+    '{songs} de {bands}',
+  'This week {n} of {pool} matching songs · {bands} · new every week':
+    'Esta semana {n} de {pool} canciones afines · {bands} · nuevo cada semana',
+  'This month {n} of {pool} matching songs · {bands} · new every month':
+    'Este mes {n} de {pool} canciones afines · {bands} · nuevo cada mes',
+  'Today {n} of {pool} matching songs · {bands} · new every day':
+    'Hoy {n} de {pool} canciones afines · {bands} · nuevo cada día',
   'From which songs?':
     '¿De qué canciones?',
   'Selection':

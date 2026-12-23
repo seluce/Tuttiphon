@@ -17,7 +17,7 @@
   import { ownerOrder } from '../lib/playlist.js'
   import { openTakeover } from '../lib/takeover.js'
   import { purgeAll } from './playlist/actions.js'
-  import { plural } from '../lib/format.js'
+  import { plural, searchable } from '../lib/format.js'
   import { t } from '../lib/i18n.svelte.js'
 
   const admin = isAdmin()
@@ -34,8 +34,8 @@
     if (filter !== 'alle' && !people.some((p) => p.id === filter)) filter = 'alle'   // person deleted in the meantime (i18n-ignore: filter id)
   })
 
-  const q = $derived(query.toLowerCase())
-  const nameOf = (p) => (plStatus(p.id)?.name || p.name || p.id).toLowerCase()
+  const q = $derived(searchable(query))
+  const nameOf = (p) => searchable(plStatus(p.id)?.name || p.name || p.id)
   const pls = $derived(S.config.playlists.filter((p) =>
     (filter === 'alle' || p.person === filter) && (!q || nameOf(p).includes(q))))   // i18n-ignore: filter id
   const isActive = (p) => (p.status || 'aktiv') === 'aktiv'
@@ -49,7 +49,7 @@
     ? (admin || canEdit({ person: person.id }) ? t('visible to everyone') : t('to listen to in your music app, can be copied and adjusted'))
     : person.id === me?.id ? t('only for you') : t('private for {user}', { user: person.user })}`
   const paused = $derived(pls.filter((p) => p.status === 'pausiert' && canEdit(p)))
-  const hand = $derived(filter === 'alle' ? (S.pl?.handmade || []).filter((x) => !q || x.name.toLowerCase().includes(q)) : [])   // i18n-ignore: filter id
+  const hand = $derived(filter === 'alle' ? (S.pl?.handmade || []).filter((x) => !q || searchable(x.name).includes(q)) : [])   // i18n-ignore: filter id
   const trash = $derived(pls.filter((p) => p.status === 'papierkorb' && canEdit(p)))
   const nothing = $derived(!groups.length && !paused.length && !hand.length && !trash.length)
 
@@ -77,9 +77,9 @@
   <div class="btns justify-between mb-1.5">
     {#if people.length > 1}
       <div class="seg">
-        <button class={{ on: filter === 'alle' }} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
+        <button class={{ on: filter === 'alle' }} aria-pressed={filter === 'alle'} onclick={() => (filter = 'alle')}>{t('All')}</button><!-- i18n-ignore: filter id -->
         {#each people as p (p.id)}
-          <button class={{ on: filter === p.id }} onclick={() => (filter = p.id)}>
+          <button class={{ on: filter === p.id }} aria-pressed={filter === p.id} onclick={() => (filter = p.id)}>
             <Glyph value={p.icon} size={15} />{admin ? p.name : p.family ? t('Family') : t('Yours')}
           </button>
         {/each}

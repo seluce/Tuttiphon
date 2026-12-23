@@ -5,11 +5,11 @@ import { api } from './api.js'
 export const T = $state({ me: null })
 let asked = false
 
-/** Load once (on error it stays null – then there is simply no sorting by listening). */
+/** Load once (on error it stays null – then there is simply no sorting by listening, until the next page asks again). */
 export function loadMyTaste() {
   if (asked) return
   asked = true
-  api('/api/taste?me=1').then((t) => { T.me = t?.enough ? t : null }).catch(() => {})
+  api('/api/taste?me=1').then((t) => { T.me = t?.enough ? t : null }).catch(() => { asked = false })
 }
 
 /** Share of a music world in one's own listening (0–1) */

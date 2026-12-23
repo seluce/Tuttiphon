@@ -7,40 +7,165 @@ released.
 
 ## Unreleased
 
-- **Less work at night:** song lists stay in memory as long as nothing has changed – a few small questions to Navidrome
-  (scanned? played, rated or favored something?) replace most of the full lists. In a simulated night with 23,000 songs
-  and three accounts, 6 full lists were read instead of 25. New stars and favorites from the music apps show up as
-  quickly as before, plays reach the suggestions within an hour.
-- **A restart during the night** – say, by a backup that stops the container – no longer starts the Deezer refresh a
-  second time. A sound analysis it interrupted carries on, a night run canceled by hand stays canceled.
-- **Calmer Deezer stars:** a song near a star level no longer changes its stars with every check – only once its rank is
-  10 % past the level. “Recalculate stars now” still uses the levels exactly as set.
-- **What runs in the background makes up for failures by itself:** if Navidrome, the internet or the music folder is gone
-  for a moment, a failed step of the night analysis gets another try the same night, the daily refresh also after a
-  restart, and new music is processed to the end – before, its lyrics, conversion or stars could be left out for good.
-  A notification about an error only comes when no further try follows.
-- **Songs are no longer marked as unreadable without reason:** when the music folder is not reachable, memory runs out or
-  the internet is gone during the search for covers, songs and albums stay due instead of waiting 30 days. Loudness left such
-  songs out forever; they are now measured after all.
-- **Sturdier analysis:** if one part fails, the others still run. A song the AI process crashed on gets a second chance, and
-  half a measurement is never saved. A full disk no longer stops a run, but is reported.
-- **No empty mixes** when Navidrome is just starting and does not report any songs yet. Short dropouts of the connection to
-  Navidrome are bridged.
-- **Several people and devices at the same time:** a page that has been open for a while no longer undoes what others changed
-  meanwhile – before, saving there could delete a playlist someone had just created on their phone. What others change now
-  appears by itself, without reloading.
-- **Changes reach Navidrome after all:** if applying them fails, Tuttiphon tries again after 2, 5, 15 and 60 minutes. The
-  message at the end of a run says honestly whether it worked – before, it said “done ✓” even after an error.
-- **While Navidrome is away** or does not answer, the pages stay usable with the last known songs, statistics and covers instead
-  of waiting for minutes. Changing the own password no longer claims that it is wrong when Navidrome just cannot be reached.
-- **Notifications on the phone** renew themselves when the browser or the server has lost the device. A device with a problem no
-  longer keeps the others from getting theirs. Messages for administrators go only to those who are administrators now, and
-  signing out ends the notifications on that device.
-- **You stay signed in** as long as you use Tuttiphon – before, every sign-in ended after 90 days, even with daily use. Only who
-  has not opened it for 90 days signs in again. Existing sign-ins renew themselves the next time Tuttiphon is opened.
-- **Stored data survives a bad moment:** sign-ins, devices, the recap, band knowledge, mixes and the results of the analyses are
-  never replaced by an almost empty file because the original could not be read for a moment; a damaged one is set aside.
-- **Honest recap:** if the music folder is not mounted for a while and the songs come back, their plays no longer count anew.
+- Mostly corrections: everything was checked from end to end – what runs at night, what several people do at once, and
+  what happens when a service, a disk or the connection is gone for a moment.
+- **After updating:** reload Tuttiphon once on every device. Put the new `tuttiphon.ndp` into Navidrome's plugins folder
+  and restart Navidrome (the old file keeps working as before). If new music arrives as Opus or is converted to it: tap
+  “Search all missing now” under Settings → Lyrics once. With kid-safe mode on, look through the songs detected there –
+  there are more of them now. Some playlist files are written anew once.
+- **Runs by itself**
+  - **Less work at night:** song lists stay in memory as long as nothing has changed – a few small questions to Navidrome
+    (scanned? played, rated or favored something?) replace most of the full lists. In a simulated night with 23,000 songs
+    and three accounts, 6 full lists were read instead of 25. New stars and favorites from the music apps show up as
+    quickly as before, plays reach the suggestions within an hour.
+  - **What runs in the background makes up for failures by itself:** if Navidrome, the internet or the music folder is
+    gone for a moment, a failed step of the night analysis gets another try the same night, the daily refresh also after a
+    restart, and new music is tried again the same day and then once a day for a week – before, its lyrics, conversion,
+    stars or music world could be left out for good. A daily refresh of everything goes on with the step that failed. A
+    notification about an error only comes when no further try follows.
+  - **A restart during the night** – say, by a backup that stops the container – no longer starts the Deezer refresh a
+    second time. A sound analysis it interrupted carries on, a night run canceled by hand stays canceled.
+  - **Changes reach Navidrome after all:** if applying them fails, Tuttiphon tries again after 2, 5, 15 and 60 minutes –
+    also when the playlist folder does not take the files. The message at the end of a run says honestly whether it worked
+    – before, it said “done ✓” even after an error.
+  - **While Navidrome is away** or does not answer, the pages stay usable with the last known songs, statistics and covers
+    instead of waiting for minutes. Changing the own password no longer claims that it is wrong when Navidrome just cannot
+    be reached.
+  - **Folder watch:** also notices album folders moved in from elsewhere on the same disk. Songs whose tags were changed,
+    files just converted, names with broken characters, a full disk or a clock that is wrong after the start no longer set
+    off runs again and again or let new music slip through.
+  - **Stored data survives a bad moment:** sign-ins, devices, the recap, band knowledge, mixes, the history and the
+    results of the analyses are never replaced by an almost empty file because the original could not be read for a
+    moment; a damaged one is set aside. After a power cut right after saving, the settings are no longer at risk of being
+    empty.
+  - **Sturdier analysis:** if one part fails, the others still run. A song the AI process crashed on gets a second chance,
+    and half a measurement is never saved. A full disk no longer stops a run, but is reported.
+  - **Songs are no longer marked as unreadable without reason:** when the music folder is not reachable, memory runs out
+    or the internet is gone during the search for covers, songs and albums stay due instead of waiting 30 days.
+  - **Backup:** a single old file no longer makes every backup fail, and what cannot be read is named instead of being
+    left out silently. The steps for restoring are complete now and are tested with every change. If the data folder
+    belongs to another user after unpacking, Tuttiphon says at the start which file it cannot read.
+  - **Command line:** `tuttiphon.py run` without steps works again (it ended with an error on Python 3.12) and can be
+    stopped with Ctrl+C without leaving anything behind. The server log is in English throughout.
+- **Several people and devices**
+  - **At the same time:** a page that has been open for a while no longer undoes what others changed meanwhile – before,
+    saving there could delete a playlist someone had just created on their phone. What others change now appears by
+    itself.
+  - **After an outage only what no longer fits is lost:** changes made while Tuttiphon was unreachable are saved one by
+    one, and the message names what had to be discarded.
+  - **You stay signed in** as long as you use Tuttiphon – before, every sign-in ended after 90 days, even with daily use.
+    Signing out without a connection says that it did not work instead of only looking signed out.
+  - **Left open overnight,** the app shows the new day in the morning – date, greeting, the numbers of the week and the
+    new mixes. After an update it loads the new version by itself.
+  - **Notifications on the phone** renew themselves when the browser or the server has lost the device. A device with a
+    problem no longer keeps the others from getting theirs. Messages for administrators go only to those who are
+    administrators now, and signing out ends the notifications on that device.
+  - **A good start for new people:** a new person or the family gets the Deezer stars of the songs rated before right
+    away, and their playlists are written after that. New installations get their stars even if the first run comes before
+    the first person signs in. The family can be set up again under the same account name.
+- **Kid-safe mode**
+  - **Recognizes explicit lyrics much more reliably** in all eight languages, including inflected and compound words and
+    spellings with asterisks such as “f**k”. Ordinary words such as “Neukölln” or the “pussy cat” of nursery rhymes no
+    longer count. Lyrics files in older encodings are read as well.
+  - **Applies everywhere:** also to the album of the week, the mixtape, the next episode, a kept recap, songs with a
+    subtitle such as “Song (Album Version)” and playlists taken over unchanged – their rules stay, only explicit songs are
+    left out.
+  - **No empty playlists** in libraries with more than about 1,000 explicit songs – Navidrome could not evaluate those
+    rules.
+  - **Keeps what it knows** when the music folder is not mounted for a while or its index is damaged, and works by itself
+    after restoring a backup. Songs you allowed stay allowed when they are converted or renamed.
+- **Playlists and mixes**
+  - **Weekly mixes stay right when Navidrome stumbles:** if an account cannot be read while a new edition is due, the
+    playlist waits – before, “Discovered” could consist of well-known songs for a whole week. No empty mixes while
+    Navidrome is starting, no song twice when it is on an album and on a best-of, and a mix that has lost more than half
+    of its songs is put together anew at once.
+  - **The songs of the right person:** preview, song count and cover of playlists on favorites or plays show those of
+    their owner, no longer those of the Navidrome administrator account – and so does “Save as fixed playlist”. The
+    library card on the home page no longer shows favorites and plays for the same reason.
+  - **Taking over handmade playlists is safer:** comments in the file are understood, and a file without readable rules is
+    no longer taken over as an empty playlist.
+  - **Playlists taken over unchanged:** the order chosen in the editor counts now – “As taken over” keeps the original one
+    –, and users can copy them and see the right songs in the preview.
+  - **“What everyone likes” and the car ride with several people** are suggested to administrators only – before, a user
+    got a playlist without its members. In “What everyone likes”, users switch only themselves on or off.
+  - **Deleting a music world or a vibe:** mixes by taste, “Good morning” and “Discovered for you” stay what they are, and
+    the question before it names the right number of playlists.
+  - **“To review” is right more often:** it only says that nobody listens to a playlist when Tuttiphon really knows it,
+    and does not complain about playlists that may be small. After restoring an older backup it names playlists that are
+    still in the music apps but no longer in Tuttiphon.
+  - **Keywords with accents** such as “Noël” or “Śnieg” are found in every usual spelling. Bands written differently
+    (“Guns N’ Roses”) are no longer listed as missing.
+  - **Subtitles and album versions count in the music app, too:** songs whose “Live” or “Remix” is only in the subtitle,
+    and albums with a version such as “Deluxe”, are left out or taken in just as Tuttiphon shows it.
+  - **Another playlist folder:** the playlists move there instead of being in Navidrome twice. If only the setting for the
+    music folder changes, they stay what they are in the music apps.
+  - **Covers of playlists:** long names get smaller instead of losing words; Japanese, Chinese, Korean and Thai names are
+    readable. “Undo” after deleting a playlist also brings its cover back.
+  - **“Favorite songs” is suggested** as soon as a person has marked 15 songs. “Forgotten favorites” as a playlist now
+    follows its card; a list you already have keeps the old rule.
+  - **Next episode** knows episode numbers in all eight languages; 2 comes before 10.
+- **Search and similar songs**
+  - **However it is typed:** “beyonce” finds “Beyoncé”, a straight apostrophe finds a curly one – for songs, bands,
+    playlists and lyrics.
+  - **Search by mood understands more:** the examples from the help work in every language – “to fall asleep”, “without
+    vocals”, “calm children's songs” –, and a mood on its own (“sad”) is found too.
+  - **Instant Mix and radio for the person asking** (Navidrome 0.65 or later, new plugin): the answer follows that
+    person's dislikes and listening, even when nobody or someone else is playing. Kid-safe mode and dislikes also hold in
+    long mixes and for brand-new bands.
+- **Statistics and recap**
+  - **Recap on the right day:** music you hear in the evening after opening Tuttiphon no longer counts for the next day.
+    Days already recorded stay as they are.
+  - **No plays counted twice:** not after a time without the music folder, not when the disk is full, not from Navidrome's
+    web player.
+  - **Without a stored password** the statistics and the home page offer to turn them on in every language – before only
+    in English and German. A password that no longer works is named as the reason, not that Navidrome is away.
+  - **After a wrong clock** – say, right after the NAS has started – statistics, recap, biographies and images recover by
+    themselves.
+- **Music files**
+  - **Converting is safer:** originals only go once the new file is safely on the disk, a full archive no longer leaves
+    songs in the library twice, and a song that hangs is ended after a while. WAV, AIFF, ALAC, WavPack and APE keep their
+    MusicBrainz ids, several artists or genres stay separate values, and covers in WebP, GIF or BMP come along. Files
+    already converted stay as they are.
+  - **Converted songs keep their plays, stars, favorites and places in playlists** in cases where they were lost before:
+    AAC, and ALAC or WavPack to Opus, without MusicBrainz ids.
+  - **ALAC songs with loudness values** (ReplayGain) are converted like the others – before, they were taken for AAC.
+  - **“Update everything”** gives songs it has just converted their lyrics and sound analysis in the same run.
+  - **Lyrics:** also for new music in Opus and Ogg – before, the folder watch skipped it. A hit is only taken if its title
+    is the same: “Home” no longer gets the lyrics of “Home Sweet Home”. The search keeps to the limits of LRCLIB, so a
+    large backlog takes more runs.
+  - **Reading in all lyrics for the first time** – for the search and kid-safe mode – is much faster in a large library.
+  - **Covers and lyrics in every script:** names in Cyrillic, Japanese, Chinese or Greek are compared correctly – before,
+    those of another album or song could be saved. Wrong ones saved earlier stay until you delete them.
+  - **Even out loudness** leaves all other tags alone, no longer gives silent songs +52 dB and takes such values back. The
+    first run after the update reads the tags of all songs once.
+- **Deezer stars**
+  - **Calmer:** a song near a star level no longer changes its stars with every check – only once its rank is 10 % past
+    the level. “Recalculate stars now” still uses the levels exactly as set.
+  - **More accurate:** a song gets the popularity of exactly its title, not that of a longer one of the same band (“Love”
+    and “Love Story”), and names in other scripts are found. Some stars change over the next two weeks because of this;
+    stars set by hand stay.
+  - **They stay when a service stumbles:** a short failure of Deezer or MusicBrainz no longer counts as “not found” and no
+    longer removes stars. Accounts that see only some of Navidrome's libraries get theirs, too.
+- **Interface**
+  - **“Undo” takes back what it says:** the notice disappears with the next change – before, its button could take back a
+    newer one. Suggestions you accepted no longer come back for a moment.
+  - **“Undo” after “Delete permanently”** brings back playlists taken over and “What everyone likes” completely, and says
+    “Undone” only when it worked.
+  - **Pages stay when a request fails** and load again by themselves instead of being replaced by an error message – music
+    worlds, playlists, the home page and the cards of the settings.
+  - **Nothing typed gets lost with Esc** in the band or song search of the playlist editor.
+  - **Editing a vibe:** the opened sections stay open while you fill them in. Impossible numbers – a negative year, “Max.
+    songs” 0 – are corrected right away instead of making the save fail.
+  - **New people and the first setup:** long names work, a name that is refused can be changed, and the assistants say
+    when something was not saved instead of going on.
+  - **Listening in the browser:** “Play” no longer pauses when the first song is already playing, and a song continues
+    where it stopped after a lost connection.
+  - **Keyboard and screen readers:** the focus returns to where a window was opened, the back button also closes dialogs,
+    and switches, choices and icons have names in every language.
+  - **“Test connection” finds wrong addresses:** if Navidrome's address redirects or the sign-in page of a proxy is in
+    front of it, the test names the address to enter.
+  - **On the phone** long names stay inside their header, and the player has more room for the title.
+  - **Texts:** right grammar with a single song, band or star, and one word for the same thing, in all languages.
 
 ## 2.6.0
 

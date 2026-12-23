@@ -7,7 +7,7 @@ import io
 import unittest
 from unittest import mock
 
-from app import covers, web
+from app import config, covers, playlists, tasks, web
 from app.rules import Library
 from tests.python.factory import base_config, song
 
@@ -71,9 +71,10 @@ class AutoTest(unittest.TestCase):
         native.playlists.return_value = [{"id": nid, "uploadedImage": img} for nid, img in (reported or {}).items()]
         native.playlist_image.side_effect = lambda nid: images[nid] if images and isinstance(images[nid], bytes) \
             else (_ for _ in ()).throw(OSError("gone"))
+        stored = copy.deepcopy(cfg)
         with mock.patch.object(covers, "render", lambda *a: JPEG), \
                 mock.patch.object(covers, "signature", lambda *a: "sig1"), \
-                mock.patch.object(covers, "load_config", lambda: copy.deepcopy(cfg)):
+                mock.patch.object(covers, "load_config", lambda: copy.deepcopy(stored)):
             n = covers.refresh_auto(cfg, Library([]), native, by_file, log=lambda *a: None, dropped=dropped)
         self.native = native
         return n, native.upload_playlist_image.call_args_list
@@ -175,12 +176,11 @@ class AutoTest(unittest.TestCase):
         self.assertNotIn("cover", cfg["playlists"][0])
 
     def test_writing_back_respects_changes_in_between(self):
-        from app import config, tasks
         stored = base_config()
         stored["playlists"] = [playlist("u", unheard=True), playlist("d", unheard=True), playlist("r", unheard=True,
                                cover={"style": "format", "auto": True, "sig": "x", "nid": "n-r"})]
         meanwhile = copy.deepcopy(stored)
-        meanwhile["playlists"][1]["cover"] = {"style": "none"}   # removed while the run was uploading
+        meanwhile["playlists"][1]["cover"] = {"style": "none"}   # removed after the run had uploaded its cover
 
         def refresh(cfg, lib, native, by_file, log=None, dropped=None):
             for p in cfg["playlists"]:
@@ -198,9 +198,95 @@ class AutoTest(unittest.TestCase):
             tasks.TaskRunner()._refresh_covers({}, mock.Mock())
         got = {p["id"]: p.get("cover") for p in meanwhile["playlists"]}
         self.assertEqual(got["u"]["nid"], "n-u")            # new auto cover written
-        self.assertEqual(got["d"], {"style": "none"})       # the removal wins …
-        native.delete_playlist_image.assert_called_once_with("n-d")   # … and the image goes again
+        self.assertEqual(got["d"], {"style": "none"})       # the removal wins – it has taken the image away itself
+        native.delete_playlist_image.assert_not_called()    # by now there may be another one
         self.assertEqual(got["r"]["sig"], "new")
+
+
+@unittest.skipUnless(covers.HAVE_PIL, "needs Pillow")
+class ChosenMeanwhileTest(unittest.TestCase):
+    """Someone chooses a cover while a run renews the old one: afterwards Navidrome has the image the configuration names."""
+
+    class Navidrome:
+        def __init__(self, image):
+            self.image, self.nid = image, "n1"
+
+        def playlists(self, timeout=None):
+            return [{"id": self.nid, "path": "00_SmartPlaylists/k.nsp", "name": "K", "uploadedImage": "n1_K.jpg" if self.image else ""}]
+
+        def upload_playlist_image(self, nid, data, filename=None, ctype=None):
+            self.image = data
+
+        def delete_playlist_image(self, nid):
+            self.image = None
+
+        def playlist_image(self, nid):
+            return self.image
+
+    def run_with(self, choice, cover, sig="new", kind=None):
+        """A run in which `choice` happens while the new image is being made. -> (style in the configuration, image)"""
+        env.reset_caches()
+        nav = self.Navidrome(b"\xff\xd8\xffold")
+        cfg = base_config()
+        cfg["playlists"] = [{"id": "k", "person": "jonas", "welt": "kinder", "stil": "*", "status": "aktiv", "file": "k.nsp",
+                             "cover": {"nid": "n1", "at": "2026-12-01", "rev": 1, **cover}, **(kind or {})}]
+        config.save_config(cfg)
+        self.addCleanup(covers.forget_own, "k")
+        waiting = [choice]
+
+        def render(cfg, lib, p, style):
+            data = b"\xff\xd8\xff" + f"{style} {sig}".encode()   # begun before …
+            if waiting:
+                waiting.pop()()
+            return data
+        runner = tasks.TaskRunner()
+        runner.log = lambda *a: None
+        with mock.patch.object(covers, "render", render), mock.patch.object(covers, "signature", lambda c, lib, p, style=None: f"{style} {sig}"), \
+                mock.patch.object(playlists, "native_api", lambda env: nav), mock.patch.object(web, "_own_playlist_id", web._find_playlist), \
+                mock.patch.object(web.CACHE, "get", lambda *a, **k: Library([])):
+            self.nav = nav
+            for _n in range(3):   # nothing changes any more after the first one
+                runner._refresh_covers({}, mock.Mock(lib=Library([])))
+        return (config.load_config()["playlists"][0].get("cover") or {}).get("style"), nav.image and nav.image[3:]
+
+    def test_the_choice_wins(self):
+        ours = {"style": "farbe", "sig": "old", "img": "n1_K.jpg", "hash": covers.digest(b"\xff\xd8\xffold")}
+        self.assertEqual(self.run_with(lambda: None, ours), ("farbe", b"farbe new"))
+        self.assertEqual(self.run_with(lambda: web.api_cover_upload("k", b"\xff\xd8\xffmine", "image/jpeg"), ours), ("eigenes", b"mine"))
+        self.assertEqual(self.run_with(lambda: web.api_cover_apply({"id": "k", "style": "mosaik"}), ours), ("mosaik", b"mosaik new"))
+        self.assertEqual(self.run_with(lambda: web.api_cover_remove({"id": "k"}), ours), (None, None))
+        self.assertEqual(self.run_with(lambda: web.api_cover_remove({"id": "k"}), {**ours, "style": "format"},   # does not come back
+                                       kind={"type": "mix", "unheard": True, "file": "k.nsp"}), ("none", None))
+
+    def test_an_own_image_is_not_uploaded_again_over_it(self):
+        """Navidrome created the playlist anew, the run reads the copy of the own image – and just then another style is chosen."""
+        self.run_with(lambda: None, {"style": "farbe", "sig": "farbe new"})
+        covers.keep_own("k", b"\xff\xd8\xffmine")
+        real, waiting = covers._own_file, []
+
+        def own_file(pid):
+            if waiting:
+                waiting.pop()()
+            return real(pid)
+        with mock.patch.object(covers, "_own_file", own_file):
+            waiting.append(lambda: web.api_cover_apply({"id": "k", "style": "mosaik"}))
+            self.assertEqual(self.run_with(lambda: None, {"style": "eigenes", "nid": "n0"}), ("mosaik", b"mosaik new"))
+
+    def test_both_at_once_wait_for_each_other(self):
+        """The upload of the run and that of the choice: the later one of both is the one the configuration names."""
+        ours = {"style": "farbe", "sig": "old"}
+        seen = []
+
+        def choice():
+            upload = self.nav.upload_playlist_image
+
+            def slow(*a, **k):   # the run is uploading: the choice has to wait
+                self.nav.upload_playlist_image = upload
+                seen.append(covers.CHANGING.locked())
+                upload(*a, **k)
+            self.nav.upload_playlist_image = slow
+        self.assertEqual(self.run_with(choice, ours), ("farbe", b"farbe new"))
+        self.assertEqual(seen, [True])
 
 
 class RemoveTest(unittest.TestCase):

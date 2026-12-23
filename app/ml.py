@@ -42,9 +42,10 @@ from collections import OrderedDict, defaultdict
 from pathlib import Path
 
 from . import audio, outage, progress, similar
-from .config import ROOT, STATE_DIR, env_var, paths, read_text, write_atomic
+from .config import READ_AGAIN, ROOT, STATE_DIR, env_var, paths, read_text, write_atomic
 from .i18n import N_, _, _s, said
 from .ml_worker import HEADS, SCORES, VERSION, missing_models
+from .scenes import searchable
 
 MODELS_DIR = Path(env_var("MODELS") or ROOT / "models")
 STATE_FILE = STATE_DIR / "ml.json"
@@ -119,11 +120,18 @@ _INSTRUMENT_MORE = {
     "batterie": ["drums"], "batería": ["drums"], "bateria": ["drums"], "batteria": ["drums"],
     "perkusj": ["drums", "percussion"], "percusi": ["percussion"], "percuss": ["percussion"], "saksofon": ["saxophone"],
     "sintet": ["synthesizer", "pad"], "orkest": ["orchestra"], "orquest": ["orchestra"], "orkiestr": ["orchestra"],
-    "cloche": ["bell"], "campan": ["bell"], "dzwonk": ["bell"], "dzwony": ["bell"],
+    "cloche": ["bell"], "campan": ["bell"], "dzwonk": ["bell"], "dzwony": ["bell"], "klokken": ["bell"],
+    "pianofort": ["piano"], "fortepian": ["piano"], "pianin": ["piano"], "clavier": ["keyboard"], "teclado": ["keyboard"],
+    "tastiera": ["keyboard"], "saxofón": ["saxophone"], "saxofoon": ["saxophone"], "sassofon": ["saxophone"],
+    "contrabas": ["doublebass"], "chelo": ["cello"], "altviool": ["viola"], "altówk": ["viola"], "hautbois": ["oboe"],
+    "oboé": ["oboe"], "obój": ["oboe"], "trombón": ["trombone"], "puzon": ["trombone"], "trompa": ["horn"],
+    "waltorni": ["horn"], "metais": _BRASS, "koperblaz": _BRASS, "mondharmonica": ["harmonica"],
+    "harmónic": ["harmonica"], "harmônic": ["harmonica"], "pijporgel": ["pipeorgan"],
+    "synthétis": ["synthesizer", "pad"], "syntezator": ["synthesizer", "pad"],
 }
 INSTRUMENT_WORDS.update(_INSTRUMENT_MORE)
 # short search words only count with these endings ("harp" fits "harps", not the band "Harpyie"; "organ" not "organic")
-_ENDINGS = ("", "musik", "music", "klang", "klänge", "solo", "sound", "sounds", "ist", "isten", "er")
+_ENDINGS = ("", "musik", "music", "muziek", "klang", "klänge", "solo", "sound", "sounds", "ist", "isten", "er")
 # two-word search terms that become one word before the input is split
 INSTRUMENT_PHRASES = {"e-gitarre": "egitarre", "e-piano": "epiano", "acoustic guitar": "acousticguitar",
                       "classical guitar": "classicalguitar", "electric guitar": "electricguitar",
@@ -177,12 +185,13 @@ _THEME_MORE = {   # the same in French, Dutch, Spanish, Italian, Portuguese and 
     "estivo": ["summer"], "estiva": ["summer"], "zomer": ["summer"], "letni": ["summer"], "espace": ["space"],
     "espacio": ["space"], "spazio": ["space"], "espaço": ["space"], "ruimte": ["space"], "kosmos": ["space"],
     "cosmiq": ["space"], "cósmic": ["space"], "cosmico": ["space"], "cosmica": ["space"],
+    "filmow": ["film"], "sombri": ["dark"], "românti": ["romantic"], "miłości": ["love"],
 }
 THEME_WORDS.update(_THEME_MORE)
 _STRICT = set(_INSTRUMENT_MORE) | set(_THEME_MORE)
 THEME_PHRASES = {"x-mas": "xmas", "love song": "lovesong", "film music": "filmmusic", "outer space": "space",
                  "musique de film": "film", "bande originale": "film", "banda sonora": "film",
-                 "colonna sonora": "film", "trilha sonora": "film"}
+                 "colonna sonora": "film", "colonne sonore": "film", "trilha sonora": "film"}
 # i18n-ignore-end
 # Camelot wheel: key -> number 1–12 (A = minor, B = major); neighbours on the wheel blend well
 _PITCH = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6, "G": 7, "G#": 8,
@@ -191,7 +200,7 @@ _lock = threading.Lock()          # reading and writing ml.json during a run
 _refresh_lock = threading.Lock()  # reading ml.json into memory (_refresh): once, even with parallel requests
 _memo_lock = threading.Lock()
 _cache = {"stamp": None, "songs": {}, "styles": {}, "labels": {}, "tempo": {}, "keys": {}, "instr": {}, "scores": {},
-          "themes": {}}
+          "themes": {}, "pause": 0.0}   # pause: could not be read – not again before (monotonic clock)
 
 
 # ---------------------------------------------------------------------------- Availability
@@ -208,11 +217,16 @@ def available():
 
 # ---------------------------------------------------------------------------- State
 
-def load():
+def load(strict=False):
+    """The results – {} if there are none. strict: the OSError of a file briefly not readable goes on."""
     try:
         data = json.loads(read_text(STATE_FILE))
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except ValueError:
+        return {}
+    except OSError:
+        if strict:
+            raise
         return {}
 
 
@@ -286,11 +300,14 @@ def _refresh():
     if stamp is None:   # no file (yet): everything empty
         _cache.update(stamp=None, **{k: {} for k in _EMPTY})
         return
-    if _cache.get("stamp") == stamp:
+    if _cache.get("stamp") == stamp or time.monotonic() < _cache.get("pause", 0):
         return
-    with _refresh_lock:
-        if _cache.get("stamp") != _stamp():   # not read by another request in the meantime
-            _read_into_cache(_stamp())
+    with _refresh_lock:   # not read by another request in the meantime?
+        if _cache.get("stamp") != _stamp() and time.monotonic() >= _cache.get("pause", 0):
+            try:
+                _read_into_cache(_stamp())
+            except OSError:   # briefly not readable: what is known stays
+                _cache["pause"] = time.monotonic() + READ_AGAIN
 
 
 def _copy(value):
@@ -308,7 +325,7 @@ def _read_into_cache(stamp):
         if out is None:
             out = names[text] = sys.intern(text.encode("utf-8", "surrogatepass").decode("utf-8", "surrogatepass"))
         return out
-    raw = load().get("songs") or {}
+    raw = load(strict=True).get("songs") or {}
     for sid in list(raw):
         e = raw.pop(sid)   # each parsed entry is freed right after – the parsed file and the copies never peak together
         m = e.get("m")
@@ -466,7 +483,8 @@ def search_instruments(q, lib):
     letters) -> [{id, label, ids, count}] – ids: the instruments searched for together (e.g. all guitars), count:
     songs of the library that clearly contain one of them."""
     q = (q or "").strip().lower()
-    if len(q) < 3:
+    key = searchable(q)
+    if len(q) < 3 or not key:
         return []
     _refresh()
     groups = []
@@ -475,7 +493,7 @@ def search_instruments(q, lib):
         groups.append(word)
     for x, english in INSTRUMENTS.items():
         label = _(english)   # i18n-ignore – N_ labels
-        if (q in label.lower() or q in english.lower() or q == x) and not any(x in g for g in groups):
+        if (key in searchable(label) or q in english.lower() or q == x) and not any(x in g for g in groups):
             groups.append([x])
     if not groups:
         return []
@@ -510,7 +528,8 @@ def search_themes(q, lib):
     letters) -> [{id, label, ids, count}] – count: songs of the library in which the AI hears the theme (THEME_PRESENT);
     themes without songs are left out."""
     q = (q or "").strip().lower()
-    if len(q) < 3:
+    key = searchable(q)
+    if len(q) < 3 or not key:
         return []
     _refresh()
     text = q
@@ -523,7 +542,7 @@ def search_themes(q, lib):
             groups.append(ids)
     for x, english in THEMES.items():
         label = _(english)   # i18n-ignore – N_ labels
-        if (q in label.lower() or q in english.lower() or q == x) and not any(x in g for g in groups):
+        if (key in searchable(label) or q in english.lower() or q == x) and not any(x in g for g in groups):
             groups.append([x])
     ids = {s["id"] for s in lib.songs}
     out = []
@@ -803,7 +822,7 @@ def run(cfg, lib, log=print, stop=None, budget=None, until=None, everything=Fals
             vectors = _vectors_for_run(log)
     except OSError as e:   # not readable: better not run than overwrite everything
         log(_s("⚠ AI sound analysis: results file not readable ({error}) – skipped.", error=e))
-        return {"analysed": 0, "errors": 0, "later": 0}
+        return {"analysed": 0, "errors": 0, "later": 0, "problem": str(e)}
     songs = data.setdefault("songs", {})
     data["v"] = VERSION
     todo = _todo(lib, songs, depth, everything, vectors)

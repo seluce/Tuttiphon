@@ -130,19 +130,29 @@ func similarSongs(what string, params url.Values) (*metadata.SimilarSongsRespons
 	return &metadata.SimilarSongsResponse{Songs: refs(got.Songs)}, nil
 }
 
+// asking adds the account that asks to a question – Navidrome says it from 0.65 on (empty before, and without access to
+// that user); Tuttiphon then answers for that person instead of guessing from the plays
+func asking(user string, params url.Values) url.Values {
+	if user != "" {
+		params.Set("user", user)
+	}
+	return params
+}
+
 // Instant Mix and song radio
 func (plugin) GetSimilarSongsByTrack(req metadata.SimilarSongsByTrackRequest) (*metadata.SimilarSongsResponse, error) {
-	return similarSongs("similar", url.Values{"id": {req.ID}, "count": {count(req.Count, 50)}})
+	return similarSongs("similar", asking(req.Username, url.Values{"id": {req.ID}, "count": {count(req.Count, 50)}}))
 }
 
 func (plugin) GetSimilarSongsByAlbum(req metadata.SimilarSongsByAlbumRequest) (*metadata.SimilarSongsResponse, error) {
-	return similarSongs("album", url.Values{"id": {req.ID}, "name": {req.Name}, "artist": {req.Artist},
-		"count": {count(req.Count, 50)}})
+	return similarSongs("album", asking(req.Username, url.Values{"id": {req.ID}, "name": {req.Name},
+		"artist": {req.Artist}, "count": {count(req.Count, 50)}}))
 }
 
 // artist radio
 func (plugin) GetSimilarSongsByArtist(req metadata.SimilarSongsByArtistRequest) (*metadata.SimilarSongsResponse, error) {
-	return similarSongs("artist", url.Values{"id": {req.ID}, "name": {req.Name}, "count": {count(req.Count, 50)}})
+	return similarSongs("artist", asking(req.Username, url.Values{"id": {req.ID}, "name": {req.Name},
+		"count": {count(req.Count, 50)}}))
 }
 
 // related artists (getArtistInfo)
@@ -162,7 +172,7 @@ func (plugin) GetSimilarArtists(req metadata.SimilarArtistsRequest) (*metadata.S
 	return out, nil
 }
 
-// OpenSubsonic sonicSimilarity: getSonicSimilarTracks
+// OpenSubsonic sonicSimilarity: getSonicSimilarTracks (Navidrome does not say who asks here)
 func (plugin) GetSonicSimilarTracks(req sonicsimilarity.GetSonicSimilarTracksRequest) (sonicsimilarity.SonicSimilarityResponse, error) {
 	got, err := ask("similar", url.Values{"id": {req.Song.ID}, "count": {count(req.Count, 50)}})
 	if err != nil {

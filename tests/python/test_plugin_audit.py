@@ -155,6 +155,58 @@ class FillTest(SonicCase):
         self.assertNotIn("Stahl-3", {x["id"] for x in got})
         self.assertEqual(len(got), 36 - 6 - 1 - 1)          # all that may come: not Blech, Eisen-0, Stahl-3
 
+    def test_as_many_songs_as_navidrome_asks_for(self):
+        """Navidrome hands on questions for up to 500 songs and fills up what is missing with its own picks."""
+        lib = library(per_band=90)                         # 6 bands × 90 songs besides the children's music
+        lib.songs[3]["explicitStatus"] = "explicit"
+        self.cfg["personen"][1]["clean"] = True
+        with mock.patch.object(classify, "radio_artists", lambda seeds, lib, limit=25: list(BANDS)):
+            got = sonic.answer(self.cfg, lib, "similar", {"id": "Eisen-0", "count": "500"})["songs"]
+            path = sonic.answer(self.cfg, lib, "path", {"from": "Eisen-0", "to": "Harfe-0", "count": "500"})["songs"]
+        self.assertEqual(len({x["id"] for x in got}), 500)
+        self.assertNotIn("Eisen-3", {x["id"] for x in got})
+        self.assertLessEqual(len(path), 200)               # every step of a path looks at all songs
+
+    def new_band(self):
+        """The library plus a band nobody knows yet: no sound vector, no genre"""
+        return Library(self.lib.songs + [song(f"Neu-{n}", title=f"Neu Lied {n}", artist="Neu", album="Neu", album_id="al-neu")
+                                         for n in range(6)])
+
+    def ask_new(self, lib):
+        sonic._memo.clear()
+        with mock.patch.object(classify, "radio_artists", lambda seeds, lib, limit=25: list(seeds)):
+            return [sonic.answer(self.cfg, lib, what, {**q, "count": "20"})["songs"]
+                    for what, q in (("similar", {"id": "Neu-0"}), ("album", {"id": "al-neu"}), ("artist", {"name": "Neu"}))]
+
+    def test_a_new_band_without_sound_is_filled_up_for_someone_kid_safe(self):
+        lib = self.new_band()
+        lib.songs[9]["explicitStatus"] = "explicit"        # Stahl-3
+        self.cfg["personen"][0]["dislikes"] = {"artists": ["Blech"], "genres": []}   # the family
+        self.cfg["personen"][1]["clean"] = True
+        for songs in self.ask_new(lib):
+            self.assertEqual(len({x["id"] for x in songs}), 20)
+            self.assertNotIn("Stahl-3", {x["id"] for x in songs})
+            self.assertFalse({"Blech", "Kita", "Sandkasten"} & {x["artist"] for x in songs})
+            scores = [x["similarity"] for x in songs]
+            self.assertEqual(scores, sorted(scores, reverse=True))
+        similar = self.ask_new(lib)[0]
+        self.assertEqual({x["artist"] for x in similar[:5]}, {"Neu"})   # what is known about it comes first
+
+    def test_a_new_children_s_band_is_filled_up_with_children_s_music_first(self):
+        self.cfg["personen"][1]["child"] = True
+        self.cfg["welten"][0]["artists"].append("Neu")     # already in the separate world
+        kids = {"Neu", "Kita", "Sandkasten"}
+        for songs, own in zip(self.ask_new(self.new_band()), (5, 0, 6)):
+            bands = [x["artist"] for x in songs]
+            self.assertEqual(len(bands), 20)
+            self.assertTrue(set(bands[:own + 12]) <= kids, bands)   # all 12 of the two other bands
+            self.assertFalse(set(bands[own + 12:]) & kids)
+
+    def test_without_anyone_to_protect_it_stays_short(self):
+        """Then Navidrome's other agents may know the band."""
+        self.cfg["personen"][0]["dislikes"] = {"artists": [], "genres": []}
+        self.assertEqual([len(x) for x in self.ask_new(self.new_band())], [5, 0, 6])
+
 
 class PathTest(SonicCase):
     def test_the_library_is_sorted_only_when_the_nearest_do_not_do(self):

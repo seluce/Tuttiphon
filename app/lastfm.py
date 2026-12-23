@@ -16,9 +16,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import progress
+from . import outage, progress
 from .config import STATE_DIR, load_env, load_to_write, read_text, write_atomic
-from .i18n import _, _s, _sn
+from .i18n import _, _s, _sn, said
 from .version import VERSION
 
 API = "https://ws.audioscrobbler.com/2.0/"
@@ -65,10 +65,12 @@ def load():
 
 
 def save(data):
+    """-> None or the error (e.g. disk full)."""
     try:
         write_atomic(STATE_FILE, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    except OSError:
-        pass
+    except OSError as e:
+        return e
+    return None
 
 
 class Client:
@@ -153,7 +155,7 @@ def test(key):
 
 
 def refresh(names, log=print, stop=None, budget=None, everything=False):
-    """Load missing/expired artists. budget in minutes (0/None = no limit)."""
+    """Load missing/expired artists. budget in minutes (0/None = no limit). -> like bandinfo.refresh()"""
     client = Client(api_key())
     with _lock:
         data = load_to_write(STATE_FILE, {})
@@ -169,6 +171,7 @@ def refresh(names, log=print, stop=None, budget=None, everything=False):
     else:
         log(_s("Last.fm: {current} bands up to date, {todo} to load.", current=len(names) - len(todo), todo=len(todo)))
     done = later = fails = 0
+    error = None   # why the results could not be saved
     progress.part("lastfm", len(todo), until=deadline)
     try:
         for k, name in enumerate(todo, 1):
@@ -176,7 +179,7 @@ def refresh(names, log=print, stop=None, budget=None, everything=False):
             if stop is not None and stop.is_set():
                 break
             if deadline and time.time() > deadline:
-                later = len(todo) - k + 1
+                later += len(todo) - k + 1
                 break
             try:
                 arts[name] = fetch_artist(client, name)
@@ -187,26 +190,33 @@ def refresh(names, log=print, stop=None, budget=None, everything=False):
                 if getattr(e, "bad_key", False):
                     data["keyRejected"] = _fingerprint(client.key)   # Settings → Intelligence says so – until another key
                     raise
-                log(f"  ⚠ {name}: {e}")
+                log(f"  ⚠ {name}: " + said(e))
                 fails += 1
+                later += 1
                 if fails >= GIVE_UP:
-                    later = len(todo) - k
+                    later += len(todo) - k
                     log(_s("⚠ Last.fm keeps answering with errors – left out for this run."))
                     break
             if k % 100 == 0:
                 log(f"  … {k}/{len(todo)}")
                 with _lock:
-                    save(data)
+                    error = save(data)
+                if error:   # asking on would be for nothing
+                    later += len(todo) - k
+                    break
     finally:
         data["lastRun"] = time.strftime("%d.%m.%Y %H:%M")
         with _lock:
-            save(data)
+            error = save(data)
+    problem = outage.unsaved(error) if error else None
+    if problem:
+        log("⚠ Last.fm: " + problem)
     if later:
         log(_sn(done, "Last.fm: {n} band updated, {later} follow in the next run.",
                 "Last.fm: {n} bands updated, {later} follow in the next run.", later=later))
     else:
         log(_sn(done, "Last.fm: {n} band updated.", "Last.fm: {n} bands updated."))
-    return {"artists": done, "later": later}
+    return {"artists": done, "later": later, **({"problem": problem} if problem else {})}
 
 
 def stats():

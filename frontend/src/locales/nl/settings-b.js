@@ -151,6 +151,8 @@ export default {
     'jij',
   'Default: {role}':
     'Standaard: {role}',
+  'Role of {name}':
+    'Rol van {name}',
   'You cannot change your own role':
     'Je kunt je eigen rol niet wijzigen',
   '“Default” means: whoever is an admin in Navidrome is one here too. Changes apply on the next page the person opens.':
@@ -183,6 +185,8 @@ export default {
     'De map die Navidrome ook als bibliotheek gebruikt. Geconverteerde bestanden en songteksten komen hier terecht.',
   'Must be inside the music folder, otherwise Navidrome does not read them. Relative = inside the music folder, e.g. “00_SmartPlaylists”.':
     'Moet in de muziekmap liggen, anders leest Navidrome ze niet. Relatief = in de muziekmap, bijv. “00_SmartPlaylists”.',
+  'Another folder: Tuttiphon creates all playlists anew there and removes the old ones – offline copies in the music apps are downloaded again.':
+    'Andere map: Tuttiphon maakt daar alle playlists opnieuw aan en verwijdert de oude – offline kopieën in de muziek-apps worden opnieuw gedownload.',
   'Archive':
     'Archief',
   'Where the originals go after converting. Relative = next to the music folder, e.g. “Archiv”.':
@@ -325,6 +329,8 @@ export default {
     'Is nog nooit uitgevoerd.',
   'Backed up ✓ – {size} KB':
     'Geback-upt ✓ – {size} KB',
+  'Backed up, but not everything could be read':
+    'Geback-upt, maar niet alles was leesbaar',
   'Once a day, at the time of the daily refresh, Tuttiphon backs up everything that cannot be restored on its own: settings, people, music worlds and playlists, credentials, Deezer status, sound analysis, listening history for the recap and the saved original playlists. Not images and logs.':
     'Eén keer per dag, op het tijdstip van de dagelijkse verversing, maakt Tuttiphon een back-up van alles wat niet vanzelf kan worden hersteld: instellingen, personen, muziekwerelden en playlists, inloggegevens, Deezer-status, klankanalyse, luistergeschiedenis voor de terugblik en de bewaarde originele playlists. Geen afbeeldingen en logboeken.',
   'Back up daily':
@@ -357,6 +363,8 @@ export default {
     'Nu back-up maken',
   'Latest: {when}':
     'Laatste: {when}',
+  'Missing from the latest backup, because Tuttiphon could not read it: {files}':
+    'Ontbreekt in de laatste back-up, omdat Tuttiphon het niet kon lezen: {files}',
   'Download':
     'Downloaden',
   'No backup yet.':
@@ -365,8 +373,12 @@ export default {
     'Terugzetten',
   'Quit Tuttiphon or stop the Docker container.':
     'Sluit Tuttiphon af of stop de Docker-container.',
+  'In the data folder, rename the folder <code>state</code>, for example to <code>state.old</code> – otherwise everything played since the backup counts twice. Once everything works, it can be deleted.':
+    'Hernoem in de datamap de map <code>state</code>, bijvoorbeeld naar <code>state.old</code> – anders telt alles wat sinds de back-up is beluisterd dubbel. Als alles werkt, kan die map weg.',
   'Unpack the chosen ZIP backup into the data folder – in the container, that is the folder mounted as <code>/config</code>. Overwrite existing files.':
     'Pak de gekozen ZIP-back-up uit in de datamap – in de container is dat de map die als <code>/config</code> is gekoppeld. Overschrijf bestaande bestanden.',
+  'Everything unpacked must belong to the user Tuttiphon runs as – in the container, the one from <code>user:</code> (for example <code>chown -R 1000:1000</code>).':
+    'Alles wat is uitgepakt moet van de gebruiker zijn waaronder Tuttiphon draait – in de container die uit <code>user:</code> (bijvoorbeeld <code>chown -R 1000:1000</code>).',
   'Start Tuttiphon again. After that, everyone signs in once more.':
     'Start Tuttiphon opnieuw. Daarna logt iedereen nog een keer in.',
   'The backup contains credentials – keep it in safe places only.':
@@ -459,6 +471,8 @@ export default {
     'Deze browser kan geen meldingen ontvangen.',
   'Something is still missing on the server for this – the Docker container includes everything.':
     'Daarvoor ontbreekt nog iets op de server – de Docker-container bevat alles.',
+  'The browser could not start the background service for this. Often it does not trust the certificate of the https address.':
+    'De browser kon de achtergronddienst hiervoor niet starten. Vaak vertrouwt hij het certificaat van het https-adres niet.',
   'Not possible on this device. {why}':
     'Niet mogelijk op dit apparaat. {why}',
   'Notifications are blocked for Tuttiphon. Allow them again in the browser settings.':

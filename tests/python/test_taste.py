@@ -69,6 +69,15 @@ class TasteTest(unittest.TestCase):
         self.assertEqual(prof["basis"]["rated"], 1)   # only the one star by hand – Deezer set the others
         self.assertEqual(prof["basis"]["favorites"], 3)
 
+    def test_a_large_family_is_remembered(self):
+        """More than eight people: nobody's profile is computed again while nothing has changed."""
+        cfg, people = base_config(), [f"person{k}" for k in range(12)]
+        with mock.patch.object(taste, "_compute", wraps=taste._compute) as computed:
+            for _visit in range(2):
+                for user in people:
+                    self.assertTrue(taste.profile(cfg, self.lib, user, TODAY)["enough"])
+        self.assertEqual(computed.call_count, len(people))
+
     def test_too_little_listening_gives_no_profile(self):
         quiet = Library([song(f"q{k}", artist="Band A") for k in range(30)], ratings_exact=True, user="Jonas")
         self.recent.clear()
