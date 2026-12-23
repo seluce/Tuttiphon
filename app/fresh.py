@@ -237,28 +237,28 @@ def learned(user, today=None):
 
 # ---------------------------------------------------------------------------- Smart playlists
 
-def can_grow(cfg, playlist):
+def can_grow(cfg, playlist, lib=None):
     """Can new albums join this smart playlist every week (whatever its switch says)? Only with its inherited minimum
     rating, in random order."""
     from . import rules
     return bool(playlist.get("id") and playlist.get("type") != "mix" and playlist.get("minRating") is None
                 and (playlist.get("sort") or "random") == "random" and not playlist.get("radio") and _fits(cfg, playlist)
-                and rules.inherited_min_rating(cfg, playlist) > 0)
+                and rules.inherited_min_rating(cfg, playlist, lib) > 0)
 
 
-def grows(cfg, playlist):
+def grows(cfg, playlist, lib=None):
     """Do new albums join this smart playlist every week? Unless its switch is off ("weeklyNew": false)."""
-    return playlist.get("weeklyNew") is not False and can_grow(cfg, playlist)
+    return playlist.get("weeklyNew") is not False and can_grow(cfg, playlist, lib)
 
 
-def chooses(cfg, playlist, today=None):
+def chooses(cfg, playlist, today=None, lib=None):
     """Would writing this smart playlist now go by what its account plays: the albums of a new week (albums()) or the bands
     it likes ("New from the favorite bands")?"""
     from . import mixer
     if playlist.get("fav"):
         return True
     saved = mixer._load_state().get(playlist.get("id")) or {}
-    return grows(cfg, playlist) and not (
+    return grows(cfg, playlist, lib) and not (
         saved.get("day") == mixer.period_start("week", today).isoformat() and isinstance(saved.get("fresh"), list)
         and saved.get("key") == mixer.settings_key(cfg, playlist))
 
@@ -268,7 +268,7 @@ def albums(cfg, playlist, ctx, rules_, min_rating):
     many songs as it has already, so about every third one. rules_: the playlist's rules without the rating. The ones
     written stay for the whole week (state/mixes.json, remember()); other ones than in the PAST_WEEKS before."""
     from . import mixer
-    if ctx.lib is None or not grows(cfg, playlist):
+    if ctx.lib is None or not grows(cfg, playlist, ctx.lib):
         return []
     week = mixer.period_start("week", ctx.today).isoformat()
     key = mixer.settings_key(cfg, playlist)

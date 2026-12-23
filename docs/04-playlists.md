@@ -192,7 +192,8 @@ In addition:
 - **“From ★★★ (or marked as favorite)”** names the effective minimum rating (`_min_rating()`, as in `build_nsp()`):
   the playlist's own, otherwise the one inherited from the music world or `settings.allMinRating` and the vibe's filter
   (see [Rating](#rating-and-only-the-hits)). With “Only the hits”, the hits line appears instead; without a
-  minimum rating the line is missing.
+  minimum rating the line is missing. Where it does not count because hardly any song has stars, the line says “With and
+  without stars – hardly any song has stars yet”.
 - **“Learns as you listen: …”** appears for mixes as long as `settings.mixLearn` is on ([Mixes that learn](#mixes-that-learn-appfeedbackpy)).
 
 ## Rules (`app/rules.py`)
@@ -339,6 +340,15 @@ The minimum rating is `playlist.minRating` if set. Otherwise the minimum of the 
 (for *All*: `settings.allMinRating`), but at least the vibe's `filters.minRating`. The rule is always
 “rating ≥ n **or** favorite” (`any: [gt rating n−1, is loved true]`). Navidrome decides whose stars count:
 those of the playlist owner. Where the stars come from (Deezer rating) is described in [Maintenance](05-maintenance.md).
+
+**Without stars to go by** (`rules.no_stars()`) the minimum rating of the worlds and `settings.allMinRating` does not
+count – it would leave nothing over but the favorites. That is so when the step `deezer` is not part of
+`settings.pipeline` (Deezer gives no stars, `rules.deezer_off()`) and hardly any song reaches the minimum rating
+(`Library.few_stars()`): fewer than 15 songs – in a library of more than 1,500 songs fewer than 1 %, in one of less than
+150 fewer than every tenth. The stars of the playlist's account count, as in Navidrome (`mixer.owner_lib()`; without a
+stored password the average of all accounts). A few stars given by hand, or songs turned down with 1 star, thus do not
+empty the playlists again. While Deezer is on, the stars are only not there yet, and the rule stays. The playlist's own `minRating`, the vibe's `filters.minRating` (“Top hits”) and
+“Only the hits” are about stars and always count.
 
 **Only the hits** (`hits: true`) replaces the minimum rating with a calculated threshold (`hits_threshold()`),
 roughly the most popular third of what would be in the playlist without a rating rule:
@@ -794,7 +804,8 @@ multiplies the weight by the song's learned factor (see [Mixes that learn](#mixe
 and the vibe – without `name`, `icon`, `color`, `description` and `group`, so renaming or a new icon does not
 reshuffle the mixes –, the person's account and dislikes, the settings `minDuration`, `allMinRating`, `excludeTitles`,
 `hitsShare` and – only if set on the playlist – the playlist's `radio`, `examples`, `sound`, `minDuration`, `notPlayedDays` and `heard`
-(so the fingerprint of mixes without these fields does not change). If any of this changes, a new selection is made
+(so the fingerprint of mixes without these fields does not change). Also only when it is so: that Deezer gives no stars
+([the minimum rating may not count then](#rating-and-only-the-hits)). If any of this changes, a new selection is made
 immediately. `state/mixes.json` contains, per playlist ID,
 `{"day", "key", "ids"}` – for “Album of the week”, “Mixtape of the week” and “Next episode” also `albums`, the number
 of candidates, so a remembered selection reports the right pool, for the mixtape also `seed` – and is trimmed to

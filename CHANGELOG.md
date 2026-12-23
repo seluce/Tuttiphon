@@ -101,6 +101,8 @@ released.
     music folder changes, they stay what they are in the music apps.
   - **Covers of playlists:** long names get smaller instead of losing words; Japanese, Chinese, Korean and Thai names are
     readable. “Undo” after deleting a playlist also brings its cover back.
+  - **Without stars, playlists are no longer empty:** if Deezer stars are turned off and hardly any song is rated, the
+    minimum rating of the music worlds and of “All” does not count. One you set for a playlist itself stays.
   - **“Favorite songs” is suggested** as soon as a person has marked 15 songs. “Forgotten favorites” as a playlist now
     follows its card; a list you already have keeps the old rule.
   - **Next episode** knows episode numbers in all eight languages; 2 comes before 10.

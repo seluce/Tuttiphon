@@ -6,6 +6,7 @@ import random
 import re
 import sqlite3
 import unittest
+from unittest import mock
 
 from app import config, rules
 from app.navidrome import SONG_FIELDS
@@ -576,6 +577,95 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(f(["(Kapitel", "Intro", "Outro", "Skit", "Instrumental"]),
                          "Ohne Titel mit „(Kapitel“, „Intro“, „Outro“ … und Instrumental-Versionen")
         self.assertEqual(f([]), "")
+
+
+class TestWithoutStars(unittest.TestCase):
+    """Deezer turned off and nobody rates: the minimum rating every new music world comes with would leave nothing over."""
+
+    def setUp(self):
+        env.reset_caches()
+        self.cfg = base_config()
+        self.cfg["settings"]["pipeline"] = ["lyrics", "playlists", "scan"]
+        self.metal = {"id": "p1", "welt": "metal", "stil": "*", "person": "niklas", "status": "aktiv"}
+        self.all = {**self.metal, "id": "p2", "welt": "*"}
+
+    def library(self, rated=0, n=400, stars=4, **k):
+        return Library([song(f"s{i:03}", title=f"Song {i:03}", artist="Iron Test", rating=stars if i < rated else None) for i in range(n)], **k)
+
+    def count(self, p, lib):
+        return len(lib.match(rules.build_nsp(self.cfg, p, BuildContext(lib))))
+
+    def test_everything_until_songs_are_rated(self):
+        for rated, expected in ((0, 400), (1, 400), (14, 400), (15, 15)):   # one star by hand does not empty the playlists again
+            for p in (self.metal, self.all):
+                self.assertEqual(self.count(p, self.library(rated)), expected, (rated, p["welt"]))
+
+    def test_how_few_is_few(self):
+        for n, few, enough in ((0, None, 0), (3, 0, 1), (100, 9, 10), (400, 14, 15), (5000, 49, 50)):
+            if few is not None:
+                self.assertTrue(self.library(few, n).few_stars(3), n)
+            self.assertFalse(self.library(enough, n).few_stars(3), n)
+
+    def test_songs_turned_down_with_1_star(self):
+        for n in (15, 60):
+            self.assertEqual([self.count(p, self.library(n, stars=1)) for p in (self.metal, self.all)], [400, 400])
+        self.assertEqual([self.count(p, self.library(60, stars=2)) for p in (self.metal, self.all)], [60, 400])   # from 2 and 3
+
+    def test_the_stars_of_the_playlists_account_count(self):
+        """Navidrome evaluates the file with them: what others have rated leaves nothing over for someone without stars."""
+        from app import mixer
+        shared = Library([{**song(f"s{i:03}", title=f"Song {i:03}", artist="Iron Test"), **({"averageRating": 4.0} if i < 150 else {})}
+                          for i in range(400)], ratings_exact=False)
+        own = Library(list(shared.songs), user="niklas")          # knows the average, too
+        rated = self.library(200, user="niklas")
+        for theirs, expected in ((own, 400), (rated, 200), (None, 150)):   # None: no password stored
+            with mock.patch.object(mixer, "person_lib", lambda cfg, p, base, theirs=theirs: theirs or base):
+                nsp = rules.build_nsp(self.cfg, self.metal, BuildContext(shared))
+                self.assertEqual(len((theirs or shared).match(nsp)), expected)
+        nobody = self.library()                                   # a Navidrome that names no average
+        with mock.patch.object(mixer, "person_lib", return_value=rated):
+            self.assertEqual(len(rated.match(rules.build_nsp(self.cfg, self.metal, BuildContext(nobody)))), 200)
+
+    def test_mixes_are_chosen_anew_when_deezer_is_turned_off(self):
+        from app import mixer
+        mix, off = {**self.metal, "type": "mix"}, self.cfg["settings"]["pipeline"]
+        key = mixer.settings_key(self.cfg, mix)
+        self.cfg["settings"]["pipeline"] = [*off, "deezer"]
+        on = mixer.settings_key(self.cfg, mix)
+        self.assertNotEqual(key, on)
+        del self.cfg["settings"]["pipeline"]                      # every step: the same as before this rule existed
+        self.assertEqual(mixer.settings_key(self.cfg, mix), on)
+
+    def test_what_is_about_stars_stays(self):
+        lib = self.library(5)
+        self.assertEqual(self.count({**self.metal, "minRating": 3}, lib), 5)          # set for the playlist itself
+        self.assertEqual(self.count({**self.all, "stil": "tophits"}, lib), 5)
+        self.assertEqual(self.count({**self.metal, "hits": True}, lib), 5)
+        self.assertEqual(self.count({**self.metal, "hits": True}, self.library()), 0)
+
+    def test_deezer_gives_stars(self):
+        """They are only not there yet: the playlists fill by themselves in Navidrome while they are given."""
+        for pipeline in (None, ["playlists", "scan", "deezer"]):
+            self.cfg["settings"]["pipeline"] = pipeline
+            self.assertEqual(self.count(self.metal, self.library()), 0, pipeline)
+
+    def test_the_playlist_page_says_so(self):
+        said = "With and without stars – hardly any song has stars yet"
+        lines = rules.preview(self.cfg, self.library(1), self.metal)["summary"]
+        self.assertIn(said, lines)
+        self.assertFalse([x for x in lines if "★" in x])
+        lines = rules.preview(self.cfg, self.library(20), self.metal)["summary"]
+        self.assertNotIn(said, lines)
+        self.assertIn("From ★★ (or marked as favorite)", lines)
+        for p in ({**self.metal, "minRating": 0}, {**self.metal, "hits": True}, {**self.metal, "minRating": 3}):
+            self.assertNotIn(said, rules.preview(self.cfg, self.library(1), p)["summary"])
+
+    def test_no_new_albums_every_week(self):
+        """Songs never played join because the minimum rating keeps them out – without one there is nothing to add."""
+        from app import fresh
+        self.assertFalse(fresh.can_grow(self.cfg, self.metal, self.library()))
+        self.assertFalse(fresh.chooses(self.cfg, self.metal, lib=self.library()))
+        self.assertTrue(fresh.can_grow(self.cfg, self.metal, self.library(20)))
 
 
 if __name__ == "__main__":

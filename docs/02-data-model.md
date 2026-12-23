@@ -136,7 +136,7 @@ without a choice, the browser language applies.
 | `filePrefix` | string | `"Auto – "` | start of new file names in the playlist folder (at most 60 characters) |
 | `limit` | number 1–100000 | `100` | songs per smart playlist if the playlist specifies none |
 | `minDuration` | number (s) 0–3600 | `120` | songs must be longer; a music world can override this (also 0–3600) |
-| `allMinRating` | number 0–5 | `3` | minimum rating for playlists without a music world |
+| `allMinRating` | number 0–5 | `3` | minimum rating for playlists without a music world; does not count [without stars](04-playlists.md#rating-and-only-the-hits) |
 | `hitsShare` | number 0–1 | `0.3` | share for “Only the hits” (interface: 0.2–0.5) |
 | `excludeTitles` | list | live (also “(En vivo”, “(Ao vivo”, “(Dal vivo”, “(En direct”, “(En concert”, “(Na żywo”), unplugged, instrumental, karaoke and playback markers | title keywords that are left out of every playlist (list of strings) |
 | `mixLearn` | boolean | `true` | mixes learn from listening (Settings → Playlists, “Mixes that learn”): skipped songs come up less often, songs rated 1 star by hand not at all anymore ([Playlists](04-playlists.md#mixes-that-learn-appfeedbackpy)). The mix history is kept even with `false` |
@@ -323,7 +323,7 @@ most 100 characters (ids of worlds that no longer exist are ignored, not refused
 | `albums` | list | albums whose name contains this text belong to the world (e.g. compilation series) |
 | `genres` | list | genres containing this text belong to the world |
 | `excludeTitles` / `excludeAlbums` | lists | title or album keywords that are left out of playlists of this world |
-| `minRating` | number 0–5 | minimum rating for playlists of this world (missing: 0) |
+| `minRating` | number 0–5 | minimum rating for playlists of this world (missing: 0); does not count [without stars](04-playlists.md#rating-and-only-the-hits) |
 | `minDuration` | number (s) or `null` | minimum length; `null` = `settings.minDuration` |
 | `separate` | boolean | “Separate world”: its bands are left out of all playlists without a music world |
 

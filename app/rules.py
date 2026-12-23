@@ -612,7 +612,7 @@ def build_nsp(cfg, playlist, ctx=None):
         rules.append({"gt": {"duration": int(min_duration)}})
 
     # rating: minimum rating or "only the hits" – each OR marked as favorite
-    min_rating = _min_rating(S, playlist, welten, stil)
+    min_rating = _min_rating(cfg, playlist, welten, stil, ctx.lib)
     if playlist.get("hits"):
         min_rating = hits_threshold(cfg, rules, ctx, floor=min_rating)
     if min_rating > 0:
@@ -894,12 +894,23 @@ class Library:
         self._shared = _Shared(keyed=True)
         self.added = None   # what Navidrome appends in the song list (library.added_texts()) – None: not known
         self._appended = {}   # keyword -> appended()
+        self._few_stars = {}   # least -> few_stars()
 
     def share_with(self, other):
         """Use the account-independent caches of another song list with the same songs in the same order (the caller
         checks that, stats.songs_for). Only right after creating the list."""
         if len(self.songs) == len(other.songs):
             self._shared = other._shared
+
+    def few_stars(self, least):
+        """Do hardly any songs reach this minimum rating – fewer than FEW (in a large library fewer than 1 % of all, in a very
+        small one fewer than every tenth)? One star given by hand is not yet a rated library, nor are songs someone
+        turned down with 1 star. By the stars of the list's account, the shared list by the average."""
+        if least not in self._few_stars:
+            n = len(self.songs)
+            rated = sum(1 for r in self.field_values("rating") if r > least - 1)   # as the rule in build_nsp()
+            self._few_stars[least] = rated < max(n / 100, min(FEW, n / 10))
+        return self._few_stars[least]
 
     def songs_key(self):
         """Key of the song list for caches that only depend on the songs and their account-independent fields
@@ -1437,7 +1448,7 @@ def preview(cfg, lib, playlist, sample=15, today=None):
     picks = random.sample(sorted(ids), min(sample, len(ids)))
     return {"name": nsp["name"], "count": count, "ownerCount": own, "few": too_few(cfg, playlist, own, today),
             "limit": nsp.get("limit"), "nsp": nsp,
-            "canGrow": fresh.can_grow(cfg, playlist),   # the editor offers the switch "Add something new every week"
+            "canGrow": fresh.can_grow(cfg, playlist, lib),   # the editor offers the switch "Add something new every week"
             "topArtists": lib.artist_rows(ids, 12), "artistCount": len({lib._main_artist(lib.songs[i]) for i in ids}),
             "covers": lib.covers(ids), "color": lib.main_color(ids), "sample": _with_sound(lib, picks),
             "summary": summary(cfg, playlist, ctx)}
@@ -1458,22 +1469,42 @@ def _with_sound(lib, idx):
     return out
 
 
-def _min_rating(S, playlist, welten, stil):
-    """Minimum rating: the playlist's own, otherwise inherited (world or "all" setting, filter of the vibe)."""
+def deezer_off(cfg):
+    """Does Deezer give no stars (not part of "Update everything")? As tasks.pipeline(): not a list = every step."""
+    steps = cfg["settings"].get("pipeline")
+    return isinstance(steps, list) and "deezer" not in steps
+
+
+def no_stars(cfg, playlist, lib, least):
+    """Are there no stars to go by for a minimum rating? Deezer gives none – while it is on they are only not there yet –,
+    and hardly any song reaches it (Library.few_stars()): with the stars of the playlist's account, by which Navidrome
+    evaluates it, or by the average if its list is not known."""
+    if lib is None or not deezer_off(cfg):
+        return False
+    from .mixer import owner_lib
+    return (owner_lib(cfg, playlist, lib) or lib).few_stars(least)
+
+
+def _min_rating(cfg, playlist, welten, stil, lib=None):
+    """Minimum rating: the playlist's own, otherwise inherited (world or "all" setting, filter of the vibe). Without any
+    stars to go by (no_stars()) the one of the world or the "all" setting would leave nothing over: it does not count. What
+    is about stars itself – the playlist's own, a vibe such as "Top hits", "Only the hits" – stays."""
     min_rating = playlist.get("minRating")
     if min_rating is None and playlist.get("unheard"):   # "Discovered for you": the whole library, not only the known songs
         min_rating = ((stil or {}).get("filters") or {}).get("minRating")
     elif min_rating is None:
-        base = min(w.get("minRating", 0) or 0 for w in welten) if welten else S.get("allMinRating", 0)
+        base = min(w.get("minRating", 0) or 0 for w in welten) if welten else cfg["settings"].get("allMinRating", 0)
+        if base and not playlist.get("hits") and no_stars(cfg, playlist, lib, base):
+            base = 0
         min_rating = max(base or 0, ((stil or {}).get("filters") or {}).get("minRating") or 0)
     return int(min_rating or 0)
 
 
-def inherited_min_rating(cfg, playlist):
+def inherited_min_rating(cfg, playlist, lib=None):
     """The minimum rating of a playlist without its own: from its music worlds, the "all" setting or its vibe."""
     welten = [_find(cfg["welten"], w) for w in welt_ids(playlist)]
     stil = None if playlist.get("stil", ALL) == ALL else _find(cfg["stile"], playlist["stil"])
-    return _min_rating(cfg["settings"], {**playlist, "minRating": None}, welten, stil)
+    return _min_rating(cfg, {**playlist, "minRating": None}, welten, stil, lib)
 
 
 def summary(cfg, playlist, ctx=None):
@@ -1595,8 +1626,10 @@ def summary(cfg, playlist, ctx=None):
             lines.append(f"{stil['name']}: " + "; ".join(what) if what else stil["name"])
     if playlist.get("hits"):
         lines.append(_("Only the hits – the most popular songs by Deezer stars"))
-    elif _min_rating(S, playlist, welten, stil):
-        lines.append(_("From {stars} (or marked as favorite)", stars="★" * _min_rating(S, playlist, welten, stil)))
+    elif stars := _min_rating(cfg, playlist, welten, stil, ctx and ctx.lib):
+        lines.append(_("From {stars} (or marked as favorite)", stars="★" * stars))
+    elif _min_rating(cfg, playlist, welten, stil):
+        lines.append(_("With and without stars – hardly any song has stars yet"))
     if playlist.get("addArtists"):
         lines.append(_("Also included: {artists}", artists=", ".join(playlist["addArtists"])))
     person = person_of(cfg, playlist)
@@ -1642,7 +1675,7 @@ def summary(cfg, playlist, ctx=None):
     else:
         lines.append(_("Up to {n} songs, {order}", n=playlist.get("limit") or S.get("limit", 100),
                        order=sort[playlist["sort"]] if playlist.get("sort") in sort else _("reshuffled on every load")))
-        if fresh.grows(cfg, playlist) and fresh.knows(cfg, playlist, ctx and ctx.lib):
+        if fresh.grows(cfg, playlist, ctx and ctx.lib) and fresh.knows(cfg, playlist, ctx and ctx.lib):
             lines.append(_("Every week songs this account has never played join in, lesser-known ones too"))
     person = person_of(cfg, playlist) or {}
     if person.get("clean") or any(x.get("clean") for x in cfg.get("personen", []) if x["id"] in (playlist.get("together") or [])):

@@ -155,6 +155,8 @@ def settings_key(cfg, playlist):
         parts.append(extra)
     if person.get("child"):   # a child profile: children's music belongs to "all" – pick anew right away
         parts.append({"child": True})
+    if rules.deezer_off(cfg):   # without stars the inherited minimum rating does not count (rules.no_stars())
+        parts.append({"deezer": False})
     from .taste import excluded
     if excluded(person):   # music worlds kept out of the taste: pick anew right away, not only next week
         parts.append({"tasteExclude": list(excluded(person))})
@@ -970,7 +972,7 @@ def unread(cfg, base, today=None):
         try:
             if p.get("status", "aktiv") != "aktiv" or rules.resting(cfg, p, today):   # i18n-ignore: stored value
                 continue
-            if chosen(cfg, p, base, today) if rules.is_mix(p) else not fresh.chooses(cfg, p, today):
+            if chosen(cfg, p, base, today) if rules.is_mix(p) else not fresh.chooses(cfg, p, today, base):
                 continue
             people = [rules.person_of(cfg, p) or {}] + [x for x in cfg["personen"] if x["id"] in (p.get("together") or [])]
         except (KeyError, ValueError, TypeError, AttributeError):   # broken: plan() says so
