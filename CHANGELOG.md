@@ -5,7 +5,7 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
-## Unreleased
+## 2.7.0
 
 - Mostly corrections: everything was checked from end to end – what runs at night, what several people do at once, and
   what happens when a service, a disk or the connection is gone for a moment.
