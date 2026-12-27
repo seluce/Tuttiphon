@@ -583,11 +583,9 @@ def _preview_config(sent):
             server = next((x for x in cfg["personen"] if x["id"] == p["id"]), None)
             if server:
                 mine[p["id"]] = {**server, **{k: p[k] for k in auth.PERSON_FIELDS if k in p}}
-                if server.get("clean"):   # as when saving: only the administrator turns kid-safe mode off
-                    mine[p["id"]]["clean"] = True
     cfg["personen"] = [mine.get(p["id"], p) if p["id"] == m["own"] else p if p.get("family")
                        else {k: v for k, v in p.items() if k not in ("likes", "dislikes", "push")} for p in cfg["personen"]]
-    return normalize_persons(cfg)
+    return normalize_persons(cfg)   # a child profile stays kid-safe
 
 
 def _guard_preview(body, cfg):

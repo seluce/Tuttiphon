@@ -286,7 +286,7 @@ person too, with an account Tuttiphon created for it.
 | `prefix` | string | is put in front of the playlist names, e.g. `"Anna · "` (the family: `""`) |
 | `likes.welten` / `likes.stile` / `likes.artists` | lists | favorite worlds, vibes and bands: basis for suggestions, radio and “You might still be missing” |
 | `dislikes.artists` / `dislikes.genres` | lists | dislikes: left out of every playlist of this person |
-| `clean` | boolean | kid-safe mode: songs with explicit lyrics are left out of all playlists and mixes of the person (`rules.clean_rules()`, [Intelligence](06-intelligence.md#lyrics-search-and-kid-safe-mode)); the family starts with `true` |
+| `clean` | boolean | kid-safe mode: songs with explicit lyrics are left out of all playlists and mixes of the person (`rules.clean_rules()`, [Intelligence](06-intelligence.md#lyrics-search-and-kid-safe-mode)); the family starts with `true`. Everyone turns it on and off for their own person; with `child` it stays on |
 | `push` | string | own ntfy topic for notifications (`[A-Za-z0-9_-]{1,64}`): news from the favorite bands, new for you this week, monthly recap ([Operations](08-operations.md#notifications)); other accounts never see it. Notifications via the app need no topic – there the account's devices count (`state/push.json`) |
 | `child` | boolean | child profile – only the administrator sets it: the children's music belongs to the whole library for this person ([Playlists](04-playlists.md#music-world-welt)), kid-safe mode is always on (`config.normalize_persons()` sets `clean` when loading and saving), `tasteExclude` has no effect, no card or hint to keep children's music out of the taste. Never on the family |
 | `tasteExclude` | list | ids of music worlds that do not count for the person's taste – e.g. `["kinder"]` on a parent's account: their songs count neither as liked nor as disliked, so discoveries, album of the week, own sound, favorite bands and good morning follow the person's own music. The family playlists keep them ([Intelligence](06-intelligence.md#taste-per-person)). No effect on a child profile; the interface does not offer it for the family. Users set it for their own person; ids of worlds that no longer exist are removed when the configuration is loaded or saved |
@@ -637,8 +637,8 @@ flowchart TD
   administrators set (a copy keeps the rules of a playlist they see); `together` only on the family's playlists, and there a user only adds or removes themselves – the
   other members stay as saved, a new playlist of a user gets no other members) and `dismissed`/`ignored` into
   `accounts.<account>`. `user`, `family` and `child` are never taken from a user (only the administrator sets them),
-  and kid-safe mode once on stays on. The song preview for users
-  (`web._preview_config()`) keeps `clean` from the server as well. Settings, music worlds, vibes and other people's playlists
+  and in a child profile kid-safe mode stays on. The song preview for users
+  (`web._preview_config()`) keeps it on there as well. Settings, music worlds, vibes and other people's playlists
   stay as they are. What `/api/config` delivers to users and why: [Security](07-security.md).
 
 ## .env – credentials

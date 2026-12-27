@@ -124,6 +124,16 @@ class SettingTest(unittest.TestCase):
         jonas = next(p for p in out["personen"] if p["id"] == "jonas")
         self.assertEqual((jonas["clean"], jonas["child"]), (True, True))
 
+    def test_preview_follows_the_own_switch(self):
+        from app import web
+        cfg = base_config()
+        cfg["personen"][1]["clean"] = True
+        sent = copy.deepcopy(cfg)
+        sent["personen"][1]["clean"] = False   # just turned off, not saved yet
+        with mock.patch.object(web.auth, "current", lambda: JONAS), mock.patch.object(web, "load_config", lambda: copy.deepcopy(cfg)):
+            out = web._preview_config(sent)
+        self.assertFalse(next(p for p in out["personen"] if p["id"] == "jonas")["clean"])
+
     def test_only_the_administrator_sets_it(self):
         cfg = base_config()
         incoming = copy.deepcopy(cfg)

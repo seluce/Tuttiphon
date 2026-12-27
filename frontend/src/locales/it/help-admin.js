@@ -322,8 +322,8 @@ export default {
     '<b>Dagli ascolti:</b> la pagina della persona mostra cosa Tuttiphon ha riconosciuto da ascolti, preferiti e stelle; {all} lo trasforma in preferenze.',
   '<b>Not part of the taste:</b> children’s music on a parent’s account – switched on in their profile, it no longer shapes their mixes.':
     '<b>Non fa parte dei gusti:</b> la musica per bambini sull\'account di un genitore – se attivato nel suo profilo, non influenza più i suoi mix.',
-  '<b>Kid-safe mode:</b> “Leave out songs with explicit lyrics” in the profile; songs detected wrongly can be allowed under <a class="link" href="#/einstellungen/lyrics">Settings → Lyrics</a>.':
-    '<b>Modalità bambini:</b> «Escludi i brani con testi espliciti» nel profilo; i brani riconosciuti per errore si possono consentire in <a class="link" href="#/einstellungen/lyrics">Impostazioni → Testi</a>.',
+  '<b>Kid-safe mode:</b> “Leave out songs with explicit lyrics” in the profile; songs detected wrongly can be allowed under <a class="link" href="#/einstellungen/lyrics">Settings → Lyrics</a>. Everyone turns it on and off in their own profile, except in a child profile.':
+    '<b>Modalità bambini:</b> «Escludi i brani con testi espliciti» nel profilo; i brani riconosciuti per errore si possono consentire in <a class="link" href="#/einstellungen/lyrics">Impostazioni → Testi</a>. Ognuno la attiva e disattiva nel proprio profilo, tranne in un profilo bambino.',
   '<b>Child profile:</b> for a child with an account of their own – children’s music belongs to their whole library, and kid-safe mode stays on.':
     '<b>Profilo bambino:</b> per un bambino con un account proprio – la musica per bambini fa parte di tutta la sua libreria e la modalità bambini resta attiva.',
   '<b>To the phone:</b> with notifications on, every person turns on their devices in their profile.':

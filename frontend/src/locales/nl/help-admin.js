@@ -322,8 +322,8 @@ export default {
     '<b>Uit het luisteren:</b> de pagina van de persoon toont wat Tuttiphon uit afspeelbeurten, favorieten en sterren heeft herkend; {all} maakt er voorkeuren van.',
   '<b>Not part of the taste:</b> children’s music on a parent’s account – switched on in their profile, it no longer shapes their mixes.':
     '<b>Hoort niet bij de smaak:</b> kindermuziek op het account van een ouder – ingeschakeld in diens profiel bepaalt het diens mixen niet meer.',
-  '<b>Kid-safe mode:</b> “Leave out songs with explicit lyrics” in the profile; songs detected wrongly can be allowed under <a class="link" href="#/einstellungen/lyrics">Settings → Lyrics</a>.':
-    '<b>Kindveilige modus:</b> “Nummers met grove teksten weglaten” in het profiel; ten onrechte herkende nummers kunnen onder <a class="link" href="#/einstellungen/lyrics">Instellingen → Songteksten</a> worden toegestaan.',
+  '<b>Kid-safe mode:</b> “Leave out songs with explicit lyrics” in the profile; songs detected wrongly can be allowed under <a class="link" href="#/einstellungen/lyrics">Settings → Lyrics</a>. Everyone turns it on and off in their own profile, except in a child profile.':
+    '<b>Kindveilige modus:</b> “Nummers met grove teksten weglaten” in het profiel; ten onrechte herkende nummers kunnen onder <a class="link" href="#/einstellungen/lyrics">Instellingen → Songteksten</a> worden toegestaan. Iedereen zet die in het eigen profiel zelf aan en uit, behalve in een kinderprofiel.',
   '<b>Child profile:</b> for a child with an account of their own – children’s music belongs to their whole library, and kid-safe mode stays on.':
     '<b>Kinderprofiel:</b> voor een kind met een eigen account – kindermuziek hoort bij de hele bibliotheek, en de kindveilige modus blijft aan.',
   '<b>To the phone:</b> with notifications on, every person turns on their devices in their profile.':

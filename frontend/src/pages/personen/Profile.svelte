@@ -60,9 +60,9 @@
   /** your own person (also as administrator): notifications on this device */
   const own = $derived(self || myPerson()?.id === p.id)
 
-  // kid-safe mode: anyone may turn it on, only the administrator may turn it off (otherwise the server keeps it on) –
-  // for users the switch locks as soon as it is on, also right after turning it on
-  const cleanLocked = $derived(!isAdmin() && !!p.clean)
+  // kid-safe mode: everyone turns it on and off in their own profile. In a child profile it stays on (the server keeps
+  // it on too), and only the administrator sets or ends that one
+  const cleanLocked = $derived(!isAdmin() && !!p.child)
   // suggestion for a topic that is hard to guess
   const suffix = Math.random().toString(36).slice(2, 7)
   let topic = $state(untrack(() => p.push || ''))
@@ -182,7 +182,7 @@
   <div class="g-2 section">
     <div class="card grid gap-3 content-start" data-guide="kinderschutz">
       <h2 class="ih"><span class="hi"><Icon name="shield-check" size={18} /></span>{t('Kid-safe mode')}</h2>
-      <Switch checked={!!p.clean} disabled={cleanLocked || !!p.child} onchange={(v) => { p.clean = v; ch() }}
+      <Switch checked={!!p.clean} disabled={!!p.child} onchange={(v) => { p.clean = v; ch() }}
         label={t('Leave out songs with explicit lyrics')} />
       <p class="muted small">{cleanText}</p>
       {#if !self && isAdmin() && !fam}

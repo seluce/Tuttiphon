@@ -5,6 +5,12 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
+## Unreleased
+
+- **Kid-safe mode is your own choice:** whoever turns it on in their profile can turn it off again. Before, only the
+  administrator could. In a child profile it stays on as before. If you turned it on for someone and want it to stay on,
+  make them a child profile – under People, in the same card.
+
 ## 2.7.1
 
 - **Ready for Deezer closing its public interface:** Deezer is reviewing the access to it, and other projects expect the

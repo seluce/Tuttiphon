@@ -297,7 +297,7 @@ class QuotaTest(unittest.TestCase):
 
 
 class KidSafeAccountTest(unittest.TestCase):
-    """L1/L2: kid-safe mode stays on for a user (only the administrator turns it off), the search hides songs tagged
+    """L1/L2: kid-safe mode stays on in a child profile (only the administrator ends it), the search hides songs tagged
     as explicit."""
 
     def setUp(self):
@@ -307,7 +307,10 @@ class KidSafeAccountTest(unittest.TestCase):
         self.addCleanup(save, base_config())
         as_user(self)
 
-    def test_kid_safe_stays_on(self):
+    def test_kid_safe_stays_on_in_a_child_profile(self):
+        cfg = base_config()
+        cfg["personen"][1].update(child=True, clean=True)
+        save(cfg)
         inc = copy.deepcopy(auth.view_config(config.load_config(), JONAS))
         next(p for p in inc["personen"] if p["id"] == "jonas")["clean"] = False
         out = merged(inc)

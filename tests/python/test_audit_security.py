@@ -79,16 +79,31 @@ class FamilyMixTest(unittest.TestCase):
 
 
 class KidSafeTest(unittest.TestCase):
-    def test_user_cannot_switch_off(self):
+    def test_everyone_decides_for_themselves(self):
+        for before, after in ((True, False), (False, True)):
+            cfg = base_config()
+            cfg["personen"][1]["clean"] = before
+            incoming = copy.deepcopy(cfg)
+            incoming["personen"][1]["clean"] = after
+            self.assertIs(auth.merge_user_changes(cfg, incoming, JONAS)["personen"][1]["clean"], after)
+
+    def test_a_child_profile_cannot_switch_off(self):
         cfg = base_config()
-        cfg["personen"][1]["clean"] = True
+        cfg["personen"][1].update(child=True, clean=True)
         incoming = copy.deepcopy(cfg)
-        incoming["personen"][1]["clean"] = False
-        out = auth.merge_user_changes(cfg, incoming, JONAS)
-        self.assertTrue(out["personen"][1]["clean"])
-        cfg["personen"][1]["clean"] = False
-        incoming["personen"][1]["clean"] = True
-        self.assertTrue(auth.merge_user_changes(cfg, incoming, JONAS)["personen"][1]["clean"])
+        incoming["personen"][1].update(child=False, clean=False)
+        jonas = auth.merge_user_changes(cfg, incoming, JONAS)["personen"][1]
+        self.assertEqual((jonas["child"], jonas["clean"]), (True, True))
+
+    def test_nobody_switches_off_someone_elses(self):
+        cfg = base_config()
+        for p in cfg["personen"]:
+            p["clean"] = True
+        incoming = copy.deepcopy(cfg)
+        for p in incoming["personen"]:
+            p["clean"] = False
+        out = auth.merge_user_changes(cfg, incoming, JONAS)["personen"]
+        self.assertEqual({p["id"] for p in out if not p["clean"]}, {"jonas"})
 
 
 class FilesTest(unittest.TestCase):

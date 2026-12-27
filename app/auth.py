@@ -629,11 +629,10 @@ def merge_user_changes(current_cfg, incoming, m):
         if not isinstance(p, dict):
             continue
         if own and p.get("id") == own and own in cur_persons:
-            was_clean = bool(cur_persons[p["id"]].get("clean"))
             for k in PERSON_FIELDS:
                 if k in p:
                     cur_persons[p["id"]][k] = p[k]
-            if was_clean:   # anyone may turn kid-safe mode on, only the administrator may turn it off
+            if cur_persons[p["id"]].get("child"):   # a child profile (only the administrator sets it) stays kid-safe
                 cur_persons[p["id"]]["clean"] = True
         elif (not own and user and user not in taken and user != NOTFALL.lower()   # the own one, once (welcome)
               and isinstance(p.get("id"), str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", p["id"])

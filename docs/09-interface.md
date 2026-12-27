@@ -645,8 +645,8 @@ others; a world picked there stays visible after switching it off, until the pag
 ### Profile: kid-safe mode and “To your phone”
 
 Under “Dislikes” there are two cards: **Kid-safe mode** turns on `person.clean` (“Leave out songs with explicit
-lyrics”) – for users the switch is locked once it is on (`cleanLocked`; the text says the administrator can turn it
-off), as the server keeps a stored `clean: true` anyway –, **To your phone** – only if `settings.notify.enabled`, not for the family (nobody signs in with its account) – shows `components/PushDevice.svelte` in your own profile
+lyrics”) – everyone turns it on and off in their own profile; in a child profile the switch is locked, and for the
+child the text says the administrator can turn it off (`cleanLocked`), as the server keeps it on anyway –, **To your phone** – only if `settings.notify.enabled`, not for the family (nobody signs in with its account) – shows `components/PushDevice.svelte` in your own profile
 (turn this device on and off, “Send test”) and below it, collapsed, “Or via the ntfy app”: your own
 ntfy topic `person.push` with “Send test” (`POST /api/notify/test` with `person`). Another person's profile shows
 only the ntfy topic, because everyone registers their devices themselves. Administrators find a second switch in
