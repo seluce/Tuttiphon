@@ -16,6 +16,8 @@
   nt.events ??= {}
   const EVENTS = $derived([
     ['failed', t('A run failed'), t('To the administrators’ devices and your topic.')],
+    ['trouble', t('Something stopped working'), t('The nightly backup fails, Navidrome rejects a password or its plugin is silent – and once more when it works again. To the administrators’ devices and your topic.')],
+    ['todo', t('Something new to review'), t('On Sundays, only if something new has come up under “To review”. To the administrators’ devices and your topic.')],
     ['newMusic', t('New music has been processed'), t('After the folder watch, to the administrators’ devices and your topic.')],
     ['autoAssigned', t('New bands were classified'), t('Which band went into which music world, to the administrators’ devices and your topic.')],
     ['favorites', t('News from favorite bands'), t('To the person concerned, on their devices and their topic from the profile.')],

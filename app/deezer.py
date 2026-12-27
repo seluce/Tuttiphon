@@ -567,7 +567,8 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     entries = state["songs"]
     shut = mode != "recalc" and deezerapi.gone()
     if mode == "refresh":
-        todo = refresh_order(songs, entries)
+        # first the new songs, if they are rated by themselves: none waits for a click that was missed when it came
+        todo = ([s for s in songs if s["id"] not in entries] if rates_new(cfg) else []) + refresh_order(songs, entries)
         max_songs = max_songs or REFRESH_PER_RUN
     elif mode == "new":
         todo = [s for s in songs if s["id"] not in entries]
@@ -781,6 +782,14 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
 def _from_deezer(entry):
     """Does the song have a rank from Deezer itself?"""
     return bool(entry.get("r")) and entry.get("src") != "lb"
+
+
+def rates_new(cfg):
+    """Do new songs get their stars by themselves? The folder watch rates them as they come (turned on for it), and the night
+    does what was left over."""
+    st = cfg["settings"]
+    watch, night = st.get("watch") or {}, (st.get("analysis") or {}).get("night") or {}
+    return bool(watch.get("enabled") and watch.get("deezer", True) and settings(cfg).get("refresh", True) and night.get("enabled", True))
 
 
 def refresh_order(songs, entries):

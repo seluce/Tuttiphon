@@ -1,0 +1,33 @@
+{
+ "Tuttiphon: The backup failed": "Tuttiphon: Kopia zapasowa nie powiodła się",
+ "There is no new backup. Tuttiphon tries again every hour; “To review” shows the reason.": "Nie ma nowej kopii zapasowej. Tuttiphon próbuje ponownie co godzinę; powód jest w „Do przejrzenia”.",
+ "Tuttiphon: A password no longer works": "Tuttiphon: Hasło już nie działa",
+ "Navidrome rejects the stored password of {n} account. “To review” shows which one.": "Navidrome odrzuca zapisane hasło {n} konta. Którego, widać w „Do przejrzenia”.",
+ "Navidrome rejects the stored passwords of {n} accounts. “To review” shows which ones.": {
+  "few": "Navidrome odrzuca zapisane hasła {n} kont. Których, widać w „Do przejrzenia”.",
+  "many": "Navidrome odrzuca zapisane hasła {n} kont. Których, widać w „Do przejrzenia”."
+ },
+ "Tuttiphon: The Navidrome plugin is silent": "Tuttiphon: Wtyczka Navidrome milczy",
+ "Music is playing, but the plugin has not been in touch since {date:%b %-d}. Until it is, the smart queue and Instant Mix come without Tuttiphon.": "Muzyka gra, ale wtyczka nie odzywa się od {date:%-d.%m}. Do tego czasu inteligentna kolejka i Instant Mix działają bez Tuttiphon.",
+ "The backup works again.": "Kopia zapasowa znów działa.",
+ "Navidrome accepts the password again.": "Navidrome znów przyjmuje hasło.",
+ "The Navidrome plugin is in touch again.": "Wtyczka Navidrome znów się odzywa.",
+ "Tuttiphon: Works again": "Tuttiphon: Znów działa",
+ "The nightly backup fails": "Nocna kopia zapasowa się nie udaje",
+ "There is no new backup. Tuttiphon tries again every hour.": "Nie ma nowej kopii zapasowej. Tuttiphon próbuje ponownie co godzinę.",
+ "Reason: {error}": "Powód: {error}",
+ "Navidrome rejects the password of “{user}”": "Navidrome odrzuca hasło konta „{user}”",
+ "It was probably changed in Navidrome. Until you enter the new one, this account gets no new stars and its statistics stand still.": "Prawdopodobnie zmieniono je w Navidrome. Dopóki nie wpiszesz nowego, to konto nie dostaje nowych gwiazdek, a jego statystyki stoją w miejscu.",
+ "The Navidrome plugin is silent": "Wtyczka Navidrome milczy",
+ "Music is playing, but the plugin has not been in touch since {date:%b %-d}. Until it is, the smart queue and Instant Mix come without Tuttiphon. Check in Navidrome whether the plugin is turned on.": "Muzyka gra, ale wtyczka nie odzywa się od {date:%-d.%m}. Do tego czasu inteligentna kolejka i Instant Mix działają bez Tuttiphon. Sprawdź w Navidrome, czy wtyczka jest włączona.",
+ "Tuttiphon: {n} new thing to review": "Tuttiphon: {n} nowa rzecz do przejrzenia",
+ "Tuttiphon: {n} new things to review": {
+  "few": "Tuttiphon: {n} nowe rzeczy do przejrzenia",
+  "many": "Tuttiphon: {n} nowych rzeczy do przejrzenia"
+ },
+ "{n} more under “To review”": {
+  "few": "{n} więcej w „Do przejrzenia”",
+  "many": "{n} więcej w „Do przejrzenia”"
+ },
+ "Look under “To review” on the home page.": "Zajrzyj na stronie startowej do „Do przejrzenia”."
+}

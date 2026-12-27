@@ -227,6 +227,11 @@ def played_lately(days, now=None):
     return any(p.stem[5:] >= cutoff for p in PLAYS_DIR.glob("*/live-*.jsonl"))
 
 
+def last_day(user):
+    """The day (ISO) of the last live play or start of this account, None: none on disk."""
+    return max((p.stem[5:] for p in _folder(user).glob("live-????-??-??.jsonl")), default=None)
+
+
 def prune_all(now=None):
     """Old days of every account – also of accounts that stopped playing (the long-term maintenance)."""
     from .rueckblick import PLAYS_DIR

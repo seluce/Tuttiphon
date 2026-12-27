@@ -572,6 +572,14 @@ export default {
     'Une exécution a échoué',
   'To the administrators’ devices and your topic.':
     'Aux appareils des administrateurs et à votre sujet.',
+  'Something stopped working':
+    'Quelque chose ne fonctionne plus',
+  'The nightly backup fails, Navidrome rejects a password or its plugin is silent – and once more when it works again. To the administrators’ devices and your topic.':
+    'La sauvegarde nocturne échoue, Navidrome refuse un mot de passe ou son plugin ne répond plus – et une nouvelle fois quand tout refonctionne. Aux appareils des administrateurs et à votre sujet.',
+  'Something new to review':
+    'Du nouveau à vérifier',
+  'On Sundays, only if something new has come up under “To review”. To the administrators’ devices and your topic.':
+    'Le dimanche, seulement s’il y a du nouveau sous « À vérifier ». Aux appareils des administrateurs et à votre sujet.',
   'New music has been processed':
     'De la nouvelle musique a été traitée',
   'After the folder watch, to the administrators’ devices and your topic.':

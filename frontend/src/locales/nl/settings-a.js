@@ -577,6 +577,14 @@ export default {
     'Een run is mislukt',
   'To the administrators’ devices and your topic.':
     'Naar de apparaten van de beheerders en je topic.',
+  'Something stopped working':
+    'Iets werkt niet meer',
+  'The nightly backup fails, Navidrome rejects a password or its plugin is silent – and once more when it works again. To the administrators’ devices and your topic.':
+    'De nachtelijke back-up mislukt, Navidrome weigert een wachtwoord of de plugin laat niets horen – en nog een keer als het weer werkt. Naar de apparaten van de beheerders en je topic.',
+  'Something new to review':
+    'Iets nieuws te controleren',
+  'On Sundays, only if something new has come up under “To review”. To the administrators’ devices and your topic.':
+    'Op zondag, alleen als er iets nieuws onder “Te controleren” staat. Naar de apparaten van de beheerders en je topic.',
   'New music has been processed':
     'Nieuwe muziek is verwerkt',
   'After the folder watch, to the administrators’ devices and your topic.':

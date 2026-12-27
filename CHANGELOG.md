@@ -10,6 +10,13 @@ released.
 - **Kid-safe mode is your own choice:** whoever turns it on in their profile can turn it off again. Before, only the
   administrator could. In a child profile it stays on as before. If you turned it on for someone and want it to stay on,
   make them a child profile – under People, in the same card.
+- **Tuttiphon tells you when something stops working:** a nightly backup that fails, a password Navidrome no longer
+  accepts, a Navidrome plugin that is silent although music plays. The administrators get one message, and another one
+  when it works again. “To review” shows it too, with the reason.
+- **“To review” got shorter:** bands that are no longer there are no longer listed, new songs without stars get them at
+  night when the folder watch takes care of new music, and what you hide only comes back when there is more of it. On
+  Sundays a message says what is new there – only if something is. Both messages can be turned off under Settings →
+  Notifications.
 
 ## 2.7.1
 

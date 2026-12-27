@@ -102,6 +102,7 @@ class NamesTest(ControlCase):
 
     def said(self):
         cfg = load_config()
+        cfg["settings"]["watch"] = {"enabled": False}            # otherwise new songs get their stars without a note
         items = suggest.inbox(cfg, rules.Library([]), {}, {"new": 3}, [], {"anna": False})
         return [tasks.step_title("deezer"), *(x["text"] for x in items if x["key"] == "cred" or x["key"].startswith("deezer-"))]
 

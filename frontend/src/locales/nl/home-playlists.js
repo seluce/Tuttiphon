@@ -176,8 +176,6 @@ export default {
     'Deze muziekwereld bestaat niet meer',
   '{artist} is no longer in {world}':
     '{artist} zit niet meer in {world}',
-  'Cleaned up':
-    'Opgeruimd',
   '{name} is a child profile now':
     '{name} is nu een kinderprofiel',
   'hide':

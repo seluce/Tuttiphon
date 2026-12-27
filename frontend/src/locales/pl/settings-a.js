@@ -561,6 +561,14 @@ export default {
     'Przebieg się nie powiódł',
   'To the administrators’ devices and your topic.':
     'Na urządzenia administratorów i do twojego tematu.',
+  'Something stopped working':
+    'Coś przestało działać',
+  'The nightly backup fails, Navidrome rejects a password or its plugin is silent – and once more when it works again. To the administrators’ devices and your topic.':
+    'Nocna kopia zapasowa się nie udaje, Navidrome odrzuca hasło albo jego wtyczka milczy – i jeszcze raz, gdy znów działa. Na urządzenia administratorów i do twojego tematu.',
+  'Something new to review':
+    'Coś nowego do przejrzenia',
+  'On Sundays, only if something new has come up under “To review”. To the administrators’ devices and your topic.':
+    'W niedziele, tylko jeśli w „Do przejrzenia” pojawiło się coś nowego. Na urządzenia administratorów i do twojego tematu.',
   'New music has been processed':
     'Nowa muzyka została przetworzona',
   'After the folder watch, to the administrators’ devices and your topic.':

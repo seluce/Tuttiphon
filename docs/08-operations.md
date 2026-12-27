@@ -437,6 +437,8 @@ there.
 | Event | to | when |
 |---|---|---|
 | `failed` | administrators' devices, the administrator's topic | a step of a run ends with an error (`notify.after_run()`) and no further try does it again by itself ([Maintenance](05-maintenance.md#another-try-by-itself)) |
+| `trouble` | administrators' devices, the administrator's topic | something stopped working without a run failing ([Silent failures](#silent-failures)) – and once more when it works again |
+| `todo` | administrators' devices, the administrator's topic | on Sundays from 10 a.m., if something is under “To review” that was not there the Sundays before ([Silent failures](#silent-failures)) |
 | `newMusic` | administrators' devices, the administrator's topic | new music from the folder watch is in Navidrome and the playlists are up to date, even if another step failed (the run “Process new music …”, recognized by its English name, `notify.NEW_MUSIC_RUN`) |
 | `autoAssigned` | administrators' devices, the administrator's topic | new music worlds were created during a run, or bands were automatically assigned to one |
 | `favorites` | devices of the person's account, their topic (`person.push`) | an album by a favorite band was added in the last 3 days (after the scan, once per album) |
@@ -450,6 +452,28 @@ Each event is sent only once (`state/notified.json`): per person to its ntfy top
 The family is a person like the others (`notify.for_persons()`): its favorite bands, its recap and its weekly news –
 from the plays on its account. Nobody signs in with the family's account, so it has no devices of its own; its
 messages go only to an ntfy topic entered for it.
+
+### Silent failures
+
+`app/alerts.py` looks every 10 minutes (`web._look_for_trouble()`, last in the [schedule](01-architecture.md#the-schedule-daily_loop))
+for what fails without a run that could report it:
+
+| Problem | How it shows |
+|---|---|
+| `backup` | the nightly backup is due and not there (`web._backup_missing()`); it is tried again every hour |
+| `password\|<account>` | Navidrome rejects the stored password of a person's account, of one that gets stars or of the admin access (`auth.password_rejected()`; every account is checked every 6 hours) |
+| `plugin` | the plugin has passed on plays within the last 30 days, but since its last sign of life – a play or a question – Navidrome counted at least 10 plays on at least 2 later days (`PLUGIN_PLAYS`, `PLUGIN_DAYS`). The counts come once a day and need the account's stored password, so it takes about 3 days until it shows. Nobody listening is no problem |
+
+A problem counts once it has lasted 2 hours (`GRACE`). Then it stands first under “To review” with its details, also with
+notifications turned off, and goes by itself when it is over; “hide” holds for this occurrence. The message goes out once
+per problem, several rejected passwords in one, and only between 8 a.m. and 9 p.m. (`DAY`). It names no account and no
+reason: an ntfy topic can be read along. If it cannot be delivered, the next check tries again.
+
+The message on Sundays (`alerts.review()`) compares what is under “To review” with what was there before, without the
+counts – one song fewer in a playlist is nothing new. Offers, what already has a message of its own (classified bands, new
+music worlds) and the problems above do not count. It names bands; of notes about playlists and people it only says how
+many. If Tuttiphon is off on Sunday, it still comes until Tuesday, otherwise the Sunday after. The first time after
+turning it on, it only takes note.
 
 ### Via the app (web push)
 
@@ -648,7 +672,7 @@ responsible instance, so not on the PC while a container is running) and on dema
 | `state/install_id` | ID of this installation ([Multiple instances](#multiple-instances)) | no – not in the built-in backup; created again |
 | `state/liedtexte.db*`, `state/fingerprints.json` | lyrics index, audio fingerprints | no – not in the built-in backup; built again by themselves |
 | `state/cache/` | image cache, artist info | no – pure cache |
-| the rest of `state/` (`covers.json`, `deezer-api.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
+| the rest of `state/` (`alerts.json`, `covers.json`, `deezer-api.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
 
 Not to be backed up are the instance status files (`instance-*.json`) and the lock file `task.lock` in the shared
 folder – normally `<playlist-folder>/.tuttiphon/`, so not in the data folder at all; as a fallback `state/`.

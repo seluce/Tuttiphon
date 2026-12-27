@@ -573,6 +573,14 @@ export default {
     'Uma execução falhou',
   'To the administrators’ devices and your topic.':
     'Para os dispositivos dos administradores e o seu tópico.',
+  'Something stopped working':
+    'Algo deixou de funcionar',
+  'The nightly backup fails, Navidrome rejects a password or its plugin is silent – and once more when it works again. To the administrators’ devices and your topic.':
+    'A cópia de segurança noturna falha, o Navidrome rejeita uma palavra-passe ou o seu plugin não dá sinal – e outra vez quando volta a funcionar. Para os dispositivos dos administradores e o seu tópico.',
+  'Something new to review':
+    'Algo novo para rever',
+  'On Sundays, only if something new has come up under “To review”. To the administrators’ devices and your topic.':
+    'Aos domingos, só se houver algo novo em «Para rever». Para os dispositivos dos administradores e o seu tópico.',
   'New music has been processed':
     'Música nova processada',
   'After the folder watch, to the administrators’ devices and your topic.':

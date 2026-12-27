@@ -1267,8 +1267,9 @@ for new music worlds. Users only get ideas they can take – for their own perso
 
 | Entry | When | Action |
 |---|---|---|
+| a problem (`alert\|<problem>\|<since>`) | something stopped working without a run failing: the nightly backup, a stored password, the Navidrome plugin ([Operations](08-operations.md#silent-failures)). First in the list, added by `web._to_review()` | “View” (settings page), for a password “Enter” |
 | Passwords missing | an account from `rating_users` without a password | “Enter” (settings) |
-| new songs without a rating | according to the Deezer state | “Rate now” (starts the Deezer step) |
+| new songs without a rating | according to the Deezer state; not when they get their stars by themselves (`deezer.rates_new()`) | “Rate now” (starts the Deezer step) |
 | handmade playlist | per file from `handmade()` | “Take over …” |
 | no longer in Tuttiphon (`stray\|<n>`) | files with the marker that belong to no playlist (`playlists.strays()`); one entry that names them all. Not while a run writes the playlists or another installation reports in – then the files may be theirs. Added by `web.api_inbox()` | “Remove” (`removeStrays`, after a confirmation) |
 | New: band (`new\|<band>`) | added in the last 45 days, ≥ 3 songs, in no world (not even taken out) | `fits <scene> (new world)` if the band is in an unlinked scene; otherwise, if classification finds a world, `→ <world> (<match rate> %)` to add it directly (the text then names the reason); always “Assign music world …” (`do: "artist"`: opens the band window, where the world is chosen) |
@@ -1277,7 +1278,6 @@ for new music worlds. Users only get ideas they can take – for their own perso
 | music worlds discovered | unlinked, not dismissed scenes with ≥ 4 bands | “View” |
 | “<playlist>”: Navidrome shows n instead of m songs (`check\|<id>\|<n>`, warning) | the last [self-check](05-maintenance.md#self-check) reported a deviation (`state/selfcheck.json`, `problems`). Text for mixes: the paths in the mix file are wrong; for smart playlists: Tuttiphon evaluates the rules differently from Navidrome | “View” (edit playlist) |
 | playlist has only n songs | active playlist with < 15 songs (`rules.too_few()`; rules on plays or favorites: counted on the owner's list, no note while that is not known) | “Edit” |
-| bands no longer there | manual bands of a world that no longer exist in the library | “Remove from the list” |
 | bands without genre tags | `untagged_artists()` that are not assigned to any vibe | “Assign” (vibes) |
 | “<world>” counts for <name>’s taste (`taste-world\|<person>\|<world>`) | `taste_hints()`: a separate world makes up at least 20 % of what the person's account plays and the person keeps it in their taste ([Intelligence](06-intelligence.md#taste-per-person)) | “Set it” (profile); for children's music also “Child profile” |
 | Is <name> a child? (`child\|<person>`) | children's music makes up at least half of what the account plays (each song once, without audio plays) | “Child profile” (`childProfile`: sets `child` and `clean`, with “Undo”), “Keep it out” (profile) |
@@ -1288,7 +1288,8 @@ the highest match rate, from 0.3). If `settings.analysis.classify` is `off`, it 
 world action for “New”, no `class|…` entries. The `auto|…` entries do not depend on it; a classified band
 is in a world and therefore no longer appears as “New”. Because a band that was taken back is then in `excludedArtists` and
 stays in `state/auto_assigned.json`, classification never assigns it by itself again. Titles and texts name music worlds and scenes only by name, without
-an icon. Entries whose key is in `cfg.ignored` are dropped. `web.api_inbox()` prepends a warning
+an icon. Entries whose key is in `cfg.ignored` are dropped, those with a count in the key as long as there is not more of it than when it was hidden (`suggest._hidden()`). Bands of a world that
+are no longer in the library are no note: they stay in its list and count again when they come back. `web.api_inbox()` prepends a warning
 if an instance of another installation reports in ([Operations](08-operations.md#multiple-instances)). Users get `web.user_inbox()` instead (profile – while their account
 has no person –, preferences, first playlist, password, tidying up and the taste hints of their own person – never
 the child question). The taste hints and the child question are never about the family or a child profile. How classification calculates is described in [Intelligence](06-intelligence.md).

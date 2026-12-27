@@ -175,8 +175,6 @@ export default {
     'Este mundo musical já não existe',
   '{artist} is no longer in {world}':
     '{artist} já não está em {world}',
-  'Cleaned up':
-    'Arrumado',
   '{name} is a child profile now':
     '{name} é agora um perfil infantil',
   'hide':

@@ -397,5 +397,26 @@ class NewMusicTest(StarsCase):
         self.assertEqual(ctx["summary"]["deezer"]["skipped"], 1)
 
 
+class NewSongsAtNightTest(StarsCase):
+    """New songs nobody rated when they came: the night does it, if new songs get their stars by themselves."""
+    SONGS = ("a", "b")
+
+    def night(self, **watch):
+        self.known(a={"r": 700000, "s": 4, "t": 5, "u": {"anna": 4}})
+        self.stars["anna"] = {"a": 4}
+        self.services.search = {"a": 700000, "b": 350000}
+        self.cfg["settings"]["watch"] = watch
+        self.rate("refresh")
+        return self.stars["anna"]
+
+    def test_the_folder_watch_rates_new_songs(self):
+        self.assertEqual(self.night(enabled=True, deezer=True), {"a": 4, "b": 3})
+        self.assertEqual(self.services.songs(), ["b", "a"])   # the new one first
+
+    def test_new_songs_are_not_to_be_rated(self):
+        self.assertEqual(self.night(enabled=True, deezer=False), {"a": 4})
+        self.assertEqual(self.night(enabled=False, deezer=True), {"a": 4})
+
+
 if __name__ == "__main__":
     unittest.main()

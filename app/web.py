@@ -17,7 +17,7 @@ from pathlib import Path
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, deezerapi, images, playlists, rules, scenes, stats, suggest
+from . import alerts, audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, deezerapi, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
 from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, locked_files, pass_key, paths,
@@ -1386,9 +1386,14 @@ def _search_combos(q, cfg, lib):
 
 
 def api_inbox():
-    lib = CACHE.get()
     if auth.current()["role"] != "admin":
         return user_inbox(auth.current())
+    return _to_review()
+
+
+def _to_review():
+    """"To review" for administrators."""
+    lib = CACHE.get()
 
     def build():
         env = load_env()
@@ -1405,6 +1410,8 @@ def api_inbox():
             stray = None
         if stray and stray[0] not in cfg.get("ignored", []):
             items.insert(0, dict(zip(("key", "level", "title", "text", "actions"), stray)))
+    ignored = load_config().get("ignored", [])
+    items[:0] = [x for x in alerts.items() if x["key"] not in ignored]   # first what does not work right now
     if others:
         where = ", ".join(_("“{host}” (Docker on the NAS)", host=o["host"]) if o["docker"] else _("“{host}”", host=o["host"])
                           for o in others)
@@ -3057,7 +3064,14 @@ def _due(now, daily_at):
 
 _plays_day = {"date": None, "at": 0.0}   # date: the day it was due (_due())
 _tidy_day = {"date": None}
-_backup_fail = {"date": None, "at": 0.0}
+_backup_fail = {"date": None, "at": 0.0, "error": None}
+
+
+def _backup_missing(cfg, now):
+    """Is the backup due that is not there yet? None: none is due right now."""
+    due = _due(now, cfg["settings"].get("dailyAt"))
+    # a backup of this day counts – but not one that was late for the day before (dailyAt 23:59)
+    return not backup.done_today(cfg, max(due.replace(hour=0, minute=0), due - dt.timedelta(days=1) + LATE)) if due else None
 
 
 def _backup_daily():
@@ -3066,15 +3080,13 @@ def _backup_daily():
     if not backup.settings(cfg).get("enabled", True):
         return
     now = dt.datetime.now()
-    due = _due(now, cfg["settings"].get("dailyAt"))
-    # a backup of this day counts – but not one that was late for the day before (dailyAt 23:59)
-    if due and not backup.done_today(cfg, max(due.replace(hour=0, minute=0), due - dt.timedelta(days=1) + LATE)):
+    if _backup_missing(cfg, now):
         if 0 <= time.time() - _backup_fail["at"] < 3600:   # after a failure try again only once an hour
             return
         try:
             res = backup.create(cfg, log=lambda *_: None)
         except Exception as e:
-            _backup_fail["at"] = time.time()
+            _backup_fail.update(at=time.time(), error=e)
             if _backup_fail["date"] != now.date():   # say it once a day in the server log
                 _backup_fail["date"] = now.date()
                 events.say(_s("Backup failed: {error}", error=e))
@@ -3084,6 +3096,21 @@ def _backup_daily():
         if res["skipped"]:
             events.say(_s("⚠ Not in the backup, because Tuttiphon cannot read it: {files}",
                           files=", ".join(res["skipped"][:5]) + (" …" if res["skipped"][5:] else "")))
+
+
+_alerts = {"at": 0.0}
+
+
+def _look_for_trouble():
+    """Every few minutes: what does not work without a run having failed (alerts.py) – and on Sundays what is new under
+    “To review”."""
+    if 0 <= time.time() - _alerts["at"] < alerts.CHECK_EVERY:
+        return
+    _alerts["at"] = time.time()
+    cfg = load_config()
+    on = backup.settings(cfg).get("enabled", True)
+    _safe(lambda: alerts.check(cfg, (_backup_missing(cfg, dt.datetime.now()), _backup_fail["error"]) if on else None))
+    _safe(lambda: alerts.review(cfg, _to_review))
 
 
 def _tidy_daily():
@@ -3281,6 +3308,7 @@ def _schedule():
     _safe(lambda: RUNNER.busy() or watch.check(RUNNER))   # folder watch (only when turned on)
     _safe(_night_analysis)
     _safe(_daily_refresh)
+    _safe(_look_for_trouble)
 
 
 def _in_setup(cfg):

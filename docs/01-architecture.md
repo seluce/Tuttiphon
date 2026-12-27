@@ -128,7 +128,7 @@ Tuttiphon sync name, owner and visibility.
 | Warm-up watcher | at startup | every 30 s (`WARM_EVERY`) | `warm_loop()`: prepares again as soon as what the remembered results depend on changed (`_base_stamp()`: modification time of `config.json`, load time of the song list, the day, what the accounts rated and played – `stats.revision()`), the song list was thrown away or a damaged lyrics index was set aside (`liedtext.damaged()`) – after a run (also the auto-apply), a refresh of the song list, at midnight, a change by the server itself. Not during a run (once after it); after the song list could not be loaded it waits 5 minutes (`WARM_RETRY`). So the first page – and the plugin's first question after the night run – need not wait | `TUTTIPHON_NO_SCHEDULER=1` |
 | Open browser | 0.8 s after startup | once | `webbrowser.open()` | `--no-browser` |
 | Recap start | at startup | once | record the counter state per account (`rueckblick.snapshot_all()`) | `TUTTIPHON_NO_SCHEDULER=1` |
-| Scheduler | at startup | every 60 s, first pass after 60 s | instance registration, tidy-up, freeing memory, recap, backup, stars for new accounts, folder watch, night analysis, daily refresh (see below) | `TUTTIPHON_NO_SCHEDULER=1` |
+| Scheduler | at startup | every 60 s, first pass after 60 s | instance registration, tidy-up, freeing memory, recap, backup, stars for new accounts, folder watch, night analysis, daily refresh, silent failures (see below) | `TUTTIPHON_NO_SCHEDULER=1` |
 | Auto-apply | 8 s after a save of the configuration or a takeover; every further change restarts the wait | once per scheduling | starts the run “Applied automatically” (`playlists` + `scan`) if something is pending or the last one failed – if a pausable run is already in progress, it pauses that run briefly | setting `autoApply` |
 | Run | when a run starts (interface, scheduler, folder watch, auto-apply), after `TaskRunner.start()` has acquired the lock against other instances | until the run is finished | `TaskRunner._run()` executes the steps one after another | Cancel in the interface |
 | Continuation | at the end of a run that `pause_for()` paused | until the queued runs have started and finished | `TaskRunner._continue()`: waits for the run thread to end, first starts the apply run, then the rest of the paused run (“… (continued)”); if a start fails, up to 180 attempts 10 s apart | – |
@@ -170,7 +170,7 @@ In every pass the scheduler does the following, in order:
    the 8 used last after 30 minutes (statistics, mixes from a person's view; around 15 MB per account) – in every instance – and then returns the memory
    to the system (`library.release_memory()`).
 4. **Container priority:** if Tuttiphon runs on the PC and a Docker instance is active (registration younger than 180 s),
-   the pass ends here. Recap, backup, stars for new accounts, folder watch, night analysis and daily refresh are then
+   the pass ends here. Recap, backup, stars for new accounts, folder watch, night analysis, daily refresh and silent failures are then
    handled by the container. For this, both must see the same shared folder – normally the playlist folder on the
    NAS share, even with separate data folders ([Operations](08-operations.md#multiple-instances)).
 5. **Recap:** once a day from the time `dailyAt` on, record the counter state per account. Which day is already
@@ -192,9 +192,11 @@ In every pass the scheduler does the following, in order:
    at that time, the first pass after startup catches up on the refresh. If a step ends with `fehler` (error)
    (e.g. Navidrome currently unreachable) or was interrupted by a restart, it starts again – `alles` from that step
    on –, up to 10 attempts a day ([Maintenance](05-maintenance.md#daily-refresh)).
+10. **Silent failures:** `_look_for_trouble()` – every 10 minutes: what stopped working without a run failing, and on
+    Sundays what is new under “To review” ([Operations](08-operations.md#silent-failures)).
 
-What needs Navidrome (5 and 7–9) waits on a new installation until its address and the admin access are entered
-(`_connected()`), 7–9 also until the setup assistant is finished or the first person is there (`_in_setup()`). Every
+What needs Navidrome (5 and 7–10) waits on a new installation until its address and the admin access are entered
+(`_connected()`), 7–10 also until the setup assistant is finished or the first person is there (`_in_setup()`). Every
 job stands on its own: a problem with one does not hold up the others, is said once a day in the
 server log and tried again ([Maintenance](05-maintenance.md#another-try-by-itself)).
 
@@ -258,6 +260,7 @@ run.
 | `autowelten.py` | music worlds emerge on their own: classifies bands by genres, tags, AI style, language and decade, creates missing worlds ([Intelligence](06-intelligence.md#automatic-music-worlds-appautoweltenpy)) |
 | `liedtext.py` | lyrics index (SQLite FTS5): search for lyric lines, language per song, kid-safe mode |
 | `notify.py` | notifications to the phone: which events go to whom, once per event; sent via the app (`webpush.py`) and ntfy |
+| `alerts.py` | what stops working without a run failing (backup, password, plugin) and the weekly “something new to review” ([Operations](08-operations.md#silent-failures)) |
 | `webpush.py` | notifications via the app itself (web push): devices per account, encryption (RFC 8291) and sender keys (VAPID) |
 | `i18n.py` | languages of the server texts (`LANGS`: en, de, fr, nl, es, it, pt, pl): English in the code, the others from `app/locales/<lang>/*.json`; `_()` in the request's language, `_s()` in the server's (`settings.language`) for run logs, notifications and names, `speaking(lang)` for a while in another one (notifications per device language); counts with the plural rules of each language (`_n()`/`_sn()`, `category()`); every translated text also carries its English form for the server log, which is always English (`Text`, `english()`, `join()`, `said()`) |
 | `pflege.py` | library check: duplicates, missing covers, gaps, suspicious files |

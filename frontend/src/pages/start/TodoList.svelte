@@ -12,7 +12,7 @@
   import { cache } from './cache.svelte.js'
   import { t, tn } from '../../lib/i18n.svelte.js'
 
-  const ICONS = { cred: 'lock', deezer: 'star', hand: 'folder', new: 'sparkles', auto: 'check', scenes: 'globe', low: 'alert', gone: 'trash', untagged: 'sliders',
+  const ICONS = { cred: 'lock', deezer: 'star', hand: 'folder', new: 'sparkles', auto: 'check', scenes: 'globe', low: 'alert', alert: 'alert', untagged: 'sliders',
     unused: 'pause', dup: 'copy', autowelt: 'globe', autowelten: 'globe', taste: 'sliders', child: 'baby', offer: 'settings', stray: 'alert' }
   // settings an offer may turn on right here – the same list as suggest.SWITCH_ON on the server
   const SWITCH_ON = ['backup.enabled', 'watch.enabled']
@@ -107,16 +107,6 @@
       S.config.settings[group][key] = true
       changed()
       toast(t('Turned on'), { undo: true })
-      cache.inbox = (cache.inbox || []).filter((x) => !(x.actions || []).includes(a))
-    }
-    if (a.do === 'removeGone') {
-      const w = findWelt(a.welt)
-      if (w) {
-        snapshot()
-        w.artists = (w.artists || []).filter((x) => !a.artists.includes(x))
-        changed()
-        toast(t('Cleaned up'), { undo: true })
-      }
       cache.inbox = (cache.inbox || []).filter((x) => !(x.actions || []).includes(a))
     }
   }

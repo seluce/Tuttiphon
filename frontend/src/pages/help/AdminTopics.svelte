@@ -260,7 +260,7 @@
     <li><span>{@render withUi(t('Under “Via ntfy”, enter your own topic and {test}.'), { test: ['', t('Send test')] })}</span></li>
     <li><span>{t('Subscribe to the same topic in the ntfy app.')}</span></li>
   </Steps>
-  <p>{t('You get failed runs, new music and newly classified bands – which of them is set under “What to notify about?”. Each person gets news from their favorite bands, Monday’s news and the monthly recap. Anyone who knows an ntfy topic can read along – on your own ntfy server, NTFY_TOKEN protects it.')}</p>
+  <p>{t('You get failed runs, what stopped working, new music, newly classified bands and on Sundays what is new to review – which of them is set under “What to notify about?”. Each person gets news from their favorite bands, Monday’s news and the monthly recap. Anyone who knows an ntfy topic can read along – on your own ntfy server, NTFY_TOKEN protects it.')}</p>
 {/snippet}
 
 {#snippet einstellungen()}

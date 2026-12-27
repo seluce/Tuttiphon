@@ -982,7 +982,7 @@ The settings page also shows the distribution of the stored ranks in buckets of 
 | `missing` | with an entry, but rank `null` | yes |
 | `both` | both: without an entry or with rank `null` | yes |
 | `full` | all whose entry is older than the start of the full check | yes |
-| `refresh` | the 1,500 not checked for the longest time (`REFRESH_PER_RUN`, every night) | yes |
+| `refresh` | the 1,500 not checked for the longest time (`REFRESH_PER_RUN`, every night); before them the songs without an entry, if new songs get their stars by themselves: folder watch with stars, nightly refresh and night analysis on (`rates_new()`) | yes |
 | `recalc` | all with a stored rank (from ListenBrainz too) | no – only reapply the thresholds, to the rank delivered last |
 
 Every mode that asks Deezer also asks ListenBrainz for what Deezer does not find.
@@ -1133,10 +1133,12 @@ Navidrome reads the values at the next scan and passes them on to the music apps
 7. `watch.check(RUNNER)` – the folder watch; before it, stars for a [new account](#accounts-for-the-stars) that had to wait
    for a run.
 8. `_night_analysis()` – the [night analysis](#night-analysis).
-9. `_daily_refresh()` – the refresh itself:
+9. `_daily_refresh()` – the refresh itself (below).
+10. `_look_for_trouble()` – every 10 minutes: what stopped working without a run failing, on Sundays what is new to review
+    ([08-operations.md](08-operations.md#silent-failures)).
 
-What needs Navidrome (5 and 7–9) waits on a new installation until its address and the admin access are entered
-(`_connected()`). 7–9 also wait while the setup assistant is open (`_in_setup()`: `setup.done` is false and there are
+What needs Navidrome (5 and 7–10) waits on a new installation until its address and the admin access are entered
+(`_connected()`). 7–10 also wait while the setup assistant is open (`_in_setup()`: `setup.done` is false and there are
 neither people nor playlists yet), since nothing changes before “Finish”. Each of these jobs stands on its own (`_safe()`): a problem with one does not hold up the others. It is said once a day in
 the server log (“⚠ In the background: … – trying again later.”).
 

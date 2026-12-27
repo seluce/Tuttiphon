@@ -1,8 +1,9 @@
 """Notifications to the phone – through the app itself (web push, webpush.py) and/or ntfy (ntfy.sh or an own ntfy
 server, the ntfy app on the phone).
 
-* The administrator turns them on (settings.notify) and chooses server, topic and events: run failed, new music
-  processed, new bands classified.
+* The administrator turns them on (settings.notify) and chooses server, topic and events: run failed, something stopped
+  working without a run (alerts.check()), new music processed, new bands classified, on Sundays something new to review
+  (alerts.review()).
 * Every person can enter their own topic in the profile (person.push) and gets their messages there: news from their
   favorite bands, "Your October is here", on Mondays "New for you this week" (discovered for you, album of the
   week) and in early December "Your year in music".
@@ -26,7 +27,7 @@ from .i18n import _, _s, _sn, english, said, speaking
 from .navidrome import STRAIGHT, redirect_target
 
 SENT_FILE = STATE_DIR / "notified.json"
-EVENTS = ("failed", "newMusic", "autoAssigned", "favorites", "review", "weekly", "year")
+EVENTS = ("failed", "trouble", "todo", "newMusic", "autoAssigned", "favorites", "review", "weekly", "year")
 _lock = threading.RLock()   # reentrant: once() may call once() again inside a delivery
 # Name of the runs the folder watch starts for new music (watch.py), in its English form
 NEW_MUSIC_RUN = "Process new music"   # i18n-ignore

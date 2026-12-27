@@ -982,7 +982,7 @@ the iPhone selects it); its label names what it copies.
   check appears.
 - **Notifications** (`pages/settings/Benachrichtigungen.svelte`): on/off and “This device” (`PushDevice`);
   a separate card “Via ntfy” with server, own topic and “Send test”, Tuttiphon's address, who has their own
-  topic, a note on `NTFY_TOKEN`; a third card with one switch per event (among them “New for you this week”).
+  topic, a note on `NTFY_TOKEN`; a third card with one switch per event (among them “Something stopped working”, “Something new to review” and “New for you this week”).
 
 ### Setup assistant
 

@@ -332,6 +332,12 @@ export default {
   // Benachrichtigungen.svelte
   'A run failed': 'Ein Lauf ist fehlgeschlagen',
   'To the administrators’ devices and your topic.': 'An die Geräte der Administratoren und dein Thema.',
+  'Something stopped working': 'Etwas funktioniert nicht mehr',
+  'The nightly backup fails, Navidrome rejects a password or its plugin is silent – and once more when it works again. To the administrators’ devices and your topic.':
+    'Die nächtliche Sicherung schlägt fehl, Navidrome lehnt ein Passwort ab oder sein Plugin meldet sich nicht – und noch einmal, wenn es wieder läuft. An die Geräte der Administratoren und dein Thema.',
+  'Something new to review': 'Neues zu prüfen',
+  'On Sundays, only if something new has come up under “To review”. To the administrators’ devices and your topic.':
+    'Sonntags, nur wenn unter „Zu prüfen“ etwas Neues dazugekommen ist. An die Geräte der Administratoren und dein Thema.',
   'New music has been processed': 'Neue Musik ist verarbeitet',
   'After the folder watch, to the administrators’ devices and your topic.': 'Nach der Ordner-Überwachung, an die Geräte der Administratoren und dein Thema.',
   'New bands were classified': 'Neue Bands wurden eingeordnet',

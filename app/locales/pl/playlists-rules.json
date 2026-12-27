@@ -220,13 +220,6 @@
  },
  "Maybe lower the minimum rating or add more bands.": "Może obniż minimalną ocenę albo dodaj więcej zespołów.",
  "Edit": "Edytuj",
- "{world}: {n} band no longer there": "{world}: {n} zespołu już nie ma",
- "{world}: {n} bands no longer there": {
-  "few": "{world}: {n} zespołów już nie ma",
-  "many": "{world}: {n} zespołów już nie ma"
- },
- "{names} – maybe moved to the archive.": "{names} – może przeniesione do archiwum.",
- "Remove from the list": "Usuń z listy",
  "{n} band without genre tags": "{n} zespół bez tagów gatunku",
  "{n} bands without genre tags": {
   "few": "{n} zespoły bez tagów gatunku",

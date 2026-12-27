@@ -104,7 +104,6 @@ export default {
   '{n} playlists paused': '{n} Playlists pausiert',
   'This music world no longer exists': 'Diese Musikwelt gibt es nicht mehr',
   '{artist} is no longer in {world}': '{artist} ist nicht mehr in {world}',
-  'Cleaned up': 'Aufgeräumt',
   '{name} is a child profile now': '{name} ist jetzt ein Kinderprofil',
   'hide': 'ausblenden',
   'All good': 'Alles im Lot',

@@ -175,6 +175,8 @@
       "url": "",
       "events": {
         "failed": true,
+        "trouble": true,
+        "todo": true,
         "newMusic": true,
         "autoAssigned": true,
         "favorites": true,

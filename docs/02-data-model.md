@@ -263,9 +263,9 @@ If the playlist folder is not inside the music folder, `playlists.playlist_dir()
 | `kinderschutz.allow` | list | `[]` | song IDs that are allowed despite detected explicit lyrics (Settings → Lyrics); when such a song gets a new ID, the entry follows it (`liedtext.follow_allowed()`, `state/kidsafe.json`) | strings |
 | `notify.enabled` | boolean | `false` | notifications on – via the app on the signed-in devices and via ntfy | – |
 | `notify.server` | string | `"https://ntfy.sh"` | ntfy server | `http(s)://…` |
-| `notify.topic` | string | `""` | the administrator's topic (run failed, new music, new music worlds, classified bands) | `[A-Za-z0-9_-]{1,64}` |
+| `notify.topic` | string | `""` | the administrator's topic (run failed, something stopped working, something new to review, new music, new music worlds, classified bands) | `[A-Za-z0-9_-]{1,64}` |
 | `notify.url` | string | `""` | Tuttiphon's address; tapping the message opens it (with a target, such as `#/verlauf`) | `http(s)://…` |
-| `notify.events.<event>` | boolean | `true` | `failed`, `newMusic`, `autoAssigned` (to the administrator), `favorites`, `review`, `weekly`, `year` (to the people's topics) | – |
+| `notify.events.<event>` | boolean | `true` | `failed`, `trouble`, `todo`, `newMusic`, `autoAssigned` (to the administrator), `favorites`, `review`, `weekly`, `year` (to the people's topics) | – |
 
 Of these, users see only `notify.enabled` and `notify.server` (`auth.view_config()`), so that the profile knows whether
 to show the field for their own topic.
@@ -536,7 +536,7 @@ those in `accounts.<account>`; `/api/config` delivers each person their own unde
 | List | Keys (examples) |
 |---|---|
 | `dismissed` – suggestions (`suggest.key_of()`) | `<person>\|<welt>\|<stil>\|<hits>[\|mix][\|radio:<bands>]` plus the marks of special formats (`\|fav`, `\|review:<period>`, `\|together`, `\|sound`, `\|daytime:<when>`, `\|unheard`, `\|album`, `\|episodes`, `\|mixtape`, `\|examples:<song ids>`) and `\|flavor:<flavor>` of a mix, e.g. `familie\|kinder\|*\|` or `familie\|kinder\|*\|\|mix\|flavor:ausgewogen`; two or more worlds as `favorites`; good morning, “What everyone likes” and the car ride with world `*`; also `likes\|<person>` and `scene\|<scene>` |
-| `ignored` – notices under “To review” | administrators: `cred`, `deezer-<n>`, `hand\|<file>`, `stray\|<n>`, `new\|<band>`, `class\|<band>`, `scenes-<n>`, `check\|<playlist>\|<songs in Navidrome>`, `low\|<playlist>\|<n>`, `gone\|<welt>\|<n>`, `untagged-<n>`; users: `profil`, `likes\|<person>`, `erste-playlist`, `passwort` |
+| `ignored` – notices under “To review” | administrators: `cred`, `deezer-<n>`, `hand\|<file>`, `stray\|<n>`, `new\|<band>`, `class\|<band>`, `scenes-<n>`, `check\|<playlist>\|<songs in Navidrome>`, `low\|<playlist>\|<n>`, `untagged-<n>`, `alert\|<problem>\|<since>`; `untagged`, `scenes` and `deezer` stay hidden up to the hidden count, `low` whatever the count (`suggest._hidden()`); users: `profil`, `likes\|<person>`, `erste-playlist`, `passwort` |
 
 Keys containing a number reappear as soon as the number changes. Hidden suggestions come back after
 180 days ([long-term maintenance](05-maintenance.md#long-term-maintenance), `langzeit.expire_dismissed()`), so that “Discover” never
@@ -756,6 +756,7 @@ environment and in `.env` ([Keys](#keys)).
 | `deezer-api.json` | only while Deezer does not answer: since when (`since`), and whether its interface counts as closed (`closed`) | `deezerapi.closed()`, asked by the `deezer`, `cover` and `analyse` steps | state, deletable (then it is found out again) |
 | `covers.json` | per album: when a cover was searched, whether one was found and where from (`t`, `ok`, `src`) | `cover` step | state, deletable (then everything is searched again) |
 | `notified.json` | which notifications have been delivered (key → date, 400 days) – entered only after successful sending | `notify.once()` | state, deletable (then a message may arrive twice, once) |
+| `alerts.json` | what does not work right now (`open`: problem → `since`, whether it was `told`, `fixed`, details), the day of the plugin's last question (`asked`), and for the message on Sundays the last `week` and the `known` notes under “To review” | scheduler (`alerts.py`) | state, deletable (a problem that lasts is reported once more; the next Sunday only takes note) |
 | `push.json` | devices for notifications via the app, per account (lowercase): the browser's push address, its two keys, whether signed in as administrator (only used while the roles are not known), Tuttiphon's address, date, the language of its interface (`lang` – its notifications speak it); at most 10 per account, expired ones drop out when sending. `push.lock` next to it is empty: only one process at a time changes the list | `webpush.add()`, `webpush.remove()` | state, deletable (each device signs up again by itself the next time Tuttiphon is opened on it) |
 | `push_keys.json` | key pair with which Tuttiphon identifies itself to the push services (VAPID, P-256), permissions 0600 | `webpush._keys()` on first need | secret; belongs in the backup – a new key invalidates all registered devices |
 | `eigene-cover/<playlist-id>.img` (or `h-<checksum>.img` for an id with special characters) | copy of every uploaded custom playlist cover – if Navidrome recreates the playlist (seasonal rest, trash and back), the scan step uploads it again (`covers.refresh_auto()`) | `/api/cover/upload`, cleaned up by `refresh_auto()` | state; deleting = custom covers don't come back after a recreation |
@@ -780,7 +781,7 @@ after are first set aside as `….defekt-….json` (the work of many nights): `a
 and `fingerprints.json` in the `analyse` step, `deezer.json` in the `deezer` step (the step then stops; the next run
 starts with fresh ranks), `mix_history.json` and `feedback/<account>.json` when mixes learn, the files in
 `plays/<account>/` at the counter snapshot, `push_keys.json` (then a new key – devices sign up again), and everything read
-with `config.load_to_write()`: `push.json`, `notified.json`, `sessions.json`, `passwords.json`, `seen.json`, `mixes.json`,
+with `config.load_to_write()`: `push.json`, `notified.json`, `alerts.json`, `sessions.json`, `passwords.json`, `seen.json`, `mixes.json`,
 `bands.json`, `lastfm.json`, `lyrics.json`, `kidsafe.json`, the loudness results, the search for covers and
 `langzeit.json`. A damaged `liedtexte.db` is set aside as `liedtexte.defekt-….db`; when someone has kid-safe mode on, it is
 indexed anew within half a minute (`web._warm_check()`), and until that is through, the rude songs known so far keep

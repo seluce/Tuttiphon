@@ -832,6 +832,18 @@ def stray_item(cfg):
             [{"label": _("Remove"), "do": "removeStrays", "files": [x["file"] for x in found]}])
 
 
+def _hidden(key, ignored):
+    """Hidden by the administrator? A note with a count in its key stays hidden while there is not more of it than then
+    (bands without genre tags …), one about a playlist with few songs however many there are."""
+    if key in ignored:
+        return True
+    kind, _sep, n = key.rpartition("-")
+    if kind in ("untagged", "scenes", "deezer") and n.isdigit():   # i18n-ignore: keys
+        counts = [x[len(kind) + 1:] for x in ignored if x.startswith(kind + "-")]
+        return any(int(n) <= int(c) for c in counts if c.isdecimal())
+    return key.startswith("low|") and any(x.rpartition("|")[0] == key.rpartition("|")[0] for x in ignored)
+
+
 def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
     """What needs attention for ongoing care."""
     ctx = BuildContext(lib)
@@ -839,7 +851,7 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
     items = []
 
     def item(key, level, title, text, actions=()):
-        if key not in ignored:
+        if not _hidden(key, ignored):
             items.append({"key": key, "level": level, "title": title, "text": text, "actions": list(actions)})
 
     missing = [u for u, ok in users_ok.items() if not ok]
@@ -849,7 +861,8 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
                users=", ".join(missing)),
              [{"label": _("Enter"), "do": "settings"}])
     new = (deezer_stats or {}).get("new")
-    if new:
+    from .deezer import rates_new
+    if new and not rates_new(cfg):   # otherwise they get their stars by themselves, at night at the latest
         item(f"deezer-{new}", "info", _n(new, "{n} new song without a rating", "{n} new songs without a rating"),
              _(deezerapi.named(N_("Deezer can rate them in a few seconds."))),   # i18n-ignore
              [{"label": _("Rate now"), "do": "task", "steps": ["deezer"]}])
@@ -977,15 +990,6 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
                  _n(n, "“{name}” has only {n} song", "“{name}” has only {n} songs", name=rules.playlist_name(cfg, p)),
                  _("Maybe lower the minimum rating or add more bands."),
                  [{"label": _("Edit"), "do": "edit", "id": p["id"]}])
-
-    names = {n for v in index.values() for n in v}
-    for w in cfg["welten"]:
-        gone = [a for a in w.get("artists", []) if a not in names]
-        if gone:
-            item(f"gone|{w['id']}|{len(gone)}", "info",
-                 _n(len(gone), "{world}: {n} band no longer there", "{world}: {n} bands no longer there", world=w["name"]),
-                 _("{names} – maybe moved to the archive.", names=", ".join(gone[:5]) + (" …" if len(gone) > 5 else "")),
-                 [{"label": _("Remove from the list"), "do": "removeGone", "welt": w["id"], "artists": gone}])
 
     untagged = [x for x in rules.untagged_artists(cfg, lib.songs) if not x["stile"]]
     if untagged:
