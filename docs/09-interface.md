@@ -372,7 +372,9 @@ section `karten` next to `LibraryCard`) shows rated / not found / waiting and of
 not found” and “Check everything again” (or “Continue full check · done/total”). It has no switch for stars given by
 hand – that is under [Settings → Deezer stars](#settings--deezer-stars). “Rate new songs” is left out while “To review” is on the page
 and already offers “Rate now” for the new songs (note `deezer-…`); it is only highlighted (`primary`) while songs are
-waiting.
+waiting. Once Deezer [has closed its interface](05-maintenance.md#when-deezer-closes-its-interface)
+(`S.status.deezer.closed`), the card says since when and what happens to the stars (`components/DeezerClosed.svelte`), and
+“Check everything again” is left out.
 
 The suggestions of both home pages and of Discover are one list (`cache.sg` in `pages/start/cache.svelte.js`): the last one
 shows at once, `loadSuggestions()` saves open changes and asks again. Only the newest answer counts, and what was accepted
@@ -908,6 +910,16 @@ Whether stars given by hand are overwritten is set only here: permanently with �
 “Who gets stars?”, `deezer.overwriteManual`) or – while that is off – once with the switch “also overwrite stars given
 by hand” below “Check everything again” (card “In the full run”), which sends `overwrite_manual: true` with
 `deezer_mode: "full"` for this one run. The home page's Deezer card has no such switch.
+
+#### Without Deezer
+
+Once Deezer [has closed its interface](05-maintenance.md#when-deezer-closes-its-interface) (`S.status.deezer.closed`), the
+interface no longer names it – except in the note on the home page's card. `loadStatus()` hands that over to `withoutDeezer()`
+(`lib/i18n.svelte.js`), and `t()`/`tn()` then show the text that `lib/without-deezer.js` has instead: “Deezer stars” → “Stars”.
+It works like a change of language, for all pages at once and without a reload, and back again should Deezer return. The browser
+remembers it (`tuttiphon-without-deezer`), so a page that is just opening has the right texts at once. What only works with
+Deezer is left out: “Check everything again” with its switch and “Requests per second” here, the switch for Deezer's similar
+bands in Settings → Intelligence.
 
 ### Settings → Navidrome: connection
 

@@ -91,7 +91,7 @@ When a step reports `warnung`:
 | `cover` | the services did not answer (`problem`) |
 | `analyse` | a part failed or could not finish: music folder not reachable, results not saved, the AI process keeps crashing … – the other parts still ran |
 | `scan` | stopped waiting for the scan after 4 h, or playlists are still missing after the second scan |
-| `deezer` | songs were left for the next run because Deezer did not answer, or new songs because MusicBrainz or Navidrome did not (`away` and `skipped` in the summary) – not for ListenBrainz alone |
+| `deezer` | songs were left for the next run because Deezer did not answer, or new songs because MusicBrainz or Navidrome did not (`away` and `skipped` in the summary) – not for ListenBrainz alone, and not for a Deezer that [has closed its interface](#when-deezer-closes-its-interface) |
 
 `playlists` never reports `warnung`. A playlist that cannot be built only appears in the log; if no other one is there
 to be written, the result is `fehler`. It is also `fehler` – with everything else written – when the playlist folder does
@@ -686,7 +686,8 @@ pixels. It is saved as `cover.jpg`/`cover.png` with `write_atomic()` (permission
 `settings.opus.owner`), never over an existing image – the step checks once more right before writing. At most 60
 albums per run, a one-second pause per album; the result per album goes to `state/covers.json`, and anything not found
 is tried again only after 30 days. A service that does not answer (`NoAnswer`: not reachable, overloaded) has not said
-that there is no cover: the album stays due. After five in a row (`GIVE_UP`) the step ends with a warning, and the search is
+that there is no cover: the album stays due – unless it is Deezer and that [has closed its interface](#when-deezer-closes-its-interface):
+then only the Cover Art Archive counts. After five in a row (`GIVE_UP`) the step ends with a warning, and the search is
 due again right away instead of in a week (`save_state(done=False)` dates the file eight days back). Navidrome reads the
 covers at the next scan. Besides “Update everything”, the step
 runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` older than 7 days or from the future).
@@ -880,6 +881,36 @@ data”. A canceled run ends after the requests that are just running (20 s at m
 further attempt. After six attempts, with ListenBrainz on, the run goes on without Deezer
 ([below](#listenbrainz-as-the-second-source)); with ListenBrainz off, the step aborts with an error, and the progress so
 far is saved.
+
+### When Deezer closes its interface
+
+Deezer is reviewing the access to its public interface (`api.deezer.com`, used without a key) and may close it one day.
+`app/deezerapi.py` tells that from an outage. Whoever gets no answer from Deezer, or nothing where there was something
+before, calls `closed()`: one **control question**, the search for a song Deezer certainly knows.
+
+| Answer to the control question | Meaning |
+|---|---|
+| the song with its rank; quota exceeded, service busy (codes 4 and 700, HTTP 429) | Deezer is there |
+| HTTP 4xx, any other error (e.g. a login wanted), or no such song – empty lists for everything | **closed**, at once |
+| no connection, HTTP 5xx, something other than Deezer's answer (e.g. the page of a blocker) | an outage; **closed** after seven days (`SILENT_DAYS`) |
+
+The answer counts for ten minutes (`FRESH`); before a song or band loses what it has from Deezer, the question is asked anew.
+`state/deezer-api.json` remembers since when Deezer has not answered. As long as the file exists, every run asks the control
+question first (`gone()`); once it is answered, the file goes and everything is as before. While Deezer is closed:
+
+- **Stars:** songs with a rank from Deezer keep rank and stars and are not looked up; `refresh` and `full` only take the
+  others. ListenBrainz rates new songs and those it rated before. A song it does not know counts as not found – it does not
+  wait as “new” for ever – and is asked about again like all songs not found. With ListenBrainz off, new songs get no
+  stars, and all others stay. A full check is not recorded as begun or completed.
+- **The step does not fail** because of Deezer (`closed` in the summary), so no night reports or repeats it. If ListenBrainz
+  or Navidrome does not answer either, new songs stay due and the run is repeated as always.
+- **Similar bands** ([Intelligence](06-intelligence.md#cache-and-run)) and **covers** ([above](#step-cover-fetch-missing-covers))
+  go on with the other source.
+- The log says it once per run, the server log when it begins and ends; the interface shows since when (`deezer.closed` of
+  `GET /api/status`) on the card of the home page.
+- **Names:** otherwise nothing names Deezer any more. Pages, steps and settings are called “Stars” instead of “Deezer stars”
+  ([Interface](09-interface.md#without-deezer)), new runs, notices and rule descriptions likewise (`deezerapi.named()`; runs in
+  the history keep their names). `settings.deezer` stays as it is.
 
 ### ListenBrainz as the second source
 

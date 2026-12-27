@@ -5,7 +5,7 @@ import { t, tn, translated } from './i18n.svelte.js'
 import { fmt } from './format.js'
 import LogView from '../pages/history/LogView.svelte'
 
-export const STEP_LABEL = translated(() => ({ flac: t('Convert'), lyrics: t('Lyrics'), analyse: t('Understand music'), playlists: t('Playlists'), scan: t('Scan'), deezer: 'Deezer' }))
+export const STEP_LABEL = translated(() => ({ flac: t('Convert'), lyrics: t('Lyrics'), analyse: t('Understand music'), playlists: t('Playlists'), scan: t('Scan'), deezer: t('Deezer') }))
 
 /** One sentence on what a run did. */
 export function summaryText(e) {

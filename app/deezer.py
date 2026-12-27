@@ -21,6 +21,9 @@ ListenBrainz as the second source (settings.deezer.listenbrainz, on by default):
 for every song while Deezer does not answer, the number of ListenBrainz listeners of the recording (by the file's
 MusicBrainz ID, free and without a key) gives a rank on Deezer's scale ("src": "lb"). Songs Deezer has a rank for are
 never rated by ListenBrainz – if Deezer does not answer, they stay as they are until the next run.
+
+Once Deezer has closed its interface (deezerapi.py), every rank and star it gave stays, ListenBrainz rates the rest, and
+the step neither fails nor repeats itself because of it.
 """
 import difflib
 import http.client
@@ -38,7 +41,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import progress
+from . import deezerapi, progress
 from .config import STATE_DIR, load_config, rating_users, read_text, user_password, write_atomic
 from .i18n import _, _s, _sn, join, said
 from .navidrome import NO_SUCH_DATA, Navidrome, NavidromeError
@@ -50,7 +53,7 @@ WORKERS = 4
 LB_API = "https://api.listenbrainz.org/1/popularity/recording"
 LB_BATCH = 1000     # recording IDs per request (ListenBrainz' limit)
 DOWN = "down"       # lookup result: a service that could have known did not answer
-BUSY = (4, 700)     # Deezer's error codes for "not now": quota exceeded, service busy
+BUSY = deezerapi.BUSY   # Deezer's error codes for "not now"
 NO_DATA = 800       # … and for "there is nothing"
 MB_GIVE_UP = 5      # MusicBrainz failed this often in a row: left out for the rest of the run
 _MBID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -428,7 +431,7 @@ def stats(state=None, songs=None):
             state = load_state()
             out = stats(state)
             memo.update(key=key, out=out, ids=frozenset(state.get("songs", {})))
-        out = dict(memo["out"])
+        out = {**memo["out"], "closed": deezerapi.since()}
         if songs is not None:
             ids = memo["ids"]
             out["new"] = sum(1 for s in songs if s["id"] not in ids) if ids else None
@@ -562,6 +565,7 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
 
     before = {user: dict(current) for user, (_nav, current) in users.items()}
     entries = state["songs"]
+    shut = mode != "recalc" and deezerapi.gone()
     if mode == "refresh":
         todo = refresh_order(songs, entries)
         max_songs = max_songs or REFRESH_PER_RUN
@@ -576,13 +580,16 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
         full = state.get("full")
         if not full:
             full = {"started": int(time.time()), "total": len(songs)}
-            if not dry_run:
+            if not dry_run and not shut:   # without Deezer it could never be completed
                 state["full"] = full
             log(_s("Full check started – it can be stopped at any time and continued later."))
         else:
             log(_s("Continuing the full check (started {date:%Y-%m-%d %H:%M}).",
                    date=dt.datetime.fromtimestamp(full["started"])))
         todo = [s for s in songs if (entries.get(s["id"], {}).get("t") or 0) < full["started"]]
+    if shut:   # songs with a rank from Deezer keep it: at night the others would never get their turn
+        log(deezerapi.note())
+        todo = [s for s in todo if not _from_deezer(entries.get(s["id"]) or {})]
     if max_songs:
         todo = todo[:max_songs]
     label = {"new": _s("new"), "missing": _s("not found so far"), "both": _s("new or not found so far"),
@@ -594,12 +601,12 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     else:
         log(_sn(len(todo), "To rate: {n} song ({label})", "To rate: {n} songs ({label})", label=label))
     result = {"processed": 0, "found": 0, "notFound": 0, "set": 0, "kept": 0, "cleared": 0, "isrc": 0, "top": 0,
-              "lb": 0, "skipped": 0, "away": False, "stopped": False}
+              "lb": 0, "skipped": 0, "away": False, "closed": shut, "stopped": False}
 
     deezer = DeezerClient(rate=float(dz.get("rate") or RATE), stop=stop)
     mb = MusicBrainz(stop=stop)
     lb = ListenBrainz(stop=stop) if dz.get("listenbrainz", True) is not False and mode != "recalc" else None
-    down = {"deezer": False, "lb": False, "mb": False}   # a service that stopped answering: left out for the rest of the run
+    down = {"deezer": shut, "lb": False, "mb": False}   # a service that stopped answering: left out for the rest of the run
     down_lock = threading.Lock()
     native = None
     started = time.time()
@@ -628,8 +635,12 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
         with down_lock:
             if down[service]:
                 return
+            if service == "deezer":
+                result["closed"] = deezerapi.closed()
             down[service] = True
-        if service == "deezer":
+        if service == "deezer" and result["closed"]:
+            log(deezerapi.note())
+        elif service == "deezer":
             result["away"] = True
             log(_s("⚠ Deezer does not answer ({error}) – for the rest of this run ListenBrainz rates the songs Deezer "
                    "has no rank for yet; the others stay as they are.", error=error))
@@ -653,15 +664,17 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     def search(song, prev):
         """lookup() for a song with this entry so far. What a service could not be asked about is not "not found": a song
         with a rank stays as it is, a new one comes again in the next run. One that was not found before has nothing to
-        lose – it stays not found, otherwise the same songs would come first in every refresh."""
+        lose – it stays not found, otherwise the same songs would come first in every refresh. So does every song without
+        a rank from Deezer once that has closed its interface: waiting for it would be for nothing."""
         rank, mbid = DOWN, None
         if not down["deezer"]:
             try:
                 rank = deezer.best_rank(song)
             except ConnectionError as e:
-                if lb is None:
+                if lb is None and not deezerapi.closed():
                     raise
                 gone("deezer", e)
+                rank = DOWN
             else:
                 if rank:
                     return song, rank, None, None
@@ -680,13 +693,19 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
                     rank = DOWN if prev.get("r") or not prev else None
                 except NavidromeError as e:   # a new one comes again only if Navidrome is gone, not without admin access
                     rank = DOWN if prev.get("r") or e.away and not prev else None
+                # empty lists for everything are no answer – before a song loses its rank, the control question comes anew
+                if rank is None and deezerapi.closed(fresh=0 if _from_deezer(prev) else deezerapi.FRESH):
+                    gone("deezer", "")
+                    rank = DOWN
+        if result["closed"] and not (_from_deezer(prev) or lb is None and prev.get("r")):
+            rank = None
         if lb is None or down["lb"] or rank == DOWN and prev.get("r") and prev.get("src") != "lb":
             return song, rank, None, None   # no stand-in for a rank from Deezer
         if mbid is None:
             try:
                 mbid = mbid_of(song)
-            except NavidromeError:
-                rank = DOWN if prev.get("r") else rank
+            except NavidromeError as e:
+                rank = DOWN if prev.get("r") or e.away and not prev else rank
         return song, rank, None, mbid
 
     def second(rows):
@@ -706,8 +725,8 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
         for song, rank, isrc, mbid in rows:
             if rank in (None, DOWN) and mbid in heard:
                 out.append((song, listeners_to_rank(heard[mbid]), None, "lb"))
-            elif rank is None and down["lb"] and (entries.get(song["id"]) or {}).get("src") == "lb":
-                out.append((song, DOWN, None, None))   # rated by ListenBrainz before, which does not answer: stays
+            elif rank is None and down["lb"] and (result["closed"] or (entries.get(song["id"]) or {}).get("src") == "lb"):
+                out.append((song, DOWN, None, None))   # ListenBrainz could have known, or rated it before: stays
             else:
                 out.append((song, rank, isrc, None))
         return out
@@ -734,7 +753,7 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
 
     now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     state["lastRun"] = now
-    if mode == "full" and not result["stopped"] and not result["skipped"] and not max_songs:   # skipped: they come next time
+    if mode == "full" and not (result["stopped"] or result["skipped"] or result["closed"] or max_songs):   # skipped: next time
         state.pop("full", None)
         state["lastFull"] = now
     if not dry_run:
@@ -757,6 +776,11 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
         parts.append(_sn(result["top"], "{n} top track highlighted", "{n} top tracks highlighted"))
     log(_s("Deezer done: {details}.", details=join(", ", parts)))
     return result
+
+
+def _from_deezer(entry):
+    """Does the song have a rank from Deezer itself?"""
+    return bool(entry.get("r")) and entry.get("src") != "lb"
 
 
 def refresh_order(songs, entries):
@@ -852,7 +876,10 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
         result["lb"] += src == "lb" and stars is not None and mode != "recalc"
     if stars is None:
         result["notFound"] += 1
-        if lb:
+        if result.get("closed"):
+            log(_s("  ?? {artist} – {title} (no rank – Deezer does not answer any more)", artist=artist,
+                   title=song.get("title")))
+        elif lb:
             log(_s("  ?? {artist} – {title} (neither on Deezer nor on ListenBrainz)", artist=artist,
                    title=song.get("title")))
         else:

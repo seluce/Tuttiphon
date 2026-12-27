@@ -165,7 +165,7 @@ def after_run(entry, cfg=None):
     if not st.get("enabled") or entry.get("dryRun"):
         return
     again = entry.get("again")   # another try follows by itself – only its outcome is worth a message (but see "final")
-    from .tasks import STEP_TITLES
+    from .tasks import STEP_TITLES, step_title
     topic = st.get("topic")
 
     def to_admin(make, tags, path):   # the administrator's ntfy topic and all administrator devices
@@ -173,7 +173,7 @@ def after_run(entry, cfg=None):
     results = entry.get("results") or {}
     steps = [s for s, r in results.items()
              if r == "fehler" and (not again or s in entry.get("final", ()))]   # i18n-ignore – a state, not a text
-    titled = lambda: [_s(STEP_TITLES[s]) if s in STEP_TITLES else s for s in steps]   # noqa: E731  i18n-ignore – N_ titles, in the reader's language
+    titled = lambda: [_s(step_title(s)) if s in STEP_TITLES else s for s in steps]   # noqa: E731  i18n-ignore – N_ titles, in the reader's language
     failed = titled()   # in the server language – part of the "failed|…" key
     name = entry.get("name") or _s("Run")
     if failed and wants(cfg, "failed"):   # the same error at most once a day (the night runs repeat themselves)

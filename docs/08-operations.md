@@ -648,7 +648,7 @@ responsible instance, so not on the PC while a container is running) and on dema
 | `state/install_id` | ID of this installation ([Multiple instances](#multiple-instances)) | no – not in the built-in backup; created again |
 | `state/liedtexte.db*`, `state/fingerprints.json` | lyrics index, audio fingerprints | no – not in the built-in backup; built again by themselves |
 | `state/cache/` | image cache, artist info | no – pure cache |
-| the rest of `state/` (`covers.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
+| the rest of `state/` (`covers.json`, `deezer-api.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
 
 Not to be backed up are the instance status files (`instance-*.json`) and the lock file `task.lock` in the shared
 folder – normally `<playlist-folder>/.tuttiphon/`, so not in the data folder at all; as a fallback `state/`.

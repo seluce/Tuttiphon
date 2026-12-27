@@ -270,6 +270,7 @@ run.
 | `audio.py` | sound analysis with `ffmpeg`: tempo, energy, danceability, mood; mood labels (`MOODS`, `moods()`) |
 | `ml.py` | AI sound analysis (Essentia): run, state `state/ml.json`, merging with Tuttiphon's own measurement (`fuse()`), music styles per band – doesn't load TensorFlow itself |
 | `ml_worker.py` | analysis process of the AI sound analysis (started by `ml.py`); downloads the models when the image is built (`--download`) |
+| `deezerapi.py` | is Deezer's public interface still there? Control question, asked by stars, similar bands and covers ([Maintenance](05-maintenance.md#when-deezer-closes-its-interface)) |
 | `bandinfo.py` | similar bands and tags from ListenBrainz/MusicBrainz and Deezer (no key), merged with Last.fm's, cached for 30 days ([Intelligence](06-intelligence.md#similar-bands-and-tags)) |
 | `lastfm.py` | similar bands and tags from Last.fm (own key), cached for 30 days |
 | `classify.py` | merges features per song (`song_features()`), assigns bands to a music world (suggestions, automatic classification, `state/auto_assigned.json`), radio, “You might still be missing” |

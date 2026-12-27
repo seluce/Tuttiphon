@@ -69,6 +69,9 @@ class StarsWithListenBrainzTest(unittest.TestCase):
         deezer.STATE_FILE.unlink(missing_ok=True)
         self.addCleanup(deezer.STATE_FILE.unlink, missing_ok=True)
         FakeNav.ratings, FakeNav.calls = {}, []
+        p = mock.patch.object(deezer.deezerapi, "closed", return_value=False)   # test_deezer_closed.py
+        p.start()
+        self.addCleanup(p.stop)
         self.cfg = base_config()
         self.cfg["settings"]["deezer"] = {"users": ["anna"]}
         self.env = {"NAV_URL": "http://nav.test", "NAV_ADMIN_USER": "admin", "NAV_ADMIN_PASS": "x",

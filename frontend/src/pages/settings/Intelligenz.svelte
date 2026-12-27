@@ -38,7 +38,8 @@
   const l = $derived(d?.lastfm || {})
   const hasKey = $derived(!!l.key)
   const b = $derived(d?.bands || {})
-  const bandsOn = $derived(an.listenbrainz !== false || an.deezerSimilar !== false)
+  const deezer = $derived(!S.status?.deezer?.closed)   // its interface is there – otherwise only what came from it stays
+  const bandsOn = $derived(an.listenbrainz !== false || (deezer && an.deezerSimilar !== false))
   const pct = $derived(a.total ? Math.round(a.analysed / a.total * 100) : 0)
   const mlPct = $derived(a.total ? Math.round(m.analysed / a.total * 100) : 0)
   const curPct = $derived(a.total ? Math.round((m.current || 0) / a.total * 100) : 0)   // with the current AI version
@@ -260,9 +261,11 @@
     <Row label="ListenBrainz" hint={t('Similar bands from what ListenBrainz listeners play one after another, plus the band’s tags from MusicBrainz. Tuttiphon finds the band by the MusicBrainz ID in the files – Lidarr and Picard write it – or by its exact name.')}>
       <Toggle label="ListenBrainz" obj={an} key="listenbrainz" />
     </Row>
-    <Row label="Deezer" hint={t('Similar bands from Deezer – strong for regional music and children’s songs too. Tuttiphon finds the band by its exact name.')}>
-      <Toggle label="Deezer" obj={an} key="deezerSimilar" />
-    </Row>
+    {#if deezer}
+      <Row label="Deezer" hint={t('Similar bands from Deezer – strong for regional music and children’s songs too. Tuttiphon finds the band by its exact name.')}>
+        <Toggle label="Deezer" obj={an} key="deezerSimilar" />
+      </Row>
+    {/if}
     <Row label={t('Time limit per run')} hint={t('Tuttiphon loads similar bands and tags for at most this long, per source. The first pass can take an hour or longer – the night analysis does it on the side.')}>
       <div class="btns"><NumInput obj={an} key="bandBudget" min={0} max={600} placeholder="3" width={90} /><span class="muted small">{t('minutes')}</span></div>
     </Row>

@@ -62,7 +62,8 @@ export default {
     'Jouw smaak',
   'In “My profile” you set your favorite worlds, favorite bands and dislikes. The suggestions are based on them.':
     'In “Mijn profiel” stel je je favoriete werelden, favoriete bands en “Liever niet” in. De suggesties zijn daarop gebaseerd.',
-  'Listen in your music app': 'Luisteren in je muziek-app',
+  'Listen in your music app':
+    'Luisteren in je muziek-app',
   'New playlists go to Navidrome automatically. They show up in your music app after the next sync.':
     'Nieuwe playlists gaan automatisch naar Navidrome. Ze verschijnen in je muziek-app na de volgende synchronisatie.',
   'Who sees what':
@@ -139,6 +140,10 @@ export default {
     'Starten',
   'Deezer rating':
     'Deezer-beoordeling',
+  'Deezer has not answered since {when}. All stars stay, new songs are rated by ListenBrainz.':
+    'Deezer antwoordt sinds {when} niet meer. Alle sterren blijven, nieuwe nummers beoordeelt ListenBrainz.',
+  'Deezer has not answered since {when}. All stars stay, new songs get none.':
+    'Deezer antwoordt sinds {when} niet meer. Alle sterren blijven, nieuwe nummers krijgen er geen.',
   '{n} new':
     '{n} nieuw',
   'up to date':
@@ -299,7 +304,8 @@ export default {
     'Naar de prullenbak',
   'Change cover':
     'Cover wijzigen',
-  'back in the music apps from {date}': 'vanaf {date} weer in de muziek-apps',
+  'back in the music apps from {date}':
+    'vanaf {date} weer in de muziek-apps',
   'from {n} matching':
     'uit {n} passende',
   '{n} matching song':
@@ -490,20 +496,24 @@ export default {
     'Nog {n} ideeën',
   'One whole album, in album order – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
     'Eén heel album, in albumvolgorde – volgende maandag is er een nieuw. Tot dan blijft de lijst gelijk – handig voor offline in de muziek-app.',
-  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.': 'Nummers van verschillende bands die bij elkaar horen, in de volgorde van een album – volgende maandag is er een nieuwe. Tot dan blijft de lijst gelijk – handig voor offline in de muziek-app.',
+  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
+    'Nummers van verschillende bands die bij elkaar horen, in de volgorde van een album – volgende maandag is er een nieuwe. Tot dan blijft de lijst gelijk – handig voor offline in de muziek-app.',
   'one whole album a week, from {n} never played':
     'elke week een heel album, uit {n} nooit gespeelde',
-  '12 songs a week, around one of {n} liked songs': 'elke week 12 nummers, rond een van {n} geliefde nummers',
+  '12 songs a week, around one of {n} liked songs':
+    'elke week 12 nummers, rond een van {n} geliefde nummers',
   'from {n} album never played':
     'uit {n} nooit gespeeld album',
   'from {n} albums never played':
     'uit {n} nooit gespeelde albums',
   'Album of the week · new every Monday':
     'Album van de week · elke maandag nieuw',
-  'Mixtape of the week · new every Monday': 'Mixtape van de week · elke maandag nieuw',
+  'Mixtape of the week · new every Monday':
+    'Mixtape van de week · elke maandag nieuw',
   'This week’s album':
     'Album van deze week',
-  'This week’s mixtape': 'Mixtape van deze week',
+  'This week’s mixtape':
+    'Mixtape van deze week',
   'Today’s episodes':
     'Afleveringen van vandaag',
   'The next episode of every series, the one heard last first – tomorrow morning it moves on to what was heard today.':

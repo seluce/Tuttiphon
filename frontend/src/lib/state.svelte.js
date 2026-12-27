@@ -12,7 +12,7 @@ import { api } from './api.js'
 import { clone, debounce } from './format.js'
 import { KINDS, arrived, changesOf, mergeInto, same, sendApart } from './sync.js'
 import { toast, closeSheet, dropUndo, dropMissing } from './overlay.svelte.js'
-import { t, translated } from './i18n.svelte.js'
+import { t, translated, withoutDeezer } from './i18n.svelte.js'
 import { plName } from './playlist.js'
 
 class Store {
@@ -299,6 +299,7 @@ export async function loadStatus() {
     pageVersion ??= st.version
     if (st.version && st.version !== pageVersion) S.newVersion = st.version
     S.status = st
+    withoutDeezer(!!st.deezer?.closed)
     if (st.navidrome?.ok) {
       if (failed.library) loadLibrary().catch(() => {})
       if (failed.pl) loadPlaylists().catch(() => {})

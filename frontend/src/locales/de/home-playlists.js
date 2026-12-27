@@ -85,6 +85,8 @@ export default {
   'All {n} songs are looked up on Deezer again; this takes about 45–60 minutes. You can stop at any time – next time it continues from there.': 'Alle {n} Songs werden neu bei Deezer nachgeschlagen, das dauert ca. 45–60 Minuten. Du kannst jederzeit stoppen – beim nächsten Mal geht es dort weiter.',
   'Start': 'Starten',
   'Deezer rating': 'Deezer-Bewertung',
+  'Deezer has not answered since {when}. All stars stay, new songs are rated by ListenBrainz.': 'Deezer antwortet seit {when} nicht mehr. Alle Sterne bleiben, neue Songs bewertet ListenBrainz.',
+  'Deezer has not answered since {when}. All stars stay, new songs get none.': 'Deezer antwortet seit {when} nicht mehr. Alle Sterne bleiben, neue Songs bekommen keine.',
   '{n} new': '{n} neu',
   'up to date': 'aktuell',
   'rated': 'bewertet',

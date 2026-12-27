@@ -917,6 +917,10 @@ Deezer ID yields no similar bands, the band is searched by name once more – De
 another. It is saved every 100 bands and at the end; if that fails (disk full), no further band is asked about, and the
 step ends with a warning. Bands no source answered about count as left for the next run.
 
+If Deezer [has closed its interface](05-maintenance.md#when-deezer-closes-its-interface), it is not asked, and a band is not
+due only because Deezer is missing from its `src`; the similar bands known from it stay. An empty list for a band that had
+similar bands from Deezer only counts after the control question.
+
 The `analyse` step passes all album artists of the library (`rules.artist_stats()`, without “Various Artists”), first
 the bands without a music world, then by song count in descending order – the folder watch only the bands of the new
 songs. First `bandinfo.refresh()` (ListenBrainz and Deezer), then, with a key, `lastfm.refresh()`; each for at most

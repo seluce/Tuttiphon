@@ -18,7 +18,7 @@ import time
 import weakref
 from collections import Counter, OrderedDict, defaultdict, deque
 
-from . import scenes
+from . import deezerapi, scenes
 from .config import MARKER
 from .i18n import N_, _, _n, _s
 
@@ -1209,7 +1209,9 @@ class Library:
             return lambda v: v is not None and lo <= v <= hi
         if op in ("inTheLast", "notInTheLast"):
             since = (dt.datetime.now() - dt.timedelta(days=int(value))).strftime("%Y-%m-%d")
-            if op == "inTheLast":   # like Navidrome: timestamp > 'YYYY-MM-DD' – the boundary day is included
+            # like Navidrome: later than midnight of that day, in its time zone – the one it writes the times in, so their
+            # date is the right one as it stands (checked with 0.65 and 0.66); the boundary day is included
+            if op == "inTheLast":
                 return lambda v: bool(v) and v[:10] >= since
             return lambda v: not v or v[:10] < since
         raise ValueError(_("Operator '{op}' is not supported in the preview", op=op))
@@ -1625,7 +1627,7 @@ def summary(cfg, playlist, ctx=None):
                 what.append(_("marked as favorite"))
             lines.append(f"{stil['name']}: " + "; ".join(what) if what else stil["name"])
     if playlist.get("hits"):
-        lines.append(_("Only the hits – the most popular songs by Deezer stars"))
+        lines.append(_(deezerapi.named(N_("Only the hits – the most popular songs by Deezer stars"))))   # i18n-ignore
     elif stars := _min_rating(cfg, playlist, welten, stil, ctx and ctx.lib):
         lines.append(_("From {stars} (or marked as favorite)", stars="★" * stars))
     elif _min_rating(cfg, playlist, welten, stil):

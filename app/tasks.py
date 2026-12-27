@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import deezer, events, instances, listen, night, playlists, progress, rules, watch
+from . import deezer, deezerapi, events, instances, listen, night, playlists, progress, rules, watch
 from .config import LOG_DIR, STATE_DIR, load_config, load_env, read_bytes, sandbox, update_config, write_atomic
 from .i18n import N_, _, _n, _s, _sn, english, join, said
 from .library import CACHE
@@ -101,6 +101,11 @@ def incomplete(step, result):
     """Did the step leave something undone that another try can make up for? A warning after the scan is something else:
     playlists Navidrome does not show."""
     return result == "fehler" or (result == "warnung" and step != "scan")   # i18n-ignore – states, not texts
+
+
+def step_title(step):
+    """The title of a step as it is called now (deezerapi.named) – English, for _() and _s()."""
+    return deezerapi.named(STEP_TITLES[step])
 
 
 def deezer_pipeline_mode(cfg):
@@ -307,11 +312,12 @@ class TaskRunner:
                 name = _s("Apply playlists in Navidrome")
             elif steps == ["deezer"]:
                 mode = opts.get("deezer_mode") or deezer_pipeline_mode(load_config())
-                name = {"new": _s("Deezer: new songs"), "missing": _s("Deezer: songs not found, once more"),
-                        "full": _s("Deezer: full check"), "recalc": _s("Deezer: recalculate stars"),
-                        "both": _s("Deezer: new + not found"), "refresh": _s("Deezer: refresh")}.get(mode, "Deezer: ")
+                name = {"new": N_("Deezer: new songs"), "missing": N_("Deezer: songs not found, once more"),
+                        "full": N_("Deezer: full check"), "recalc": N_("Deezer: recalculate stars"),
+                        "both": N_("Deezer: new + not found"), "refresh": N_("Deezer: refresh")}.get(mode, STEP_TITLES["deezer"])
+                name = _s(deezerapi.named(name))   # i18n-ignore
             else:
-                name = join(" + ", (_s(STEP_TITLES[s]) for s in steps))   # i18n-ignore
+                name = join(" + ", (_s(step_title(s)) for s in steps))   # i18n-ignore
         self.name = name
         self.results = {}
         self.again = False
@@ -459,7 +465,7 @@ class TaskRunner:
                 self._pos = pos
                 self.step = step
                 self.log("")
-                self.log("━━ " + _s(STEP_TITLES[step]) + " ━━")   # i18n-ignore
+                self.log("━━ " + _s(step_title(step)) + " ━━")   # i18n-ignore
                 t0 = time.time()
                 try:
                     ok = getattr(self, f"_step_{step}")(ctx, **opts)
@@ -490,7 +496,7 @@ class TaskRunner:
             self.step = None
             progress.clear()
             self.log("")
-            done = join(", ", (_s(RESULT_TEXTS[r], step=_s(STEP_TITLES[s])) for s, r in self.results.items()))   # i18n-ignore
+            done = join(", ", (_s(RESULT_TEXTS[r], step=_s(step_title(s))) for s, r in self.results.items()))   # i18n-ignore
             self.log(_s("■ Done. {results}", results=done))
         finally:
             self.again = again
@@ -929,5 +935,6 @@ class TaskRunner:
         ctx["summary"]["deezer"] = {"mode": deezer_mode, **result}
         if result.get("set"):
             CACHE.invalidate()
-        left = result.get("away") and result.get("skipped") and not dry_run   # another try soon makes up for it
+        # another try soon makes up for it – not for a Deezer that has closed its interface (deezerapi.py)
+        left = result.get("away") and result.get("skipped") and not dry_run
         return not result.get("stopped") and not left

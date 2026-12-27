@@ -10,6 +10,7 @@
 //   values      t()/tn() with a literal params object that lacks a placeholder of the English or German text ({n} of
 //               tn() comes by itself)
 //   german      German text left in the code (string literal or markup) instead of English + t()
+//   swap        lib/without-deezer.js replaces a text nobody uses any more, or its new text needs a value the old one lacks
 //   shadow      a variable named t hides the translation function
 //   bare        visible text without t(): text in markup, in attributes such as label/hint/title/placeholder, and the
 //               texts of toast(), confirmDialog() and new Error() – it would stay English in every language
@@ -37,6 +38,8 @@ import { parse } from 'svelte/compiler'
 const ROOT = new URL('..', import.meta.url).pathname
 const SRC = join(ROOT, 'frontend/src')
 const LOCALES = join(SRC, 'locales')
+const SWAPS = 'frontend/src/lib/without-deezer.js'   // English text → the text instead of it once Deezer is gone
+const swapped = []
 
 const walkDir = (dir) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n)
@@ -171,6 +174,17 @@ for (const file of files) {
     }
   })
 
+  // the table of texts without Deezer: its values are texts like those in t(), its keys are texts used elsewhere
+  if (rel === SWAPS) walk(ast, (n) => {
+    if (n.type !== 'Property') return
+    const from = n.key.name ?? n.key.value, to = literal(n.value)
+    keys.add(n.key).add(n.value)
+    used.add(to)
+    swapped.push(from)
+    if (!(to in dict)) errors.push(`missing   ${rel}:${lineOf(n.value.start)} "${to}"`)
+    if ([...placeholders(to)].some((x) => ![...placeholders(from)].includes(x))) errors.push(`swap      ${rel}:${lineOf(n.start)} "${to.slice(0, 80)}" – a value the old text does not have`)
+  })
+
   // a variable called t hides the translation function in its scope (x.map((t) => t.name) …)
   if (/import\s*\{[^}]*\bt\b[^}]*\}\s*from\s*['"][^'"]*i18n/.test(source)) {
     const binds = (pat) => pat?.type === 'Identifier' ? pat.name === 't'
@@ -278,6 +292,7 @@ for (const file of files) {
 }
 
 if (!args.length) {
+  for (const k of swapped) if (!used.has(k)) errors.push(`swap      ${SWAPS} "${k.slice(0, 80)}" – no such text any more`)
   for (const k of Object.keys(dict)) if (!used.has(k)) warnings.push(`unused    "${k}" (${origin[k]})`)
   for (const [l, { d, from }] of Object.entries(langs)) {
     const missing = [...used].filter((k) => !(k in d))

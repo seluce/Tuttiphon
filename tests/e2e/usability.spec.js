@@ -109,6 +109,36 @@ test.describe('Settings', () => {
     await page.locator('main a[href="#/einstellungen"]').click()
     await expect(page.locator('nav.set-nav a[href="#/einstellungen/deezer"]')).toBeVisible()
   })
+
+  test('Deezer has closed its interface: the settings no longer name it, the home page says what happens to the stars', async ({ page }) => {
+    let closed = '03.01.2027 02:10'
+    await page.route('**/api/status', async (route) => {
+      const res = await route.fetch()
+      const status = await res.json()
+      // the server names the step itself (deezerapi.named)
+      const named = (steps) => steps.map((x) => (closed && x.id === 'deezer' ? { ...x, title: 'Sterne-Bewertung' } : x))
+      await route.fulfill({ response: res, json: { ...status, steps: named(status.steps), allSteps: named(status.allSteps), deezer: { ...status.deezer, closed } } })
+    })
+    const main = page.locator('main'), full = page.getByRole('button', { name: 'Alles neu prüfen' })
+    expect(await visit(page, '#/einstellungen/deezer')).toEqual([])
+    await expect(main.getByRole('heading', { name: 'Neue Songs bewerten' })).toBeVisible()
+    await expect(full).toHaveCount(0)
+    for (const section of ['deezer', 'intel', 'bibliothek', 'ablaeufe', 'benutzer', 'konto', 'sicherung', 'navidrome', 'start']) {
+      await page.evaluate((s) => { location.hash = `#/einstellungen/${s}` }, section)
+      await expect(main.locator('.card').first()).toBeVisible()
+      await expect(page.locator('body'), section).not.toContainText('Deezer')
+    }
+    await page.evaluate(() => { location.hash = '#/einstellungen/allgemein' })   // the version history there may name it
+    await expect(main.getByText('Lyrics, Musik verstehen, Sterne und was von selbst läuft')).toBeVisible()
+    await page.evaluate(() => { location.hash = '#/' })
+    const card = page.locator('.card', { has: page.getByRole('heading', { name: 'Sterne-Bewertung' }) })
+    if (await card.count()) await expect(card.getByText('Deezer antwortet seit 03.01.2027 02:10 nicht mehr.')).toBeVisible()
+    closed = null   // it is back
+    expect(await visit(page, '#/einstellungen/deezer')).toEqual([])
+    await page.reload()
+    await expect(full).toBeVisible()
+    await expect(main.getByRole('heading', { name: 'Wenn Deezer einen Song nicht kennt' })).toBeVisible()
+  })
 })
 
 test.describe('Child protection list', () => {

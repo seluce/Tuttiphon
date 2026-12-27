@@ -396,7 +396,7 @@ of Navidrome 0.64 (`persistence/criteria_sql.go`):
 | text | `contains`/`startsWith`/`endsWith` ignore upper and lower case of A–Z only, as SQLite's `LIKE` does (`rules.fold()`): “NOËL” does not contain “Noël”; `is` exact |
 | rating | missing = 0 |
 | `gt duration` | Navidrome stores seconds with decimals, the API returns them truncated – hence `v + 0.999 > value` |
-| date | `inTheLast`/`notInTheLast` compare the date (first 10 characters) with today − n days. As in Navidrome (timestamp > `'YYYY-MM-DD'`), the boundary day belongs to `inTheLast` (date ≥ boundary); `notInTheLast` matches songs without a date or with a date before the boundary |
+| date | `inTheLast`/`notInTheLast` compare the date (first 10 characters) with today − n days. As in Navidrome (timestamp > `'YYYY-MM-DD'`), the boundary day belongs to `inTheLast` (date ≥ boundary); the date counts as Navidrome writes it, in its own time zone (checked with 0.65 and 0.66); `notInTheLast` matches songs without a date or with a date before the boundary |
 | `filepath` | as in Navidrome, the real file path (`Library._load_paths()` → `library.real_paths()`, native `GET /api/song`); Subsonic only returns a path built from tags. If Navidrome cannot be reached for this, that built path serves as an approximation – for this loaded library |
 
 Supported fields: `artist`, `albumartist`, `genre`, `album`, `title`, `filepath`, `year`, `duration`, `rating`,

@@ -3,7 +3,7 @@ import datetime as dt
 import json
 import math
 
-from . import i18n, mixer, playlists, rules, scenes
+from . import deezerapi, i18n, mixer, playlists, rules, scenes
 from .i18n import N_, _, _n, _s
 from .rules import ALL, BuildContext, join_and
 
@@ -845,13 +845,13 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
     missing = [u for u, ok in users_ok.items() if not ok]
     if missing:
         item("cred", "warn", _("Passwords missing"),
-             _("Without a password for {users}, Deezer cannot set stars and the preview is only approximate.",
+             _(deezerapi.named(N_("Without a password for {users}, Deezer cannot set stars and the preview is only approximate.")),   # i18n-ignore
                users=", ".join(missing)),
              [{"label": _("Enter"), "do": "settings"}])
     new = (deezer_stats or {}).get("new")
     if new:
         item(f"deezer-{new}", "info", _n(new, "{n} new song without a rating", "{n} new songs without a rating"),
-             _("Deezer can rate them in a few seconds."),
+             _(deezerapi.named(N_("Deezer can rate them in a few seconds."))),   # i18n-ignore
              [{"label": _("Rate now"), "do": "task", "steps": ["deezer"]}])
     for h in handmade_list:
         item(f"hand|{h['file']}", "info", _("Handmade playlist “{name}”", name=h["name"]),

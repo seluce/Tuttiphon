@@ -3,6 +3,7 @@
   overwritten is set in Settings → Deezer stars. todo: "To review" is on the page – it offers "Rate now" itself.
 -->
 <script>
+  import DeezerClosed from '../../components/DeezerClosed.svelte'
   import Icon from '../../components/Icon.svelte'
   import { S, runTask } from '../../lib/state.svelte.js'
   import { confirmDialog } from '../../lib/overlay.svelte.js'
@@ -43,14 +44,17 @@
   <p class="muted small my-3">
     {d.lastRun ? t('Last run: {when}', { when: serverDate(d.lastRun) }) : ''}{d.lastFull ? t(' · last full check {when}', { when: serverDate(d.lastFull) }) : ''}
   </p>
+  <DeezerClosed />
   <div class="btns">
     {#if !rateInTodo}
       <!-- highlighted only while songs are waiting – with nothing to do, no button pushes itself forward -->
       <button class={['btn sm', d.new && 'primary']} disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'new' })}>{t('Rate new songs')}</button>
     {/if}
     <button class="btn sm" disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'missing' })}>{t('Retry songs not found')}</button>
-    <button class="btn sm" disabled={S.running} onclick={fullCheck}>
-      {full ? t('Continue full check · {done}/{total}', { done: fmt(full.done), total: fmt(full.total) }) : t('Check everything again')}
-    </button>
+    {#if !S.status?.deezer?.closed}
+      <button class="btn sm" disabled={S.running} onclick={fullCheck}>
+        {full ? t('Continue full check · {done}/{total}', { done: fmt(full.done), total: fmt(full.total) }) : t('Check everything again')}
+      </button>
+    {/if}
   </div>
 </div>

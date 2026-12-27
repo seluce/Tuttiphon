@@ -192,6 +192,9 @@ export const STEPS = translated(() => [{ title: t('…') }])   // at module leve
   new playlist) – not `$state({ a: t('…') })`. Store data in `$state` (e.g. `null`) and translate where it is shown
   (`{name ?? t('automatic')}`). A deliberate exception needs `// i18n-ignore static` on the line; a plain
   `i18n-ignore` skips only the german, bare, shadow and dynamic checks.
+- A text that names Deezer also needs one without it in `lib/without-deezer.js` (shown once Deezer has closed its public
+  interface), translated in `locales/<lang>/without-deezer.js` – unless its button or switch is left out then.
+  `tests/js/without-deezer.test.js` finds what is missing.
 - Whole sentences with placeholders, never sentences glued together from translated pieces (word order differs).
   `{@html t('… <b>…</b> …')}` only for fixed texts without values from data.
 - Data stays as it is: values stored in the configuration or sent to the server (ids, mood keys, group names

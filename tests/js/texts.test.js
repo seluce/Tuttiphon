@@ -116,3 +116,13 @@ test('German texts quote the buttons and titles of the interface as they are', a
     .filter((q) => label[q] && !other.includes(q) && !plain(x).toLowerCase().includes(plain(label[q]).toLowerCase())).map((q) => `${file}: “${label[q]}” in ${x}`))
   assert.deepEqual(found, [])
 })
+
+test('without Deezer: the texts that take its place stay when the language changes', async () => {
+  const shown = () => i18n.t('Deezer stars') + ' · ' + i18n.tn(2, 'Deezer: {found} found, {n} star set', 'Deezer: {found} found, {n} stars set', { found: 3 })
+  i18n.withoutDeezer(true)
+  const closed = await inAll(shown)
+  i18n.withoutDeezer(false)
+  assert.equal(closed.de, 'Sterne · Sterne: 3 Songs gefunden, 2 gesetzt')
+  for (const [l, text] of Object.entries(closed)) assert.doesNotMatch(text, /Deezer/, l)
+  for (const [l, text] of Object.entries(await inAll(shown))) assert.match(text, /Deezer.*Deezer/, l)
+})

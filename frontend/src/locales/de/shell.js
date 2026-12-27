@@ -207,6 +207,7 @@ export default {
   'New in your library': 'Neu in eurer Bibliothek',
   'Recently added albums': 'Zuletzt hinzugekommene Alben',
   'All active playlists as a carousel': 'Alle aktiven Playlists als Karussell',
+  'Deezer': 'Deezer',
   'Deezer & library': 'Deezer & Bibliothek',
   'State of the ratings, file formats': 'Stand der Bewertungen, Dateiformate',
   'History': 'Verlauf',

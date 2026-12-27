@@ -7,7 +7,10 @@
 // It can change while the page runs (Settings → General): the language is reactive state, so every text a template
 // shows through t() follows at once – no reload. Texts computed outside the template therefore have to follow too:
 // in a component with $derived, at module level with translated() (rules: frontend/README.md, “Texts and languages”).
+// The same goes for the texts without Deezer: withoutDeezer() swaps them for all pages at once.
 // A dictionary is loaded only for its language (own file; the first one by top-level await before anything renders).
+import { WITHOUT_DEEZER } from './without-deezer.js'
+
 const DICTS = {
   de: () => import('../locales/de/index.js'),
   fr: () => import('../locales/fr/index.js'),
@@ -57,10 +60,21 @@ const localeOf = (l) => LOCALES[l]
   ?? (typeof navigator !== 'undefined' && /^en-/i.test(navigator.language || '') ? navigator.language : 'en-US')
 const dictOf = async (l) => (DICTS[l] ? (await DICTS[l]()).default : {})
 
+// Deezer has closed its interface: remembered, so a page that is just opening has the right texts before the server answers
+const CLOSED = 'tuttiphon-without-deezer'
+const closedBefore = () => {
+  try {
+    return localStorage.getItem(CLOSED) === '1'
+  } catch {
+    return false
+  }
+}
+
 const first = resolve(choice())
 const firstDict = await dictOf(first)
 // replaced as a whole on a change (raw: the dictionary itself is never proxied)
-let cur = $state.raw({ lang: first, locale: localeOf(first), dict: firstDict })
+// instead: English texts that others take the place of (without-deezer.js), or null
+let cur = $state.raw({ lang: first, locale: localeOf(first), dict: firstDict, instead: closedBefore() ? WITHOUT_DEEZER : null })
 if (typeof document !== 'undefined') document.documentElement.lang = first
 
 /** Current language (a key of LANGUAGES) – reactive. */
@@ -92,15 +106,26 @@ export async function setLanguage(value) {
     localStorage.setItem(STORE, value)
   } catch { /* private mode: applies to this page only */ }
   if (next === cur.lang) return false
-  cur = { lang: next, locale: localeOf(next), dict }
+  cur = { ...cur, lang: next, locale: localeOf(next), dict }
   document.documentElement.lang = next
   return true
+}
+
+/** Has Deezer closed its interface (S.status.deezer.closed)? Then the texts no longer name it – and do again once it is back. */
+export function withoutDeezer(closed) {
+  if (closed === !!cur.instead) return
+  try {
+    if (closed) localStorage.setItem(CLOSED, '1')
+    else localStorage.removeItem(CLOSED)
+  } catch { /* private mode: known again with the next answer of the server */ }
+  cur = { ...cur, instead: closed ? WITHOUT_DEEZER : null }
 }
 
 const fill = (s, params) => (params ? s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? params[k] : m)) : s)
 
 /** The entry of a text in the current language – of an entry with several forms the one for `form`. */
-function entry(text, form = 'other') {
+function entry(english, form = 'other') {
+  const text = cur.instead?.[english] ?? english
   const v = cur.dict[text]
   if (v == null) return text
   return typeof v === 'object' ? (v[form] ?? v.other ?? v.many ?? Object.values(v)[0] ?? text) : v
@@ -130,7 +155,7 @@ export function tn(n, one, other, params) {
 
 /**
  * A module-level object or array with texts, e.g. `export const LABEL = translated(() => ({ a: t('A') }))`.
- * Used exactly like the value itself (LABEL.a, LIST.map …); it is built again when the language changes, and
+ * Used exactly like the value itself (LABEL.a, LIST.map …); it is built again when the language (or withoutDeezer()) changes, and
  * templates reading it follow the change.
  * Read-only: copy it with [...X] / {...X} before storing it in $state or passing it to structuredClone().
  */
@@ -138,7 +163,7 @@ export function translated(build) {
   let at = cur
   let value = build()
   const now = () => {
-    if (at !== cur) {   // reading cur makes templates and $derived depend on the language
+    if (at !== cur) {   // reading cur makes templates and $derived depend on it
       at = cur
       value = build()
     }

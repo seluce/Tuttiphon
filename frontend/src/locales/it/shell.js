@@ -369,6 +369,8 @@ export default {
     'Album aggiunti di recente',
   'All active playlists as a carousel':
     'Tutte le playlist attive in un carosello',
+  'Deezer':
+    'Deezer',
   'Deezer & library':
     'Deezer e libreria',
   'State of the ratings, file formats':

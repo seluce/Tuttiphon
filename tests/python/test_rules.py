@@ -251,6 +251,15 @@ class TestLibraryOperators(unittest.TestCase):
             self.assertEqual(inside | outside, {"grenze"}, field)
             self.assertEqual(inside & outside, set(), field)
 
+    def test_the_date_counts_as_navidrome_writes_it(self):
+        """Navidrome counts from midnight in its own time zone and names the times in it – never converted to another one."""
+        day = dt.date.today() - dt.timedelta(days=30)
+        for zone in ("Z", "+01:00", "-08:00"):
+            lib = Library([song("in", played=f"{day}T00:01:00{zone}"),
+                           song("out", played=f"{day - dt.timedelta(days=1)}T23:59:00{zone}")])
+            self.assertEqual(ids_of(lib, {"inTheLast": {"lastplayed": 30}}), {"in"}, zone)
+            self.assertEqual(ids_of(lib, {"notInTheLast": {"lastplayed": 30}}), {"out"}, zone)
+
 
 # --------------------------------------------------------------------------- Library against the reference
 

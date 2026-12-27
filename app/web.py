@@ -17,7 +17,7 @@ from pathlib import Path
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, images, playlists, rules, scenes, stats, suggest
+from . import audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, deezerapi, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
 from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, locked_files, pass_key, paths,
@@ -26,7 +26,7 @@ from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_M
 from .library import CACHE
 from .navidrome import NativeApi, Navidrome, NavidromeError, account_session, answering, ask_again
 from .rules import ALL, BuildContext
-from .tasks import PIPELINE, STEP_TITLES, TaskRunner, admin_client, history, pipeline
+from .tasks import PIPELINE, TaskRunner, admin_client, history, pipeline, step_title
 
 RUNNER = TaskRunner()
 _memo = OrderedDict()
@@ -413,8 +413,8 @@ def _status_full():
             "locked": sorted(k for k in environment() if EDITABLE_ENV.match(k)),
         },
         "deezer": deezer.stats(),
-        "steps": [{"id": s, "title": _(STEP_TITLES[s])} for s in pipeline(cfg)],   # i18n-ignore
-        "allSteps": [{"id": s, "title": _(STEP_TITLES[s])} for s in PIPELINE],   # i18n-ignore
+        "steps": [{"id": s, "title": _(step_title(s))} for s in pipeline(cfg)],   # i18n-ignore
+        "allSteps": [{"id": s, "title": _(step_title(s))} for s in PIPELINE],   # i18n-ignore
         "daily": _daily_state(),
         "watch": {k: v for k, v in watch.state().items() if k != "todo"},
         "paths": paths_info(cfg),
@@ -3167,7 +3167,7 @@ def _night_analysis():
         return
     try:
         steps = (["cover"] if covers else []) + (["deezer"] if refresh else []) + (["analyse"] if analyse else [])
-        name = (_s("Sound analysis (at night)") if analyse else _s("Refresh Deezer (at night)") if refresh
+        name = (_s("Sound analysis (at night)") if analyse else _s(deezerapi.named(N_("Refresh Deezer (at night)"))) if refresh   # i18n-ignore
                 else _s("Missing covers (at night)"))
         RUNNER.start(steps, name=name, night_until=until.timestamp(), night_end=window.isoformat(), deezer_mode="refresh")
     except RuntimeError:

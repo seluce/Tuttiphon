@@ -117,6 +117,10 @@ def reset_caches():
     sta = sys.modules.get("app.stats")
     if sta is not None:   # no password was refused
         sta._refusals.clear()
+    dzi = sys.modules.get("app.deezerapi")
+    if dzi is not None:   # Deezer has always answered
+        dzi.STATE_FILE.unlink(missing_ok=True)
+        dzi._last.update(at=None, closed=False)
     ops = sys.modules.get("app.opus")
     if ops is not None:   # nothing has just been converted
         ops.RECENT.clear()

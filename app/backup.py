@@ -191,6 +191,7 @@ def prune(cfg=None):
             (folder(cfg) / old["name"]).unlink()
         except OSError:
             pass
+        _items["key"] = None   # the time of the folder may not have moved on since the list was read
 
 
 def path_of(name, cfg=None):

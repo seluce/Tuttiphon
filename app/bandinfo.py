@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 
-from . import lastfm, outage, progress
+from . import deezerapi, lastfm, outage, progress
 from .config import STATE_DIR, load_env, load_to_write, read_text, write_atomic
 from .i18n import _s, _sn
 from .version import VERSION
@@ -307,14 +307,18 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
     arts = data["artists"]
     now = time.time()
     want = [s for s in SOURCES if s in use]
+    shut = {"deezer"} if "deezer" in want and deezerapi.gone() else set()   # its interface is closed: what it delivered stays
+    ask = set(want) - shut
 
     def due(name):
         a = arts.get(name)
-        return everything or not a or now - a.get("t", 0) > TTL or not set(want) <= set(a.get("src") or [])
+        return everything or not a or now - a.get("t", 0) > TTL or not ask <= set(a.get("src") or [])
 
     # bands nothing is known about yet first – with a source gone for days the others would never get their turn
     todo = sorted((n for n in names if due(n)), key=lambda n: bool((arts.get(n) or {}).get("src")))
-    if not want:
+    if shut:
+        log(deezerapi.note())
+    if not ask:
         return {"artists": 0, "later": 0}
     deadline = now + budget * 60 if budget else None
     if budget:
@@ -326,7 +330,7 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
         return {"artists": 0, "later": 0}
     if ids is None:
         ids = navidrome_ids() if "listenbrainz" in want else {}
-    fails, off = Counter(), set()
+    fails, off = Counter(), set(shut)
     done = later = 0
     error = None   # why the results could not be saved
     progress.part("bands", len(todo), until=deadline)
@@ -358,6 +362,8 @@ def refresh(names, use, log=print, stop=None, budget=None, everything=False, ids
                             again = _dz_find(name)
                             if again and again != dz:
                                 dz, sim = again, _dz_similar(again)
+                        if not sim and deezerapi.closed(fresh=0 if old.get("deezer") else deezerapi.FRESH):
+                            raise BandError("Deezer")   # nothing for anything is no answer
                         entry.update(dz=dz or 0, deezer=sim)
                     entry["src"].append(src)
                     fails[src] = 0

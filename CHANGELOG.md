@@ -5,6 +5,19 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
+## 2.7.1
+
+- **Ready for Deezer closing its public interface:** Deezer is reviewing the access to it, and other projects expect the
+  end as early as January 2027. Tuttiphon notices it by itself with a control question. All stars, similar bands and
+  covers from Deezer stay, ListenBrainz rates new songs, the search for missing covers goes on with the Cover Art
+  Archive, and no night reports a failure because of it. Before, empty answers for everything would have cost songs
+  their stars.
+- **Without Deezer, nothing is called Deezer any more:** pages, steps, settings and help then speak of “Stars” by
+  themselves, and switches that only work with Deezer disappear. The card on the home page says since when. Should
+  Deezer answer again, everything is as before.
+- **Checked with Navidrome 0.66:** the plugin, the rules of the playlists and their order work as before.
+- The list of backups no longer shows old ones that have just been cleaned up.
+
 ## 2.7.0
 
 - Mostly corrections: everything was checked from end to end – what runs at night, what several people do at once, and

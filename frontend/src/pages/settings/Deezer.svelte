@@ -1,5 +1,6 @@
 <!-- Settings → Deezer stars: levels rank → stars with distribution, ListenBrainz as the second source, who gets stars,
-     behavior in the full run. -->
+     behavior in the full run. Once Deezer has closed its interface, the page is called “Stars”: the texts change by
+     themselves (lib/without-deezer.js), and what only works with Deezer is left out. -->
 <script>
   import Icon from '../../components/Icon.svelte'
   import Seg from '../../components/Seg.svelte'
@@ -20,6 +21,7 @@
   S.config.settings.deezer ??= {}
   const dz = S.config.settings.deezer
   dz.thresholds ??= [...DEFAULTS]
+  const closed = $derived(!!S.status?.deezer?.closed)   // Deezer’s interface – what came from it stays
 
   let hist = $state.raw(null)
   let error = $state('')
@@ -152,9 +154,9 @@
   <div class="btns">
     <button class="btn sm" disabled={S.running} onclick={() => startTask(['deezer'], { deezer_mode: 'new' })}>{t('Rate new ones now')}</button>
     <button class="btn sm" disabled={S.running} onclick={() => startTask(['deezer'], { deezer_mode: 'missing' })}>{t('Retry not found')}</button>
-    <button class="btn sm" disabled={S.running} onclick={full}>{t('Check everything again')}</button>
+    {#if !closed}<button class="btn sm" disabled={S.running} onclick={full}>{t('Check everything again')}</button>{/if}
   </div>
-  {#if !dz.overwriteManual}
+  {#if !dz.overwriteManual && !closed}
     <div class="grid gap-1">
       <Switch bind:checked={overwrite} label={t('also overwrite stars given by hand')} />
       <div class={['hint flex gap-1.5 items-start', overwrite && 'text-warn']}>
@@ -163,12 +165,14 @@
       </div>
     </div>
   {/if}
-  <details class="fold">   <!-- technical: rarely changed -->
-    <summary><Icon name="sliders" size={16} />{t('Advanced')}</summary>
-    <div class="in">
-      <Row label={t('Requests per second')} hint={t('Deezer allows at most 10. Fewer = slower, but gentler.')}>
-        <NumInput obj={dz} key="rate" min={1} max={10} placeholder="9" width={90} />
-      </Row>
-    </div>
-  </details>
+  {#if !closed}
+    <details class="fold">   <!-- technical: rarely changed -->
+      <summary><Icon name="sliders" size={16} />{t('Advanced')}</summary>
+      <div class="in">
+        <Row label={t('Requests per second')} hint={t('Deezer allows at most 10. Fewer = slower, but gentler.')}>
+          <NumInput obj={dz} key="rate" min={1} max={10} placeholder="9" width={90} />
+        </Row>
+      </div>
+    </details>
+  {/if}
 </Card>

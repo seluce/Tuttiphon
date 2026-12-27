@@ -13,7 +13,7 @@ import urllib.error
 import urllib.parse
 from unittest import mock
 
-from app import config, deezer, i18n, library, stats, watch
+from app import config, deezer, deezerapi, i18n, library, stats, watch
 from app.navidrome import NavidromeError
 from app.rules import Library
 from app.tasks import TaskRunner
@@ -45,6 +45,7 @@ class Services:
 
     def __init__(self):
         self.search, self.isrc, self.isrcs, self.listeners = {}, NO_DATA, [], []   # search: song -> rank
+        self.control = {"data": [{"rank": 900000}]}   # the control question of deezerapi.py
         self.asked = []   # (service, what)
 
     def __call__(self, req, timeout=None):
@@ -57,6 +58,8 @@ class Services:
             service, got = "lb", self.listeners
         elif parts.path.startswith("/track/isrc:"):
             service, got = "isrc", self.isrc
+        elif url == deezerapi.CONTROL:
+            service, got = "control", self.search if isinstance(self.search, Exception) or callable(self.search) else self.control
         else:
             what = dict(urllib.parse.parse_qsl(parts.query))["q"].split('track:"')[-1].strip('"').removeprefix("Band ")
             service, got = "search", self.search
@@ -82,6 +85,8 @@ class StarsCase(unittest.TestCase):
     def setUp(self):
         deezer.STATE_FILE.unlink(missing_ok=True)
         self.addCleanup(deezer.STATE_FILE.unlink, missing_ok=True)
+        env.reset_caches()
+        self.addCleanup(env.reset_caches)
         self.services = Services()
         self.stars = {u: {} for u in self.ACCOUNTS}         # as Navidrome has them
         self.hidden = {}                                    # account -> songs in libraries it does not have

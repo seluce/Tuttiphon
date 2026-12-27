@@ -101,7 +101,7 @@ export class Server {
 export const gone = () => { throw new TypeError('Failed to fetch') }
 
 let count = 0
-/** A page that was just opened: { state, overlay, account } (the modules), with the configuration loaded.
+/** A page that was just opened: { state, overlay, account } (the modules; lib(name): another one of this page), with the configuration loaded.
  *  location.reloads: how often it loaded itself again. */
 export async function openPage(server) {
   mock.timers.reset()
@@ -120,7 +120,7 @@ export async function openPage(server) {
   state.S.me = { user: 'niklas', role: 'admin', own: null }
   await state.loadConfig()
   server.asked()
-  return { state, overlay, account }
+  return { state, overlay, account, lib: (name) => import(LIB + name + page) }
 }
 /** The page is hidden (another tab, phone locked) or visible again. */
 export function hide(hidden) {

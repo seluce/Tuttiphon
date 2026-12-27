@@ -7,7 +7,8 @@
 * Source: Cover Art Archive via the album's MusicBrainz ID (the same source as Lidarr), otherwise Deezer.
 * Saved as cover.jpg (or cover.png) next to the music, with the permissions and the owner from the Opus settings;
   existing images are never overwritten. Navidrome reads the cover at the next scan.
-* Covers not found are only tried again after 30 days (state/covers.json).
+* Covers not found are only tried again after 30 days (state/covers.json) – also those the Cover Art Archive does not
+  have once Deezer has closed its interface (deezerapi.py).
 """
 import datetime as dt
 import http.client
@@ -22,7 +23,7 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict
 
-from . import progress
+from . import deezerapi, progress
 from .config import STATE_DIR, load_to_write, read_text, write_atomic
 from .i18n import _s, _sn
 
@@ -148,10 +149,13 @@ def find(album):
     """-> (image, extension, source) or None. NoAnswer if a service could not be asked and the other has none."""
     away = None
     for source in (from_caa, from_deezer):
+        if source is from_deezer and deezerapi.gone():
+            continue
         try:
             got = source(album)
         except NoAnswer as e:
-            away = away or e
+            if source is not from_deezer or not deezerapi.closed():
+                away = away or e
             continue
         if got:
             return got

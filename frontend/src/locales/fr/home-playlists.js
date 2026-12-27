@@ -62,7 +62,8 @@ export default {
     'Vos goûts',
   'In “My profile” you set your favorite worlds, favorite bands and dislikes. The suggestions are based on them.':
     'Dans « Mon profil », vous définissez vos univers favoris, vos groupes favoris et ce que vous n’aimez pas. Les suggestions s’appuient dessus.',
-  'Listen in your music app': 'Écouter dans votre appli de musique',
+  'Listen in your music app':
+    'Écouter dans votre appli de musique',
   'New playlists go to Navidrome automatically. They show up in your music app after the next sync.':
     'Les nouvelles playlists vont automatiquement dans Navidrome. Elles apparaissent dans votre appli de musique après la prochaine synchronisation.',
   'Who sees what':
@@ -139,6 +140,10 @@ export default {
     'Démarrer',
   'Deezer rating':
     'Notation Deezer',
+  'Deezer has not answered since {when}. All stars stay, new songs are rated by ListenBrainz.':
+    'Deezer ne répond plus depuis le {when}. Toutes les étoiles restent, ListenBrainz note les nouveaux titres.',
+  'Deezer has not answered since {when}. All stars stay, new songs get none.':
+    'Deezer ne répond plus depuis le {when}. Toutes les étoiles restent, les nouveaux titres n’en reçoivent pas.',
   '{n} new': { one: '{n} nouveau', other: '{n} nouveaux' },
   'up to date':
     'à jour',
@@ -298,7 +303,8 @@ export default {
     'Mettre à la corbeille',
   'Change cover':
     'Changer la pochette',
-  'back in the music apps from {date}': 'de retour dans les applis de musique à partir du {date}',
+  'back in the music apps from {date}':
+    'de retour dans les applis de musique à partir du {date}',
   'from {n} matching':
     'parmi {n} adaptés',
   '{n} matching song':
@@ -489,20 +495,24 @@ export default {
     '{n} idées de plus',
   'One whole album, in album order – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
     'Un album entier, dans l’ordre de l’album – lundi prochain, il y en a un nouveau. D’ici là, la liste reste la même – idéal hors ligne dans l’appli de musique.',
-  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.': 'Des titres de groupes différents qui vont ensemble, dans l’ordre d’un album – lundi prochain, il y en a une nouvelle. D’ici là, la liste reste la même – idéal hors ligne dans l’appli de musique.',
+  'Songs of different bands that belong together, in the order of an album – next Monday there is a new one. Until then the list stays the same – good for offline in the music app.':
+    'Des titres de groupes différents qui vont ensemble, dans l’ordre d’un album – lundi prochain, il y en a une nouvelle. D’ici là, la liste reste la même – idéal hors ligne dans l’appli de musique.',
   'one whole album a week, from {n} never played':
     'un album entier par semaine, parmi {n} jamais écoutés',
-  '12 songs a week, around one of {n} liked songs': '12 titres par semaine, autour d’un titre parmi {n} appréciés',
+  '12 songs a week, around one of {n} liked songs':
+    '12 titres par semaine, autour d’un titre parmi {n} appréciés',
   'from {n} album never played':
     'parmi {n} album jamais écouté',
   'from {n} albums never played':
     'parmi {n} albums jamais écoutés',
   'Album of the week · new every Monday':
     'Album de la semaine · renouvelé chaque lundi',
-  'Mixtape of the week · new every Monday': 'Mixtape de la semaine · renouvelée chaque lundi',
+  'Mixtape of the week · new every Monday':
+    'Mixtape de la semaine · renouvelée chaque lundi',
   'This week’s album':
     'L’album de la semaine',
-  'This week’s mixtape': 'La mixtape de la semaine',
+  'This week’s mixtape':
+    'La mixtape de la semaine',
   'Today’s episodes':
     'Les épisodes du jour',
   'The next episode of every series, the one heard last first – tomorrow morning it moves on to what was heard today.':
