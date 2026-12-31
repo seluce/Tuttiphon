@@ -15,7 +15,8 @@
 
   function setPattern(e) {
     const el = e.currentTarget
-    if (el.value.includes('{')) { s.namePattern = el.value; changed() } else el.value = s.namePattern
+    // nothing but {welt} and {stil} in braces – the server refuses everything else
+    if (/^[^{}]*(\{(welt|stil)\}[^{}]*)+$/.test(el.value)) { s.namePattern = el.value; changed() } else el.value = s.namePattern
   }
 </script>
 

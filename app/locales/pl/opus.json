@@ -45,5 +45,10 @@
  "keep": "zachowaj",
  "delete": "usuń",
  "{n} file(s) to convert ({formats} → {format} {rate} kbit/s, original: {original}).": "Pliki do konwersji: {n} ({formats} → {format} {rate} kbit/s, oryginał: {original}).",
- "Done: {ok} converted, {failed} errors.": "Gotowe: skonwertowano: {ok}, błędy: {failed}."
+ "Done: {ok} converted, {failed} errors.": "Gotowe: skonwertowano: {ok}, błędy: {failed}.",
+ "{n} album in one file with a .cue sheet stays as it is: the sheet names the original.": "{n} album w jednym pliku z plikiem .cue pozostaje bez zmian: plik .cue wskazuje na oryginał.",
+ "{n} albums in one file with a .cue sheet stay as they are: the sheet names the original.": {
+  "few": "{n} albumy w jednym pliku z plikiem .cue pozostają bez zmian: plik .cue wskazuje na oryginał.",
+  "many": "{n} albumów w jednym pliku z plikiem .cue pozostaje bez zmian: plik .cue wskazuje na oryginał."
+ }
 }

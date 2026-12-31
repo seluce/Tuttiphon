@@ -128,7 +128,7 @@ Tuttiphon sync name, owner and visibility.
 | Warm-up watcher | at startup | every 30 s (`WARM_EVERY`) | `warm_loop()`: prepares again as soon as what the remembered results depend on changed (`_base_stamp()`: modification time of `config.json`, load time of the song list, the day, what the accounts rated and played – `stats.revision()`), the song list was thrown away or a damaged lyrics index was set aside (`liedtext.damaged()`) – after a run (also the auto-apply), a refresh of the song list, at midnight, a change by the server itself. Not during a run (once after it); after the song list could not be loaded it waits 5 minutes (`WARM_RETRY`). So the first page – and the plugin's first question after the night run – need not wait | `TUTTIPHON_NO_SCHEDULER=1` |
 | Open browser | 0.8 s after startup | once | `webbrowser.open()` | `--no-browser` |
 | Recap start | at startup | once | record the counter state per account (`rueckblick.snapshot_all()`) | `TUTTIPHON_NO_SCHEDULER=1` |
-| Scheduler | at startup | every 60 s, first pass after 60 s | instance registration, tidy-up, freeing memory, recap, backup, stars for new accounts, folder watch, night analysis, daily refresh, silent failures (see below) | `TUTTIPHON_NO_SCHEDULER=1` |
+| Scheduler | at startup | every 60 s, first pass after 60 s | instance registration, tidy-up, freeing memory, recap, backup, stars for new accounts, folder watch, daily refresh, night analysis, silent failures (see below) | `TUTTIPHON_NO_SCHEDULER=1` |
 | Auto-apply | 8 s after a save of the configuration or a takeover; every further change restarts the wait | once per scheduling | starts the run “Applied automatically” (`playlists` + `scan`) if something is pending or the last one failed – if a pausable run is already in progress, it pauses that run briefly | setting `autoApply` |
 | Run | when a run starts (interface, scheduler, folder watch, auto-apply), after `TaskRunner.start()` has acquired the lock against other instances | until the run is finished | `TaskRunner._run()` executes the steps one after another | Cancel in the interface |
 | Continuation | at the end of a run that `pause_for()` paused | until the queued runs have started and finished | `TaskRunner._continue()`: waits for the run thread to end, first starts the apply run, then the rest of the paused run (“… (continued)”); if a start fails, up to 180 attempts 10 s apart | – |
@@ -170,28 +170,29 @@ In every pass the scheduler does the following, in order:
    the 8 used last after 30 minutes (statistics, mixes from a person's view; around 15 MB per account) – in every instance – and then returns the memory
    to the system (`library.release_memory()`).
 4. **Container priority:** if Tuttiphon runs on the PC and a Docker instance is active (registration younger than 180 s),
-   the pass ends here. Recap, backup, stars for new accounts, folder watch, night analysis, daily refresh and silent failures are then
+   the pass ends here. Recap, backup, stars for new accounts, folder watch, daily refresh, night analysis and silent failures are then
    handled by the container. For this, both must see the same shared folder – normally the playlist folder on the
    NAS share, even with separate data folders ([Operations](08-operations.md#multiple-instances)).
 5. **Recap:** once a day from the time `dailyAt` on, record the counter state per account. Which day is already
    done is kept only in memory; after a restart the state is therefore recorded once more.
-6. **Backup:** `_backup_daily()` – from `dailyAt` on, once a day, if turned on and there is none for today yet
-   ([Operations](08-operations.md#built-in-backup-appbackuppy)).
+6. **Backup:** `_backup_daily()` – from `dailyAt` on, once a day, if turned on and there is none for today yet; one that
+   was missed is made up for ([Operations](08-operations.md#built-in-backup-appbackuppy)).
 7. **Stars for new accounts, folder watch:** `_stars_now()` – only if an account that gets stars had to wait for a run:
    starts the run “Stars for a new account”, or schedules the auto-apply if the playlists still have to follow the stars
    ([Maintenance](05-maintenance.md#accounts-for-the-stars)). Then `watch.check()` – only if turned on, every
    `watch.interval` minutes ([Maintenance](05-maintenance.md#folder-watch)).
-8. **Night analysis:** `_night_analysis()` – in the time window `analysis.night` (default 01:00–05:00), once per night
-   a run with what is due of `cover`, `deezer` (refresh) and `analyse`, in which sound analysis and AI may work until the
-   end of the window; after a restart during the night only with the steps that were not over yet
-   ([Maintenance](05-maintenance.md#night-analysis)).
-9. **Daily refresh:** `dailyMode` = `playlists` (steps `playlists` + `scan`), `alles` (the steps of
-   “Update everything”) or `aus` (off). It starts from `dailyAt` on (default 05:30) if no run is in progress and
-   `state/daily.json` doesn't already carry today's date. Only once the run has really started does it write the
+8. **Daily refresh:** `dailyMode` = `playlists` (steps `playlists` + `scan`), `alles` (the steps of
+   “Update everything”, always with these two) or `aus` (off). It comes before the night analysis, or that would start first
+   when both are due. It starts from `dailyAt` on (default 05:30) if no run is in progress and
+   `state/daily.json` doesn't already carry today's date; yesterday's, if it was missed, is made up for. Only once the run has really started does it write the
    date there; if another instance is working right now, it tries again in the next pass. If the server wasn't running
    at that time, the first pass after startup catches up on the refresh. If a step ends with `fehler` (error)
    (e.g. Navidrome currently unreachable) or was interrupted by a restart, it starts again – `alles` from that step
    on –, up to 10 attempts a day ([Maintenance](05-maintenance.md#daily-refresh)).
+9. **Night analysis:** `_night_analysis()` – in the time window `analysis.night` (default 01:00–05:00), once per night
+   a run with what is due of `cover`, `deezer` (refresh) and `analyse`, in which sound analysis and AI may work until the
+   end of the window; after a restart during the night only with the steps that were not over yet
+   ([Maintenance](05-maintenance.md#night-analysis)).
 10. **Silent failures:** `_look_for_trouble()` – every 10 minutes: what stopped working without a run failing, and on
     Sundays what is new under “To review” ([Operations](08-operations.md#silent-failures)).
 
@@ -432,7 +433,7 @@ non-empty value; an empty variable (e.g. `NAV_ADMIN_PASS: ""` in `docker-compose
 | `LASTFM_API_KEY` | key for Last.fm | yes |
 | `NTFY_TOKEN` | access token for the ntfy server, if it asks for one | yes |
 | `TUTTIPHON_HOSTS` | additional allowed host names, comma-separated (only effective without a password) | no, only `.env` or environment |
-| `TUTTIPHON_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-For`/`X-Forwarded-Proto` count, addresses or networks, comma-separated (e.g. `172.16.0.0/12`): the sign-in lockout then counts each person's own address, sign-ins via https get the `Secure` cookie ([Security](07-security.md#behind-a-reverse-proxy)) | no, only `.env` or environment |
+| `TUTTIPHON_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-For`/`X-Forwarded-Proto` count, addresses or networks, comma-separated (e.g. `192.168.1.10`): the sign-in lockout then counts each person's own address, sign-ins via https get the `Secure` cookie ([Security](07-security.md#behind-a-reverse-proxy)) | no, only `.env` or environment |
 
 Whatever is set with a value in the environment takes precedence. Of the keys the interface may set
 (`config.EDITABLE_ENV`: the “yes” rows above), the interface receives those set in the environment in

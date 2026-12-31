@@ -317,6 +317,10 @@ export default {
     'Actualisation quotidienne',
   'What happens every day':
     'Ce qui se passe chaque jour',
+  'Mixes are then no longer renewed and seasons do not switch – until the playlists are applied or “Update everything” runs.':
+    'Les mix ne sont alors plus renouvelés et les saisons ne changent pas – jusqu’à ce que les playlists soient appliquées ou que « Tout mettre à jour » s’exécute.',
+  'The daily backup starts at this time.':
+    'La sauvegarde quotidienne démarre à cette heure.',
   '“Playlists” rebuilds mixes that are due and switches seasons. “Everything” also runs the steps above.':
     '« Playlists » reconstruit les mix arrivés à échéance et change de saison. « Tout » exécute aussi les étapes ci-dessus.',
   'Time':

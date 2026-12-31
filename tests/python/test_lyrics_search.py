@@ -4,6 +4,7 @@ from tests.python import env  # noqa: F401  (before app.*)
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import threading
@@ -77,6 +78,42 @@ class SearchTest(unittest.TestCase):
 
     def state(self):
         return json.loads(lyrics.STATE_FILE.read_text())
+
+    # ---- a music folder that is read-only (mounted that way, or without the permission)
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes everywhere")
+    def test_nothing_is_searched_that_cannot_be_saved(self):
+        found = [{"id": 1, "trackName": "Lied", "artistName": "Band A", "syncedLyrics": "[00:01.00] La"}]
+        lib = self.lib(1)
+        paths = {}
+        for i in range(120):
+            folder = self.root / f"album {i // 2}"
+            folder.mkdir(exist_ok=True)
+            (folder / f"{i}.opus").write_bytes(b"x")
+            paths[f"s{i:03}"] = f"zz-search/album {i // 2}/{i}.opus"
+        lib = Library([song(sid, title="Lied", artist="Band A") for sid in paths])
+        lib.path_loader = lambda: (paths, {})
+        locked = [f for f in self.root.iterdir() if f.is_dir()]
+
+        def run(folders):
+            for f in folders:
+                f.chmod(0o555)
+                self.addCleanup(f.chmod, 0o755)
+            clock, self.lines = Clock(), []
+            service = Service(clock, lambda n: found)
+            with mock.patch.object(lyrics, "lookup", side_effect=lambda *a: service.at.append(1) or (
+                    {"synced": "[00:01.00] La", "plain": None, "instrumental": False}, "LRCLIB")), \
+                    mock.patch.object(lyrics, "time", clock):
+                return lyrics.fetch(base_config(), lib, log=self.lines.append, budget=0), len(service.at)
+        got, asked = run(locked)
+        self.assertLess(asked, 3 * lyrics.LOCKED)                              # not all 120, in every run
+        self.assertEqual((got["synced"], len(self.warnings())), (0, 1), self.lines)
+        self.assertFalse(any("time limit" in x for x in self.lines))
+        for f in locked[1:]:
+            f.chmod(0o755)
+        got, asked = run([])                                                   # one album only: all others are searched
+        self.assertEqual((got["synced"], got["later"] + got["errors"] >= 2), (118, True), self.lines)
+        self.assertIn("in 1 folder (", self.warnings()[0])
 
     # ---- going easy on the providers
 

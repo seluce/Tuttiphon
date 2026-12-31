@@ -90,6 +90,20 @@ class TopSongsTest(unittest.TestCase):
 
 
 class ApplyTest(unittest.TestCase):
+    def test_one_star_by_hand_is_never_overwritten(self):
+        """It means “never again” (mixer._never()) – also with “Overwrite stars given by hand”."""
+        for cur, expected in ((1, 1), (5, 4)):
+            nav, current, result = mock.Mock(), {"a": cur}, dict.fromkeys(("processed", "found", "set", "kept", "notFound"), 0)
+            deezer._apply({"id": "a", "title": "Song", "artist": "Band"}, 700000, {}, {"anna": (nav, current)}, "full", False, True,
+                          result, lambda *_: None)
+            self.assertEqual(current["a"], expected)
+            self.assertEqual(nav.set_rating.call_count, cur != expected)
+        for cur, expected in ((1, 1), (5, 4)):
+            nav, current = mock.Mock(), {"a": cur}
+            deezer._catch_up([{"id": "a", "title": "Song", "artist": "Band"}], set(), {"a": {"r": 700000, "s": 4, "u": {}}},
+                             {"caughtUp": []}, {"anna": (nav, current)}, False, True, {"kept": 0, "set": 0}, lambda *_: None, None)
+            self.assertEqual(nav.set_rating.call_count, cur != expected)
+
     def test_wrongly_matched_star_is_removed_but_manual_stays(self):
         nav = mock.Mock()
         users = {"niklas": (nav, {"a": 4, "b": 5})}

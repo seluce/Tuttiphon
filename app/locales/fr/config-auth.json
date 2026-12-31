@@ -137,5 +137,6 @@
  "“{account}” already belongs to a person – please choose another account.": "« {account} » appartient déjà à une personne – veuillez choisir un autre compte.",
  "“{account}” is an administrator account – the family needs an account of its own.": "« {account} » est un compte administrateur – la famille a besoin de son propre compte.",
  "“{account}” cannot get a stored password – please create a new account instead.": "Impossible d’enregistrer un mot de passe pour « {account} » – veuillez plutôt créer un nouveau compte.",
- "The password does not work: {error}": "Le mot de passe ne fonctionne pas : {error}"
+ "The password does not work: {error}": "Le mot de passe ne fonctionne pas : {error}",
+ "The accounts “{account}” and “{other}” are too much alike: Tuttiphon would mix up their passwords and plays. Please rename one of them in Navidrome.": "Les comptes « {account} » et « {other} » se ressemblent trop : Tuttiphon confondrait leurs mots de passe et leurs écoutes. Veuillez renommer l’un d’eux dans Navidrome."
 }

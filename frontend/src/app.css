@@ -129,6 +129,7 @@
     font: 15px/1.5 var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
+    overflow-wrap: break-word;   /* a very long word in a name breaks instead of widening the page */
   }
   h1, h2, h3, h4 { margin: 0; line-height: 1.2; letter-spacing: -.02em; }
   h1 { font-size: clamp(1.6rem, 2.6vw, 2.3rem); font-weight: 800; }
@@ -156,6 +157,11 @@
   [role="button"]:focus-visible, .pcard:focus-visible, .btn:focus-visible, .toggle:focus-visible, a:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
+}
+
+/* iPhone and iPad zoom into a field with smaller letters – and stay zoomed in */
+@supports (-webkit-touch-callout: none) {
+  .input:not([class*="text-["]), .chips input, .search input, select, textarea { font-size: 16px; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -269,6 +275,7 @@
   .chip .x::after { content: ""; position: absolute; inset: -9px -8px; }   /* touch target of at least 32 × 32 px */
   .chip .x:hover { color: var(--err); }
   .chip .n { color: var(--muted); font-size: .74rem; }
+  .chips:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
   .chips input { flex: 1; min-width: 140px; border: 0; background: none; outline: none; padding: 5px; color: var(--text); font: inherit; }
 
   /* Toggle buttons (several can be selected) */
@@ -278,6 +285,7 @@
   .toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .toggle.no.on { background: var(--err); border-color: var(--err); }
   .toggle .n { font-size: .74rem; opacity: .7; }
+  .toggle.on .n { opacity: 1; }
   .toggle:disabled { opacity: .35; cursor: default; border-color: var(--line); }
   .toggle.swatch { width: 38px; height: 38px; padding: 0; border: 2px solid transparent; }
   .toggle.swatch.on { border-color: var(--text); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -417,7 +425,7 @@
   .acard .nm { font-weight: 650; font-size: .88rem; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .acard .sub { font-size: .76rem; color: var(--muted); }
   .acard .rm { position: absolute; top: 4px; right: 8px; opacity: 0; transition: opacity .15s; }
-  .acard:hover .rm { opacity: 1; }
+  .acard:hover .rm, .acard .rm:focus-visible { opacity: 1; }
   @media (hover: none) { .acard .rm { opacity: 1; } }   /* touch: no hover – the × stays visible */
   .acard .tag { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); font-size: .66rem; padding: 1px 7px; color: #fff; background: rgba(10, 10, 18, .72); }   /* on a photo */
   .acard.add .av { border: 2px dashed var(--line-2); background: transparent; color: var(--muted); }

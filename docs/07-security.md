@@ -280,7 +280,8 @@ There are three roles (`auth.ROLES`): `admin`, `user`, `none`. `auth.role_of()` 
   then rule 2 doesn't apply, and Navidrome admins without an override are temporarily `user`. That's what the
   local administrator is for.
 - If an account is deleted in Navidrome, it loses access to Tuttiphon with the next fresh account list (after 10 minutes
-  at the latest) – even with an `admin` override.
+  at the latest) – even with an `admin` override. An account created later under the same name is the same one for Tuttiphon: it gets
+  the role, the person and the sessions that were kept. For someone else, delete the person and the override first.
 - An admin sets the override under Settings → Users & permissions (`PUT /api/accounts`, `role: null` removes
   it). For one's own account, `api_accounts_save()` refuses to set the role to `user` or `none` and – if the
   account is not an administrator in Navidrome – to remove the override; both would cost the account its own admin
@@ -409,10 +410,11 @@ coming from the proxy's address:
 - the session cookie has no `Secure` flag, although the browser speaks https.
 
 `TUTTIPHON_TRUSTED_PROXIES` names the proxy (the address from which it connects to Tuttiphon, or its network, e.g.
-`172.16.0.0/12` for the usual Docker networks). Then the lockout counts each person's own address from
+`192.168.1.10`). Then the lockout counts each person's own address from
 `X-Forwarded-For`, and sign-ins via https get the `Secure` cookie ([Client address](#client-address)). The proxy must
 append the client address to `X-Forwarded-For` and set `X-Forwarded-Proto`. List as narrowly as possible: everything
-within the listed addresses can claim any address via these headers. The variable belongs in `docker-compose.yaml`
+within the listed addresses can claim any address via these headers. `172.16.0.0/12` – the usual Docker networks – would
+let every container do so, and every device whose requests Docker passes on under the address of its network. The variable belongs in `docker-compose.yaml`
 (see [Installation → Configuration](installation.md#configuration)) or in `.env`; the interface can't set it.
 
 ## Protection against third-party sites

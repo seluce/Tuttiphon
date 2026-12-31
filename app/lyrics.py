@@ -11,6 +11,7 @@
   that only marks the song as instrumental)
 """
 import difflib
+import errno
 import http.client
 import json
 import os
@@ -463,6 +464,9 @@ def _plan(cfg, lib, everything):
     return [(i, audio, stem) for _, i, audio, stem in todo], have_synced, have_plain, total
 
 
+LOCKED = 20   # so many folders that cannot be written to, and nothing saved: the search stops
+
+
 def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budget=None):
     """Look for missing lyrics. everything=True: also again those searched without success recently.
     budget: at most this many minutes (None = setting "budgetMinutes", 0 = no limit)."""
@@ -497,12 +501,15 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
     full = threading.Event()   # what was searched could not be saved: the rest waits for the next run
     error = None   # … and why
     lock = threading.Lock()
+    locked = {}   # folder that cannot be written to -> why: nothing more is searched for it
 
     def one(item):
         i, audio, stem = item
         if stop is not None and stop.is_set():
             return ("stop", i, None, None)
         if full.is_set() or deadline and time.time() > deadline:
+            return ("later", i, None, None)
+        if audio.parent in locked:
             return ("later", i, None, None)
         s = lib.songs[i]
         try:
@@ -512,7 +519,14 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
             return ("stop" if stop is not None and stop.is_set() else "later", i, None, None)
         except GivenUp:   # the other providers have nothing synced: the song stays due
             return ("later", i, None, None)
-        except Exception as e:   # network gone or the like
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):   # network gone or the like
+                return ("error", i, str(e), None)
+            locked[audio.parent] = e.strerror
+            if len(locked) >= LOCKED and not result["synced"] + result["plain"] + result["instrumental"]:
+                full.set()   # the whole music folder, by the look of it
+            return ("later", i, None, None)
+        except Exception as e:
             return ("error", i, str(e), None)
         return (kind + ("+up" if up else ""), i, by, None)
 
@@ -565,12 +579,16 @@ def fetch(cfg, lib, log=print, stop=None, dry_run=False, everything=False, budge
             state["backlog"] = result["later"] + unprocessed   # what is still due in the next run
             state["summary"] = {"total": total, "synced": synced, "plain": plain, "missing": max(0, total - synced - plain)}
             error = save_state(state)
+    if locked:
+        result["errors"] += len(locked)
+        log("⚠ " + _sn(len(locked), "Lyrics cannot be saved in {n} folder ({error}).",
+                       "Lyrics cannot be saved in {n} folders ({error}).", error=next(iter(locked.values()))))
     if error:
         result["problem"] = outage.unsaved(error)
         log(_s("⚠ Lyrics: {error}", error=result["problem"]))
     numbers = {"synced": result["synced"], "plain": result["plain"], "instrumental": result["instrumental"],
                "not_found": result["notFound"], "errors": result["errors"], "later": result["later"]}
-    if (given_up or full.is_set()) and result["later"]:
+    if (given_up or full.is_set() or locked) and result["later"]:
         log(_s("Lyrics: {synced} synced, {plain} text only, {instrumental} instrumental, {not_found} not found, "
                "{errors} errors – {later} more follow in the next run.", **numbers))
     elif result["errors"] and result["later"]:

@@ -33,6 +33,13 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual((body["sampleSize"], body["mix"]["size"]), (100, 500))
         family = {"person": "familie", "welt": "kinder", "stil": "*"}
         web._guard_preview(family, self.cfg)                       # the family's: everyone may create them …
+        songs = [{"id": f"s{n}", "title": "x", "artist": "y"} for n in range(11)]
+        for examples in ({"like": songs}, {"like": songs[:1], "unlike": songs}, {"like": "s1"}, [], "x", {"like": [{"id": 5}]}):
+            with self.assertRaises(ValueError):                    # an unlimited list would keep the server busy for minutes
+                web._guard_preview({**body, "examples": examples}, self.cfg)
+        many = {**body, "welt": ["rock"] * 100000 + ["metal", None, 7], "examples": {"like": songs[:10]}}
+        web._guard_preview(many, self.cfg)
+        self.assertEqual(many["welt"], ["rock", "metal"])
         self.cfg["settings"]["familyEdit"] = "admins"
         config.save_config(self.cfg)
         with self.assertRaises(PermissionError):                   # … unless only administrators may

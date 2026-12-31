@@ -194,8 +194,8 @@ If the playlist folder is not inside the music folder, `playlists.playlist_dir()
 | Key | Type | Default | Meaning | Validation |
 |---|---|---|---|---|
 | `deezer.thresholds` | list | `[10000, 100000, 300000, 600000, 850000]` | rank levels: below `thresholds[k]` a song gets `k` stars, from the last value on 5 | five ascending integers ≥ 0 |
-| `deezer.users` | list or `null` | `null` | accounts for which stars are set; `null` = every `user` of the people (`rating_users()`). The interface writes a list as soon as an account is switched on or off under “Who gets stars?”; deleting a person removes their account from a list, `POST /api/family` adds the family's account to one (its smart playlists use its stars) | list of strings |
-| `deezer.overwriteManual` | boolean | `false` | also overwrite stars changed by hand | – |
+| `deezer.users` | list or `null` | `null` | accounts for which stars are set; `null` = every `user` of the people (`rating_users()`). In a list the account of a new person joins by itself, and a person's new account takes the place of the old one (`config.stars_follow()`). The interface writes a list as soon as an account is switched on or off under “Who gets stars?”; deleting a person removes their account from a list, `POST /api/family` adds the family's account to one (its smart playlists use its stars) | list of strings |
+| `deezer.overwriteManual` | boolean | `false` | also overwrite stars changed by hand – never 1 star, which says “not in my mixes” | – |
 | `deezer.pipelineMode` | string | `"new"` | mode of the `deezer` step if the run doesn't specify its own: `new` (new songs) or `missing` (new songs **and** songs not found so far; the step then runs in mode `both`) | one of the two values |
 | `deezer.topBoost` | boolean | `true` | one star more for the top songs of each band when too many songs would otherwise share the highest star count | – |
 | `deezer.refresh` | boolean | `true` | recheck 1,500 songs on Deezer every night | – |
@@ -536,7 +536,7 @@ those in `accounts.<account>`; `/api/config` delivers each person their own unde
 | List | Keys (examples) |
 |---|---|
 | `dismissed` – suggestions (`suggest.key_of()`) | `<person>\|<welt>\|<stil>\|<hits>[\|mix][\|radio:<bands>]` plus the marks of special formats (`\|fav`, `\|review:<period>`, `\|together`, `\|sound`, `\|daytime:<when>`, `\|unheard`, `\|album`, `\|episodes`, `\|mixtape`, `\|examples:<song ids>`) and `\|flavor:<flavor>` of a mix, e.g. `familie\|kinder\|*\|` or `familie\|kinder\|*\|\|mix\|flavor:ausgewogen`; two or more worlds as `favorites`; good morning, “What everyone likes” and the car ride with world `*`; also `likes\|<person>` and `scene\|<scene>` |
-| `ignored` – notices under “To review” | administrators: `cred`, `deezer-<n>`, `hand\|<file>`, `stray\|<n>`, `new\|<band>`, `class\|<band>`, `scenes-<n>`, `check\|<playlist>\|<songs in Navidrome>`, `low\|<playlist>\|<n>`, `untagged-<n>`, `alert\|<problem>\|<since>`; `untagged`, `scenes` and `deezer` stay hidden up to the hidden count, `low` whatever the count (`suggest._hidden()`); users: `profil`, `likes\|<person>`, `erste-playlist`, `passwort` |
+| `ignored` – notices under “To review” | administrators: `cred`, `deezer-<n>`, `hand\|<file>`, `stray\|<n>`, `new\|<band>`, `class\|<band>`, `scenes-<n>`, `check\|<playlist>\|<songs in Navidrome>`, `low\|<playlist>\|<n>`, `untagged-<n>`, `alert\|<problem>\|<since>`; `untagged`, `scenes` and `deezer` stay hidden up to the hidden count, `low` whatever the count (`suggest.is_hidden()`); users: `profil`, `likes\|<person>`, `erste-playlist`, `passwort` |
 
 Keys containing a number reappear as soon as the number changes. Hidden suggestions come back after
 180 days ([long-term maintenance](05-maintenance.md#long-term-maintenance), `langzeit.expire_dismissed()`), so that “Discover” never
@@ -669,7 +669,7 @@ locks these fields. Other variables (`TUTTIPHON_DATA`, `TUTTIPHON_HOSTS` …) ar
 | `NAV_PASS_<ACCOUNT>` | password of a Navidrome account (for stars, personal statistics, mixes from the person's perspective, exact preview). The family's account gets a random password from `POST /api/family` (shown once, for shared devices) – an account Navidrome already had keeps its own, checked and stored there –, so its stars, plays and recap work like any account's | administrators: password dialog (e.g. Settings → Navidrome), “New person” assistant; users: Settings → My account (`/api/me/password`); sign-in with “Turn on statistics & stars” (not for the admin account); the family's: `POST /api/family` |
 | `NTFY_TOKEN` | access token for protected topics on your own ntfy server; `/api/status` only reports whether one exists (`env.ntfyToken`) | by hand, environment |
 | `TUTTIPHON_HOSTS` | additional host names, comma-separated, through which Tuttiphon is reachable without a password (otherwise only `127.0.0.1`, `localhost`, `::1`) | by hand, environment |
-| `TUTTIPHON_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` count: addresses or networks, comma-separated (e.g. `172.16.0.0/12`). Then the sign-in lockout counts each person's own address, and sign-ins via https get the `Secure` cookie ([Security](07-security.md#client-address)) | by hand, environment |
+| `TUTTIPHON_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` count: addresses or networks, comma-separated (e.g. `192.168.1.10`). Then the sign-in lockout counts each person's own address, and sign-ins via https get the `Secure` cookie ([Security](07-security.md#client-address)) | by hand, environment |
 | `LASTFM_API_KEY` | key for Last.fm | Settings → Intelligence, environment |
 
 **`pass_key()`:** `"NAV_PASS_"` + account name in uppercase; every character except letters, digits and `_` becomes
@@ -753,8 +753,8 @@ environment and in `.env` ([Keys](#keys)).
 | `lyrics.json` | when each song was last searched | `lyrics` step | state, deletable |
 | `liedtexte.db` (with `-wal`/`-shm`) | full-text index of all lyrics (SQLite FTS5, WAL mode) with source, modification time, language and “explicit” per song – for lyrics search, kid-safe mode and automatic music worlds | `scan` step, first search, warm-up when it is missing, was damaged or its first indexing was interrupted and someone has kid-safe mode on (`liedtext.update()`) | cache, deletable (re-indexed in the background, a few minutes); not in the backup |
 | `kidsafe.json` | what kid-safe mode knew before: `names` – song ID → `[title, band, album]` of the songs allowed in `kinderschutz.allow`, to find them again under a new ID –, `blocked` – the IDs of the songs it left out when the playlists were written last | `names`: warm-up and `scan` step (`liedtext.follow_allowed()`); `blocked`: whenever playlists are written (`liedtext.remember_blocked()`) | state, deletable (written again; an allowed song whose ID changes at just that moment has to be allowed once more) |
-| `deezer-api.json` | only while Deezer does not answer: since when (`since`), and whether its interface counts as closed (`closed`) | `deezerapi.closed()`, asked by the `deezer`, `cover` and `analyse` steps | state, deletable (then it is found out again) |
-| `covers.json` | per album: when a cover was searched, whether one was found and where from (`t`, `ok`, `src`) | `cover` step | state, deletable (then everything is searched again) |
+| `deezer-api.json` | only while Deezer does not answer: since when (`since`), when it was asked last (`last` – an outage nobody asked about for a week starts anew) and whether its interface counts as closed (`closed`) | `deezerapi.closed()`, asked by the `deezer`, `cover` and `analyse` steps | state, deletable (then it is found out again) |
+| `covers.json` | per album: when a cover was searched, whether one was found and where from (`t`, `ok`, `src`); `w`: when its folder refused the file | `cover` step | state, deletable (then everything is searched again) |
 | `notified.json` | which notifications have been delivered (key → date, 400 days) – entered only after successful sending | `notify.once()` | state, deletable (then a message may arrive twice, once) |
 | `alerts.json` | what does not work right now (`open`: problem → `since`, whether it was `told`, `fixed`, details), the day of the plugin's last question (`asked`), and for the message on Sundays the last `week` and the `known` notes under “To review” | scheduler (`alerts.py`) | state, deletable (a problem that lasts is reported once more; the next Sunday only takes note) |
 | `push.json` | devices for notifications via the app, per account (lowercase): the browser's push address, its two keys, whether signed in as administrator (only used while the roles are not known), Tuttiphon's address, date, the language of its interface (`lang` – its notifications speak it); at most 10 per account, expired ones drop out when sending. `push.lock` next to it is empty: only one process at a time changes the list | `webpush.add()`, `webpush.remove()` | state, deletable (each device signs up again by itself the next time Tuttiphon is opened on it) |
@@ -771,6 +771,7 @@ environment and in `.env` ([Keys](#keys)).
 | `night.json` | what is left of the current night analysis | night run (`night.py`) | state, deletable (then the night analysis may start once more this night) |
 | `watch.json` | state of the folder watch | scheduler | state, deletable |
 | `watch_files.json` | folders of the music folder with modification time, audio files and subfolders at the last look; written only when something changed | scheduler (`watch.check()`) | state, deletable (the next look reads everything and only takes note); not in the backup |
+| `song_paths.json` | `songs`: song ID → path of its file in the music folder, `moving`: the day many IDs vanished at once – so that what is known about a song finds it under a new ID ([Maintenance](05-maintenance.md#new-song-ids)) | weekly (`moves.remember()`), start of a run (`moves.follow_songs()`) | state, deletable (written again within a week) |
 | `langzeit.json` | state of [long-term maintenance](05-maintenance.md#long-term-maintenance): last pass, last compaction, usual size of the song list, vanished song IDs with date | `langzeit.run()` | state, deletable (then the periods for vanished songs start over) |
 | `seen.json` | `{"tour": [account, …], "welcome": [account, …]}` – accounts (lowercase, `""` without sign-in) that have completed the tour or the welcome assistant | `POST /api/seen` (`auth.mark_seen()`) | state, deletable (then both come back once – not on devices that remembered it in the browser, `tuttiphon-tour:<account>`/`tuttiphon-welcome:<account>`) |
 | `cache/img/`, `cache/artist_info.json` | images and artist info from Navidrome | `images.py`, cleaned up by `tasks.tidy()` | cache, deletable |
@@ -782,8 +783,8 @@ and `fingerprints.json` in the `analyse` step, `deezer.json` in the `deezer` ste
 starts with fresh ranks), `mix_history.json` and `feedback/<account>.json` when mixes learn, the files in
 `plays/<account>/` at the counter snapshot, `push_keys.json` (then a new key – devices sign up again), and everything read
 with `config.load_to_write()`: `push.json`, `notified.json`, `alerts.json`, `sessions.json`, `passwords.json`, `seen.json`, `mixes.json`,
-`bands.json`, `lastfm.json`, `lyrics.json`, `kidsafe.json`, the loudness results, the search for covers and
-`langzeit.json`. A damaged `liedtexte.db` is set aside as `liedtexte.defekt-….db`; when someone has kid-safe mode on, it is
+`bands.json`, `lastfm.json`, `lyrics.json`, `kidsafe.json`, the loudness results, the search for covers `song_paths.json`
+and `langzeit.json`. A damaged `liedtexte.db` is set aside as `liedtexte.defekt-….db`; when someone has kid-safe mode on, it is
 indexed anew within half a minute (`web._warm_check()`), and until that is through, the rude songs known so far keep
 counting. When it finds rude songs, the playlists are written again (also without “apply automatically”). A file that is
 only briefly not readable (NAS) is never replaced: the snapshot or step waits for the next time. New code that reads a file
@@ -866,7 +867,7 @@ a restart) – so that roles are correct even then. After a failure, the server 
 | `d` | only if `r` was kept on the side of the stars: the rank as it was delivered last – “Recalculate stars now” uses it |
 | `s` | stars computed from `r` |
 | `t` | time of the check (seconds) |
-| `u` | stars Tuttiphon has set per account. A star in Navidrome that matches neither the new value nor `u` (and isn't 0) counts as set by hand and stays – except with `overwriteManual` |
+| `u` | stars Tuttiphon has set per account. A star in Navidrome that matches neither the new value nor `u` (and isn't 0) counts as set by hand and stays – except with `overwriteManual`, which leaves 1 star alone, too |
 | `i` | ISRC through which the song was found (MusicBrainz → Deezer) – used directly on the next check |
 | `b` | 1 = as a top song of its band, one star more than the levels give |
 | `src` | `"lb"` = the rank comes from ListenBrainz (Deezer did not find the song or did not answer); missing = Deezer |
@@ -921,14 +922,15 @@ memory (`tasks._unsaved`, at most 100): `history()` returns it as well, and it g
 a restart loses it. `tasks.tidy()` trims the file once a day to the last 2000 lines.
 
 ```json
-{ "start": "2026-10-12T05:30:09", "end": "2026-10-12T05:30:20", "name": "Daily refresh",
+{ "at": 1791775809, "start": "2026-10-12T05:30:09", "end": "2026-10-12T05:30:20", "name": "Daily refresh",
   "steps": ["playlists", "scan"], "results": { "playlists": "ok", "scan": "ok" },
   "summary": { "playlists": { "written": 0, "unchanged": 19, "removed": 0, "failed": 0 },
                "scan": { "files": 22407, "changed": 0, "deleted": 0, "missing": 0 } },
   "log": "2026-10-12_053009_playlists-scan.log", "dryRun": false }
 ```
 
-`results` per step: `ok`, `warnung` (warning), `fehler` (error) or `abgebrochen` (canceled – after “Cancel” or, with a short pause
+`at` is the start in Unix seconds and decides the order (`tasks.started_at()`; entries before 2.7.2 lack it): the local time in
+`start` comes twice in the night the clocks go back. `results` per step: `ok`, `warnung` (warning), `fehler` (error) or `abgebrochen` (canceled – after “Cancel” or, with a short pause
 to apply changes, also for the step that was running; the continuation gets its own entry named
 “… (continued)”). If a step appears twice in `steps` (folder watch: `scan` before and after `analyse`),
 `results` holds only the result of the last one. Optional: `byHand` (canceled by hand), `again` (another try follows by itself), `music` (new music from the folder watch: when its first run started). After a scan, `summary` additionally contains `selfcheck: {checked, problems}`; after `analyse`, one entry per part:

@@ -24,7 +24,7 @@
   "many": "{n} piosenek w Navidrome."
  },
  "⚠ No password for “{user}” – please enter it under Settings → Navidrome.": "⚠ Brak hasła dla „{user}” – wpisz je w Ustawienia → Navidrome.",
- "No accounts selected for rating (Settings → Deezer stars).": "Nie wybrano kont do oceniania (Ustawienia → Gwiazdki Deezer).",
+ "No account gets stars (Settings → Deezer stars) – only the ranks are saved.": "Żadne konto nie dostaje gwiazdek (Ustawienia → Gwiazdki Deezer) – zapisywane są tylko rankingi.",
  "There are no people yet – the ranks are saved, the stars follow as soon as there are people.": "Nie ma jeszcze żadnych osób – rankingi zostaną zapisane, a gwiazdki pojawią się, gdy tylko będą osoby.",
  "No user available for rating – passwords are missing (Settings → Navidrome).": "Brak użytkownika do oceniania – brakuje haseł (Ustawienia → Navidrome).",
  "Full check started – it can be stopped at any time and continued later.": "Rozpoczęto pełne sprawdzenie – można je w każdej chwili zatrzymać i później kontynuować.",
@@ -157,5 +157,10 @@
  "Stars for accounts that do not have them yet: {n} songs": {
   "few": "Gwiazdki dla kont, które jeszcze ich nie mają: {n} piosenki",
   "many": "Gwiazdki dla kont, które jeszcze ich nie mają: {n} piosenek"
+ },
+ "Lyrics cannot be saved in {n} folder ({error}).": "W {n} folderze nie można zapisać tekstów ({error}).",
+ "Lyrics cannot be saved in {n} folders ({error}).": {
+  "few": "W {n} folderach nie można zapisać tekstów ({error}).",
+  "many": "W {n} folderach nie można zapisać tekstów ({error})."
  }
 }

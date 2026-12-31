@@ -293,7 +293,7 @@ health check stays green: `/login.html` is public.
 
 For https, put a reverse proxy in front (e.g. pointing to `http://<NAS-IP>:8765`) – notifications through the app need
 it. Then also set `TUTTIPHON_TRUSTED_PROXIES` in `environment` (or in `/config/.env`): the address from which the
-proxy connects to Tuttiphon, or its network, comma-separated, e.g. `172.16.0.0/12` for the usual Docker networks.
+proxy connects to Tuttiphon, comma-separated for several, e.g. `192.168.1.10` – as narrow as possible ([Security](07-security.md#behind-a-reverse-proxy)).
 
 - Only then does the sign-in lockout count each person's own address (from `X-Forwarded-For`). Without it, every
   request seems to come from the proxy: failed attempts of strangers then also block sign-in for everyone at home.
@@ -352,7 +352,8 @@ answered with an error).
 Instance status files and the run lock are not in the data folder, but in a folder that all instances can see
 (`instances.shared_dir()`):
 
-1. `TUTTIPHON_SHARED_DIR`, if set (`tools/testserver.sh` sets `<work-dir>/shared`),
+1. `TUTTIPHON_SHARED_DIR`, if set (`tools/testserver.sh` sets `<work-dir>/shared`; also useful when the disks of the NAS should
+   sleep: the status file is written every minute – with a folder on an SSD they stay quiet),
 2. otherwise `<playlist-folder>/.tuttiphon/` (the playlist folder as determined by `playlists.playlist_dir()`),
 3. if this folder cannot be created or is not writable (or the settings cannot be read):
    `state/` in the data folder.
@@ -585,7 +586,7 @@ Only the data folder needs to be backed up. Tuttiphon recreates the playlist fil
 ### Built-in backup (`app/backup.py`)
 
 Tuttiphon backs up by itself – once a day from the time `dailyAt` on (schedule, `web._backup_daily()`; only the
-responsible instance, so not on the PC while a container is running) and on demand under Settings → Backup:
+responsible instance, so not on the PC while a container is running; one that was missed as soon as it is possible) and on demand under Settings → Backup:
 
 - **Content:** `config.json`, `.env`, `state/` without `cache/`, `sessions.json`, `task.lock`, `install_id`
   (`backup.SKIP_STATE` – a restored copy elsewhere is another installation) and instance status files, plus `backup/` (only backed-up original playlists `*.nsp`/`*.m3u`, `backup.KEEP_BACKUP`). Excluded is what rebuilds itself or has been set aside
@@ -672,7 +673,7 @@ responsible instance, so not on the PC while a container is running) and on dema
 | `state/install_id` | ID of this installation ([Multiple instances](#multiple-instances)) | no – not in the built-in backup; created again |
 | `state/liedtexte.db*`, `state/fingerprints.json` | lyrics index, audio fingerprints | no – not in the built-in backup; built again by themselves |
 | `state/cache/` | image cache, artist info | no – pure cache |
-| the rest of `state/` (`alerts.json`, `covers.json`, `deezer-api.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
+| the rest of `state/` (`alerts.json`, `covers.json`, `deezer-api.json`, `fingerprint_matches.json`, `langzeit.json`, `notified.json`, `passwords.json`, `seen.json`, `song_paths.json`, `sound_map.json`) | small notes and the sound map – each file: [Data model](02-data-model.md#state) | optional – written again |
 
 Not to be backed up are the instance status files (`instance-*.json`) and the lock file `task.lock` in the shared
 folder – normally `<playlist-folder>/.tuttiphon/`, so not in the data folder at all; as a fallback `state/`.
@@ -681,7 +682,7 @@ In the container, `docker-compose.yaml` is also part of the backup, because it c
 credentials (`NAV_ADMIN_PASS`).
 
 Tuttiphon tidies up logs, history and image cache once a day by itself (`tasks.tidy()`): logs older than
-90 days and cached images not renewed for 60 days are deleted, `history.jsonl` is shortened to the last 2000
+90 days, cached images not renewed for 60 days and files left half-written are deleted, `history.jsonl` is shortened to the last 2000
 lines. `backup/` is left untouched. See [Maintenance](05-maintenance.md#daily-tidy-up). You may also empty `logs/`
 by hand; the history then no longer shows a log for old runs.
 
@@ -691,9 +692,10 @@ Stop the old Tuttiphon for good first – two of them with separate settings wri
 [restore](#built-in-backup-appbackuppy) a built-in backup in the new data folder, or copy `config.json`, `.env`, `state/` and
 `backup/` there (e.g. from `data/` on the PC to `/config`), without `state/install_id`: with the same ID in both places the
 notice “Tuttiphon is running twice” does not appear ([Multiple instances](#multiple-instances)). As after a restore, all
-files must belong to the user from `user:`. If the target runs a **different** Navidrome with a new database, the stored
-song IDs no longer match. This affects, among others, `deezer.json`, `audio.json`, `ml.json`, `lyrics.json`, `mixes.json`, `mix_history.json`, `feedback/` and
-`plays/`. Afterwards, run Deezer “Check everything again” and Lyrics “Search all missing now” once; the night analysis
+files must belong to the user from `user:`. If the target runs a **different** Navidrome with a new database – or Navidrome
+had to start over with an empty one –, every song has a new ID. With the same files in the same folders, what Tuttiphon
+knows about them goes along by itself with the next run ([New song IDs](05-maintenance.md#new-song-ids)). With other folders it
+does not: then run Deezer “Check everything again” and Lyrics “Search all missing now” once; the night analysis
 catches up on the sound analysis and AI sound analysis.
 
 ## Multiple instances

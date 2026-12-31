@@ -60,6 +60,14 @@ class AutoWorldsTest(unittest.TestCase):
         self.assertIn("Kelly", a["members"]["achtziger"])        # Last.fm says 80s, even if the years are recent
         self.assertNotIn("Euro A", a["members"].get("achtziger", []))
 
+    def test_a_single_audiobook_does_not_belong_between_songs(self):
+        for genre in ("Audiobook", "Podcast", "Speech", "Books & Spoken", "Hörbücher"):
+            for chapters, made in ((9, False), (12, True)):
+                autowelten._memo.clear()
+                lib = Library(self.lib.songs + band("Someone Reads", chapters, [genre], titles="Kapitel"))
+                worlds = {c["scene"]["id"] for c in autowelten.candidates(base_config(), lib)}
+                self.assertEqual("hoerspiel" in worlds, made, (genre, chapters))
+
     def test_assigned_once_for_all_accounts(self):
         def account():
             lib = Library(self.lib.songs, user="anna")

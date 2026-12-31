@@ -147,7 +147,7 @@
             {const allOk = $derived(g.allowed === g.songs.length)}
             <div class="grid grid-cols-1 gap-1">
               <div class="flex gap-3 items-center">
-                <button type="button" class="contents cursor-pointer" title={g.artist} aria-label={g.artist} onclick={() => openArtist(g.artist)}><Avatar name={g.artist} id={g.artistId} size={32} /></button>
+                <button type="button" class="shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-accent" title={g.artist} aria-label={g.artist} onclick={() => openArtist(g.artist)}><Avatar name={g.artist} id={g.artistId} size={32} /></button>
                 <button type="button" class="flex-1 min-w-0 text-left cursor-pointer flex items-center gap-2" aria-expanded={open} onclick={() => flip(g)}>
                   <span class="min-w-0 flex-1">
                     <span class="ell block font-semibold">{g.artist}</span>

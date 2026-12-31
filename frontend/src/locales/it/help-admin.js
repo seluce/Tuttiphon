@@ -156,8 +156,8 @@ export default {
     'Rimescola',
   'Rule of thumb: for streaming and “everything by …” lists, the smart playlist. For kids’ and family music and everything that should go offline onto the phone, the mix – e.g. “Kids · Seasons” as a weekly mix.':
     'Regola pratica: per lo streaming e gli elenchi «tutto di …», la playlist intelligente. Per la musica per bambini e per la famiglia e tutto ciò che deve andare offline sul telefono, il mix – ad es. «Bambini · Stagioni» come Weekly Mix.',
-  '{edit} – everything can be changed; the name and ID in Navidrome stay, the music apps keep the playlist.':
-    '{edit} – tutto si può cambiare; nome e ID in Navidrome restano, le app musicali mantengono la playlist.',
+  '{edit} – everything can be changed; the ID in Navidrome stays, the music apps keep the playlist. Only when the type changes (smart playlist or mix) does it become a new one in Navidrome.':
+    '{edit} – tutto si può cambiare; l’ID in Navidrome resta, le app musicali mantengono la playlist. Solo cambiando il tipo (smart playlist o mix) diventa una nuova in Navidrome.',
   '{pause} – disappears from Navidrome but stays here with all its settings. Simply activate it again later.':
     '{pause} – sparisce da Navidrome ma resta qui con tutte le sue impostazioni. Più tardi basta riattivarla.',
   'Pause playlist':
@@ -284,8 +284,8 @@ export default {
     '<b>Quello che piace a tutti</b> – una playlist della famiglia in cui i gusti di ogni persona contano allo stesso modo; ciò che non piace a qualcuno resta fuori.',
   'Mixes renew themselves at the time of the daily refresh (<a class="link" href="#/einstellungen/ablaeufe">Settings → Automation</a>) – daily, on Mondays or on the 1st.':
     'I mix si rinnovano all\'ora dell\'aggiornamento giornaliero (<a class="link" href="#/einstellungen/ablaeufe">Impostazioni → Automazione</a>) – ogni giorno, il lunedì o il primo del mese.',
-  '<b>Mixes learn:</b> what was skipped comes up less often, songs someone rates 1 star never – with the Navidrome plugin for every account, otherwise for accounts whose password Tuttiphon knows. Switch: “Mixes that learn” under <a class="link" href="#/einstellungen/playlists">Settings → Playlists</a>.':
-    '<b>I mix imparano:</b> ciò che viene saltato compare meno spesso, i brani a cui qualcuno dà 1 stella mai – con il plugin di Navidrome per ogni account, altrimenti per gli account di cui Tuttiphon conosce la password. Interruttore: «Mix che imparano» in <a class="link" href="#/einstellungen/playlists">Impostazioni → Playlist</a>.',
+  '<b>Mixes learn:</b> what was skipped comes up less often – with the Navidrome plugin for every account, otherwise for accounts whose password Tuttiphon knows. Songs someone rates 1 star no longer come at all; for that, Tuttiphon needs the password. Switch: “Mixes that learn” under <a class="link" href="#/einstellungen/playlists">Settings → Playlists</a>.':
+    '<b>I mix imparano:</b> ciò che viene saltato compare meno spesso – con il plugin di Navidrome per ogni account, altrimenti per gli account di cui Tuttiphon conosce la password. I brani a cui qualcuno dà 1 stella non compaiono più; per questo a Tuttiphon serve la password. Interruttore: «Mix che imparano» in <a class="link" href="#/einstellungen/playlists">Impostazioni → Playlist</a>.',
   '<b>The family’s mixes</b> heard on a person’s own account are recognized by their order (three songs in a row): what is played or skipped there teaches the family, not the person’s taste and mixes – with the Navidrome plugin.':
     '<b>I mix di famiglia</b> ascoltati con l\'account di una persona vengono riconosciuti dall\'ordine (tre brani di fila): ciò che viene ascoltato o saltato insegna alla famiglia, non al gusto e ai mix della persona – con il Plugin di Navidrome.',
   'A playlist’s page shows a preview, its bands and in plain words how it is made; a click on a song plays it.':

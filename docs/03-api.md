@@ -227,8 +227,8 @@ The “Users” column in the tables below lists what the server leaves out for 
   (`auth.current()["user"]`) – an account can't set it for others this way. The interface calls it at the end of the
   tour (also when skipping) or at the end of the assistant or on “Later – look around first”
   ([09](09-interface.md#tour-and-welcome)).
-- `/api/me/password` first checks the password with a ping to Navidrome (`400 "The password is wrong."`),
-  stores it as `NAV_PASS_<NAME>` in `.env` and clears the library cache. Flow and messages of
+- `/api/me/password` first checks the password with a ping to Navidrome (`401 "The password is wrong."` – it counts for
+  the sign-in lockout, so a stolen session cannot try passwords here), stores it as `NAV_PASS_<NAME>` in `.env` and clears the library cache. Flow and messages of
   `/api/login`: [07 – Sign-in](07-security.md#sign-in).
 - Sign-in lockout: in 10 minutes at most 10 failed attempts per account (user name in lowercase, empty = local
   administrator) from the same address, 30 per address and 50 per account from all addresses together, then `429`.

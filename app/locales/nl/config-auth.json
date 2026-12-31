@@ -137,5 +137,6 @@
  "“{account}” already belongs to a person – please choose another account.": "“{account}” hoort al bij een persoon – kies een ander account.",
  "“{account}” is an administrator account – the family needs an account of its own.": "“{account}” is een beheerdersaccount – het gezin heeft een eigen account nodig.",
  "“{account}” cannot get a stored password – please create a new account instead.": "Voor “{account}” kan geen wachtwoord worden opgeslagen – maak in plaats daarvan een nieuw account aan.",
- "The password does not work: {error}": "Het wachtwoord werkt niet: {error}"
+ "The password does not work: {error}": "Het wachtwoord werkt niet: {error}",
+ "The accounts “{account}” and “{other}” are too much alike: Tuttiphon would mix up their passwords and plays. Please rename one of them in Navidrome.": "De accounts “{account}” en “{other}” lijken te veel op elkaar: Tuttiphon zou hun wachtwoorden en beluisterde nummers verwisselen. Hernoem een van beide in Navidrome."
 }

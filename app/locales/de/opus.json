@@ -45,5 +45,7 @@
  "keep": "behalten",
  "delete": "löschen",
  "{n} file(s) to convert ({formats} → {format} {rate} kbit/s, original: {original}).": "{n} Datei(en) zum Umwandeln ({formats} → {format} {rate} kbit/s, Original: {original}).",
- "Done: {ok} converted, {failed} errors.": "Fertig: {ok} umgewandelt, {failed} Fehler."
+ "Done: {ok} converted, {failed} errors.": "Fertig: {ok} umgewandelt, {failed} Fehler.",
+ "{n} album in one file with a .cue sheet stays as it is: the sheet names the original.": "{n} Album in einer einzigen Datei mit .cue-Datei bleibt, wie es ist: Die .cue-Datei verweist auf das Original.",
+ "{n} albums in one file with a .cue sheet stay as they are: the sheet names the original.": "{n} Alben in einer einzigen Datei mit .cue-Datei bleiben, wie sie sind: Die .cue-Datei verweist auf das Original."
 }

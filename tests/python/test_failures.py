@@ -812,6 +812,45 @@ class ScheduleTest(unittest.TestCase):
                     self.assertIn(f"2026-12-{day + 1}_0000", names[0])
                     self.assertEqual(len(names), day - 19)
 
+    def test_a_missed_daily_refresh_is_made_up_for(self):
+        """The NAS was off in the evening: in the morning at the next start, not only in the evening again."""
+        self.fresh_day()
+        config.update_config(lambda c: c["settings"].update(dailyAt="22:00"))
+        self.assertEqual(self.daily(19, 9, results=self.OK), [])                # a new installation waits for its time
+        self.assertEqual(self.daily(19, 22, results=self.OK), [True])
+        self.assertEqual(self.daily(20, 21, results=self.OK), [])
+        self.assertEqual(self.daily(21, 9, results=self.OK), [True])            # off in the evening of the 20th
+        self.assertEqual(self.daily(21, 12, results=self.OK), [])
+        self.assertEqual(self.daily(21, 22, 1, results=self.OK), [True])
+        self.assertEqual(self.daily(25, 9, results=self.OK), [True])            # away for days: once
+        self.assertEqual(self.daily(25, 10, results=self.OK), [])
+
+    def test_the_time_of_the_daily_refresh_is_moved(self):
+        self.fresh_day()
+        self.assertEqual(self.daily(20, 5, 30, results=self.OK), [True])
+        config.update_config(lambda c: c["settings"].update(dailyAt="22:00"))   # to later on the same day: it was there already
+        self.assertEqual(self.daily(20, 12, results=self.OK) + self.daily(20, 23, results=self.OK), [])
+        self.assertEqual(self.daily(21, 22, results=self.OK), [True])
+        config.update_config(lambda c: c["settings"].update(dailyAt="05:30"))
+        self.assertEqual(self.daily(21, 23, results=self.OK), [])
+        self.assertEqual(self.daily(22, 5, 30, results=self.OK), [True])
+
+    def test_everything_always_renews_the_mixes(self):
+        """“Update everything” may leave out the playlists – the daily refresh still changes the mixes and seasons."""
+        self.fresh_day(pipeline=["deezer", "flac"])
+        config.update_config(lambda c: c["settings"].update(dailyMode="alles"))
+        self.daily(20, 5, 30, results=self.OK)
+        self.assertEqual(tasks.history(1)[0]["steps"], ["flac", "playlists", "scan", "deezer"])
+
+    def test_the_night_the_clocks_go_back(self):
+        """02:30 comes twice: the later run stays the later one."""
+        self.fresh_day()
+        with tasks.HISTORY_FILE.open("a") as f:
+            for at_, start in ((1793000000, "2026-10-25T02:40:00"), (1793001800, "2026-10-25T02:10:00")):
+                f.write(json.dumps({"at": at_, "start": start, "name": "x", "steps": [], "results": {}}) + "\n")
+        self.assertEqual([e["start"][11:16] for e in tasks.history()], ["02:10", "02:40"])
+        self.assertEqual(tasks.started_at({"start": "nonsense"}), 0)
+
     def test_daily_refresh_with_an_unreadable_time_and_a_full_disk(self):
         self.fresh_day()
         cfg = config.load_config()
@@ -1304,6 +1343,21 @@ class InternetGoneTest(unittest.TestCase):
         self.assertEqual((asked, albumcover.load_state()), (albumcover.GIVE_UP, {}))
         self.assertTrue(albumcover.due())                        # tonight again, not in a week
         self.assertFalse(albumcover.due(days=30))                # … with a date that fits into a backup (ZIP: from 1980 on)
+
+    def test_covers_for_folders_that_are_read_only(self):
+        """It ends after a few and says why – these albums come last from then on."""
+        real = albumcover.write_atomic
+
+        def write(path, *a):
+            if path.name.startswith("cover."):
+                raise PermissionError(13, "Permission denied", str(path))
+            real(path, *a)
+        with mock.patch.object(albumcover, "find", return_value=(b"image", ".jpg", "Deezer")) as asked, \
+                mock.patch.object(albumcover, "write_atomic", side_effect=write):
+            got, _asked = self.covers(None)
+        self.assertEqual((got["saved"], asked.call_count), (0, albumcover.GIVE_UP))
+        self.assertIn("Permission denied", str(got["problem"]))
+        self.assertEqual({tuple(e) for e in albumcover.load_state().values()}, {("w",)})
 
     def test_no_cover_is_still_an_answer(self):
         got, _ = self.covers(lambda *a, **k: contextlib.closing(io.BytesIO(b'{"data": []}')))

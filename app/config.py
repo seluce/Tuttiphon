@@ -367,6 +367,9 @@ def user_password(env, user):
     return None
 
 
+NO_BAND = ("Various Artists", "[Unknown Artist]")   # Navidrome's names for a compilation and for songs without a band
+
+
 def rating_users(env, cfg=None):
     """Whom Deezer sets stars for: the setting (Deezer stars → accounts), otherwise every person's account."""
     cfg = cfg or load_config()
@@ -374,6 +377,43 @@ def rating_users(env, cfg=None):
     if isinstance(chosen, list):
         return [u for u in chosen if isinstance(u, str) and u]
     return [p["user"] for p in cfg.get("personen", [])]   # one person per account
+
+
+def gets_stars(env, cfg, user):
+    """Does Deezer set stars for this account – switched on for it, and is there a password to set them with?"""
+    return bool(user) and user.lower() in {u.lower() for u in rating_users(env, cfg)} and bool(user_password(env, user))
+
+
+def same_files(cfg, before):
+    """“anna.m” and “anna-m” would share the folder of their plays, “anna_m” and “anna.m” the password: ValueError if someone
+    is added whose account is too much like another person's. Those who are there already stay."""
+    had = {(p.get("user") or "").lower() for p in before["personen"]}
+    names = [p["user"] for p in cfg["personen"] if isinstance(p.get("user"), str) and p["user"].strip()]
+    for new in names:
+        for other in names if new.lower() not in had else ():
+            if other.lower() != new.lower() and (slug(other) == slug(new) or pass_key(other) == pass_key(new)):
+                raise ValueError(_("The accounts “{account}” and “{other}” are too much alike: Tuttiphon would mix up their "
+                                   "passwords and plays. Please rename one of them in Navidrome.", account=new, other=other))
+
+
+def stars_follow(cfg, before):
+    """The list of accounts that get stars follows the people: a new person's account joins it, one that went away leaves, a
+    person's new account takes the place of the old one – otherwise nobody would think of the switch, and their playlists
+    stay empty. Without a list everyone gets them; an emptied one means nobody. before: the configuration until now."""
+    dz = cfg["settings"].get("deezer")
+    chosen = dz.get("users") if isinstance(dz, dict) else None
+    if not isinstance(chosen, list):
+        return
+    old = {p["id"]: p.get("user") or "" for p in before["personen"]}
+    had, now = {u.lower() for u in old.values()}, {(p.get("user") or "").lower() for p in cfg["personen"]}
+    if not chosen and had - {""}:
+        return
+    listed = {u.lower() for u in chosen}
+    joins = [p["user"] for p in cfg["personen"] if p.get("user") and p["user"].lower() not in had | listed
+             and (not old.get(p["id"]) or old[p["id"]].lower() in listed)]
+    left = had - now
+    if joins or left & listed:
+        dz["users"] = [u for u in chosen if u.lower() not in left] + joins
 
 
 # keys of the .env the interface may set (everything else only through docker-compose/the environment)
@@ -853,6 +893,12 @@ def _too_deep(value):
     return True
 
 
+def valid_examples(examples):
+    """What a mix from examples goes by: the songs it is to sound like, those it is not to sound like, an area's bands."""
+    return (isinstance(examples, dict) and _example_songs(examples.get("like"), 1)
+            and _example_songs(examples.get("unlike", []), 0) and _area_bands(examples.get("area")))
+
+
 def _validate_config(cfg):
     if not isinstance(cfg, dict) or _too_deep(cfg):
         raise ValueError(_("config: {kind} invalid", kind="config"))
@@ -889,9 +935,7 @@ def _validate_config(cfg):
             raise ValueError(_("config: playlist '{id}': radio needs at least one starting band", id=p.get('id')))
         taste_mix = p.get("type") == "mix" and isinstance(p.get("mix"), dict) and p["mix"].get("flavor") == "geschmack"
         examples = p.get("examples")
-        if examples is not None and not (isinstance(examples, dict) and _example_songs(examples.get("like"), 1)
-                                         and _example_songs(examples.get("unlike", []), 0) and p.get("type") == "mix"
-                                         and _area_bands(examples.get("area"))):
+        if examples is not None and not (valid_examples(examples) and p.get("type") == "mix"):
             raise ValueError(_("config: playlist '{id}': a mix from examples needs 1 to {n} songs it sounds like",
                                id=p.get('id'), n=EXAMPLES_MAX))
         special = p.get("fav") or p.get("review") or p.get("together") or p.get("daytime") or p.get("unheard") \

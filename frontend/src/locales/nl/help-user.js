@@ -96,8 +96,8 @@ export default {
     '<b>Ook de mixen van het gezin:</b> speel je er een af met je eigen account, dan herkent Tuttiphon die aan de volgorde – dan leert het gezin ervan, niet je eigen smaak.',
   'Rule of thumb: the mix for on the go and for children’s and family music, the smart playlist for browsing at home.':
     'Vuistregel: de mix voor onderweg en voor kinder- en gezinsmuziek, de slimme playlist om thuis rond te snuffelen.',
-  '<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist.':
-    '<Ui icon="edit">Bewerken</Ui> – muziek, naam en soort wijzigen; je muziek-app houdt de playlist.',
+  '<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist. Only with another type does it start over there as a new one.':
+    '<Ui icon="edit">Bewerken</Ui> – muziek, naam en soort wijzigen; je muziek-app houdt de playlist. Alleen met een andere soort begint ze daar als nieuwe playlist.',
   '<Ui icon="image">Cover</Ui> – a picture from band photos and album covers, or a photo of your own.':
     '<Ui icon="image">Cover</Ui> – een afbeelding van bandfoto’s en albumcovers, of een eigen foto.',
   '<Ui icon="dice">Reshuffle</Ui> – mixes only: a different selection right away.':
@@ -360,8 +360,8 @@ export default {
     '<Ui icon="x">✕</Ui> – verbergt de suggestie een half jaar; onderaan de pagina kun je hem terughalen.',
   'Some suggestions come entirely from your listening:':
     'Sommige suggesties komen helemaal uit jouw luistergedrag:',
-  '<b>New from your favorite bands</b> – what they released in the last two months.':
-    '<b>Nieuw van je favoriete bands</b> – wat ze in de afgelopen twee maanden hebben uitgebracht.',
+  '<b>New from your favorite bands</b> – what came into your library from them in the last two months.':
+    '<b>Nieuw van je favoriete bands</b> – wat er de afgelopen twee maanden van hen in je bibliotheek is bijgekomen.',
   '<b>Your October</b> – your most played songs of the last month.':
     '<b>Jouw oktober</b> – je meest gespeelde nummers van de afgelopen maand.',
   '<b>Discovered for you</b> – every Monday 30 songs you have never played, picked to fit your taste.':

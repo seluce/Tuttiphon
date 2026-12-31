@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 import math
+import re
 
 from . import deezerapi, i18n, mixer, playlists, rules, scenes
 from .i18n import N_, _, _n, _s
@@ -832,16 +833,24 @@ def stray_item(cfg):
             [{"label": _("Remove"), "do": "removeStrays", "files": [x["file"] for x in found]}])
 
 
-def _hidden(key, ignored):
-    """Hidden by the administrator? A note with a count in its key stays hidden while there is not more of it than then
-    (bands without genre tags …), one about a playlist with few songs however many there are."""
+def is_hidden(key, ignored):
+    """Hidden? A note with a count in its key stays hidden while there is not more of it than then (bands without genre
+    tags …), one that lists several playlists or music worlds as long as no other one joins them, one about a playlist with
+    few songs however many there are."""
     if key in ignored:
         return True
-    kind, _sep, n = key.rpartition("-")
-    if kind in ("untagged", "scenes", "deezer") and n.isdigit():   # i18n-ignore: keys
-        counts = [x[len(kind) + 1:] for x in ignored if x.startswith(kind + "-")]
-        return any(int(n) <= int(c) for c in counts if c.isdecimal())
-    return key.startswith("low|") and any(x.rpartition("|")[0] == key.rpartition("|")[0] for x in ignored)
+    m = re.fullmatch(r"(untagged|scenes|deezer)-(\d+)|(stray)\|(\d+)", key)
+    if m:
+        kind, n = key[:-len(m[2] or m[4])], int(m[2] or m[4])
+        return any(n <= int(x[len(kind):]) for x in ignored if x.startswith(kind) and x[len(kind):].isdecimal())
+    kind, _sep, rest = key.partition("|")
+    if kind == "low":
+        return any(x.rpartition("|")[0] == key.rpartition("|")[0] for x in ignored)
+    if kind not in ("unused", "dup", "autowelt", "autowelten"):   # i18n-ignore: keys
+        return False
+    same = ("autowelt", "autowelten") if kind.startswith("autowelt") else (kind,)
+    ids, hidden = set(rest.split("+")), [set(x.partition("|")[2].split("+")) for x in ignored if x.partition("|")[0] in same]
+    return any(ids <= x for x in hidden) if kind == "dup" else ids <= set().union(*hidden)   # i18n-ignore: keys
 
 
 def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
@@ -851,7 +860,7 @@ def inbox(cfg, lib, env, deezer_stats, handmade_list, users_ok):
     items = []
 
     def item(key, level, title, text, actions=()):
-        if not _hidden(key, ignored):
+        if not is_hidden(key, ignored):
             items.append({"key": key, "level": level, "title": title, "text": text, "actions": list(actions)})
 
     missing = [u for u, ok in users_ok.items() if not ok]

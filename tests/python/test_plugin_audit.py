@@ -271,8 +271,9 @@ class DayFileTest(unittest.TestCase):
             self.write(day, [{"t": stamp(day, dt.time(12, 30) if sid == "before" else NOON), "k": "report",
                               "id": sid, "pos": 20.0, "st": "playing", "pl": "phone"}])
         now = stamp(self.today, dt.time(12, 10))
-        self.assertEqual(listen.heard(USER, 2 * 86400, now=now), {"before", "between", "now"})
-        self.assertEqual(listen.sequence(USER, 2 * 86400, now=now), ["before", "between", "now"])
+        span = 2 * 86400 + 3600                     # an hour more: the day the clocks go back has 25
+        self.assertEqual(listen.heard(USER, span, now=now), {"before", "between", "now"})
+        self.assertEqual(listen.sequence(USER, span, now=now), ["before", "between", "now"])
 
     def test_a_damaged_byte_costs_one_line(self):
         day = self.today

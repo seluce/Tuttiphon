@@ -17,7 +17,7 @@
 
 <Card title={t('What should run by itself?')} icon="sunrise">
   <p class="muted small">{t('Tuttiphon can keep everything up to date by itself every day – and pick up new music as soon as it lands in the music folder. Both run as long as Tuttiphon is running, ideally in the Docker container on the NAS.')}</p>
-  <Row label={t('What happens every day')} hint={t('“Playlists” rebuilds the mixes that are due and switches seasons. “Everything” also runs the steps of “Update everything” – conversion, lyrics, covers, understanding music and Deezer, as far as they are on.')}>
+  <Row label={t('What happens every day')} hint={d.dailyMode === 'aus' ? t('Mixes are then no longer renewed and seasons do not switch – until the playlists are applied or “Update everything” runs.') : t('“Playlists” rebuilds the mixes that are due and switches seasons. “Everything” also runs the steps of “Update everything” – conversion, lyrics, covers, understanding music and Deezer, as far as they are on.')}>
     <Seg options={DAILY_MODES} value={d.dailyMode} onchange={(v) => (d.dailyMode = v)} />
   </Row>
   {#if d.dailyMode !== 'aus'}

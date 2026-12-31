@@ -156,8 +156,8 @@ export default {
     'Opnieuw husselen',
   'Rule of thumb: for streaming and “everything by …” lists, the smart playlist. For kids’ and family music and everything that should go offline onto the phone, the mix – e.g. “Kids · Seasons” as a weekly mix.':
     'Vuistregel: voor streamen en lijsten met “alles van …” de slimme playlist. Voor kinder- en gezinsmuziek en alles wat offline op de telefoon moet, de mix – bijv. “Kinderen · Seizoenen” als wekelijkse mix.',
-  '{edit} – everything can be changed; the name and ID in Navidrome stay, the music apps keep the playlist.':
-    '{edit} – alles kan worden gewijzigd; de naam en ID in Navidrome blijven, de muziek-apps houden de playlist.',
+  '{edit} – everything can be changed; the ID in Navidrome stays, the music apps keep the playlist. Only when the type changes (smart playlist or mix) does it become a new one in Navidrome.':
+    '{edit} – alles kan worden gewijzigd; de ID in Navidrome blijft, de muziek-apps houden de playlist. Alleen als de soort verandert (smart playlist of mix), wordt ze in Navidrome een nieuwe.',
   '{pause} – disappears from Navidrome but stays here with all its settings. Simply activate it again later.':
     '{pause} – verdwijnt uit Navidrome, maar blijft hier bewaard met al zijn instellingen. Later gewoon weer activeren.',
   'Pause playlist':
@@ -284,8 +284,8 @@ export default {
     '<b>Wat iedereen leuk vindt</b> – een gezinsplaylist waarin de smaak van iedere persoon even zwaar telt; wat iemand liever niet hoort, blijft eruit.',
   'Mixes renew themselves at the time of the daily refresh (<a class="link" href="#/einstellungen/ablaeufe">Settings → Automation</a>) – daily, on Mondays or on the 1st.':
     'Mixen vernieuwen zich op het tijdstip van de dagelijkse verversing (<a class="link" href="#/einstellungen/ablaeufe">Instellingen → Automatisering</a>) – dagelijks, op maandag of op de 1e.',
-  '<b>Mixes learn:</b> what was skipped comes up less often, songs someone rates 1 star never – with the Navidrome plugin for every account, otherwise for accounts whose password Tuttiphon knows. Switch: “Mixes that learn” under <a class="link" href="#/einstellungen/playlists">Settings → Playlists</a>.':
-    '<b>Mixen leren mee:</b> wat is overgeslagen, komt minder vaak, nummers die iemand 1 ster geeft nooit – met de Navidrome-plugin voor elk account, anders voor accounts waarvan Tuttiphon het wachtwoord kent. Schakelaar: “Mixen die meeleren” onder <a class="link" href="#/einstellungen/playlists">Instellingen → Playlists</a>.',
+  '<b>Mixes learn:</b> what was skipped comes up less often – with the Navidrome plugin for every account, otherwise for accounts whose password Tuttiphon knows. Songs someone rates 1 star no longer come at all; for that, Tuttiphon needs the password. Switch: “Mixes that learn” under <a class="link" href="#/einstellungen/playlists">Settings → Playlists</a>.':
+    '<b>Mixen leren mee:</b> wat is overgeslagen, komt minder vaak – met de Navidrome-plugin voor elk account, anders voor accounts waarvan Tuttiphon het wachtwoord kent. Nummers die iemand 1 ster geeft, komen helemaal niet meer; daarvoor heeft Tuttiphon het wachtwoord nodig. Schakelaar: “Mixen die meeleren” onder <a class="link" href="#/einstellungen/playlists">Instellingen → Playlists</a>.',
   '<b>The family’s mixes</b> heard on a person’s own account are recognized by their order (three songs in a row): what is played or skipped there teaches the family, not the person’s taste and mixes – with the Navidrome plugin.':
     '<b>Mixen van het gezin</b> die iemand op zijn eigen account afspeelt, herkent Tuttiphon aan de volgorde (drie nummers achter elkaar): wat daar wordt afgespeeld of overgeslagen, leert het gezin, niet de smaak en mixen van die persoon – met de Navidrome-plugin.',
   'A playlist’s page shows a preview, its bands and in plain words how it is made; a click on a song plays it.':

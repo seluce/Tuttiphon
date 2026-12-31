@@ -98,8 +98,8 @@
 
 <Card title={t('Run now')} icon="play">
   <div class="btns">
-    <button class="btn primary sm" disabled={S.running} onclick={() => startTask(['lyrics'], { lyrics_full: true })}><Icon name="search" size={15} />{t('Search all missing now')}</button>
-    <button class="btn sm" disabled={S.running} onclick={() => startTask(['lyrics'], { lyrics_all: true })}>{t('Retry recent misses too')}</button>
+    <button class="btn primary sm wrap" disabled={S.running} onclick={() => startTask(['lyrics'], { lyrics_full: true })}><Icon name="search" size={15} />{t('Search all missing now')}</button>
+    <button class="btn sm wrap" disabled={S.running} onclick={() => startTask(['lyrics'], { lyrics_all: true })}>{t('Retry recent misses too')}</button>
     <button class="btn sm ghost" disabled={S.running} onclick={() => startTask(['lyrics'], { dry_run: true })}>{t('Dry run')}</button>
   </div>
   <div class="hint">{t('“Search all missing now” runs without a time limit and can be stopped at any time. For the lyrics to appear in Navidrome, a scan is needed afterwards. With “Update everything” this happens automatically.')}</div>

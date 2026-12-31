@@ -48,13 +48,13 @@ from pathlib import Path
 
 from . import outage, progress
 from .config import flush, flush_folder, is_inside, load_env, new_temp, paths, temp_copy
-from .i18n import _s, said
+from .i18n import _s, _sn, said
 
 EXTENSIONS = {"flac": (".flac",), "wav": (".wav",), "aiff": (".aif", ".aiff"), "ape": (".ape",), "wv": (".wv",),
               "alac": (".m4a",)}
 SKIP_DIRS = ("@", "#", ".")   # Synology metadata (@eaDir), recycle bin (#recycle), hidden folders
 
-_pending_cache = {"key": None, "at": 0.0, "files": None}
+_pending_cache = {"key": None, "at": 0.0, "files": None, "cue": 0}
 # Recently created Opus files (path -> time): the folder watch does not take them for new music – it also tidies up here
 # (watch._forget_own())
 RECENT = {}
@@ -263,8 +263,21 @@ def changed_at(st):
     return st.st_ctime if st.st_mtime > time.time() + 300 else max(st.st_mtime, st.st_ctime)
 
 
+def _cue_stems(names):
+    """An album in one file: its songs are only in the .cue sheet next to it, which names the original (Album.flac and
+    Album.cue) – converted, it would point nowhere. -> the names of such files without their ending, in lower case"""
+    return {n[:-4].lower() for n in names if n.lower().endswith(".cue")}
+
+
+def _by_cue(path):
+    try:
+        return path.stem.lower() in _cue_stems(os.listdir(path.parent))
+    except OSError:
+        return False
+
+
 def find_sources(op, env=None, use_cache=False):
-    """All files to convert (older than minAgeMinutes)."""
+    """All files to convert (older than minAgeMinutes), without albums in one file (_cue_stems())."""
     root = music_dir(env)
     exts = tuple(e for f in op.get("formats", ["flac"]) for e in EXTENSIONS.get(f, ()))
     keep = op.get("original", "archive") == "keep"
@@ -273,11 +286,15 @@ def find_sources(op, env=None, use_cache=False):
         return list(_pending_cache["files"])
     min_age = (op.get("minAgeMinutes") or 0) * 60
     now = time.time()
-    files = []
+    files, by_cue = [], 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if not d.startswith(SKIP_DIRS)]
+        cues = _cue_stems(filenames)
         for name in filenames:
             if name.startswith("._") or not name.lower().endswith(exts):
+                continue
+            if name.rsplit(".", 1)[0].lower() in cues:
+                by_cue += 1
                 continue
             path = Path(dirpath) / name
             try:
@@ -292,7 +309,7 @@ def find_sources(op, env=None, use_cache=False):
                 continue   # .m4a is usually AAC (lossy) – do not convert again
             files.append(path)
     files.sort()
-    _pending_cache.update(key=key, at=time.time(), files=list(files))
+    _pending_cache.update(key=key, at=time.time(), files=list(files), cue=by_cue)
     return files
 
 
@@ -1190,11 +1207,18 @@ def run(cfg, log=print, stop=None, track=None, dry_run=False, files=None):
     new = files is not None
     if files is None:
         files = find_sources(op, env)
+        by_cue = _pending_cache["cue"]
     else:   # only matching formats that are still there (ALAC rather than AAC; with "keep" not converted yet)
         exts = tuple(e for f in op.get("formats", ["flac"]) for e in EXTENSIONS.get(f, ()))
         files = sorted(f for f in files if f.name.lower().endswith(exts) and f.exists()
                        and not (f.suffix.lower() == ".m4a" and _codec(f) != "alac")
                        and not _keep_skips(f, op))
+        by_cue = len(files)
+        files = [f for f in files if not _by_cue(f)]
+        by_cue -= len(files)
+    if by_cue:
+        log(_sn(by_cue, "{n} album in one file with a .cue sheet stays as it is: the sheet names the original.",
+                "{n} albums in one file with a .cue sheet stay as they are: the sheet names the original."))
     if files and op.get("original", "archive") == "archive":   # before converting anything: otherwise every song
         problem = archive_problem(music_dir(env), archive_dir(op), write_test=not dry_run)   # would exist twice
         if problem:

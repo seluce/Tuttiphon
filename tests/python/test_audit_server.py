@@ -465,6 +465,45 @@ class SmallFixesTest(unittest.TestCase):
             inv.assert_called_once()
 
 
+class OwnPasswordTest(unittest.TestCase):
+    """My account → store the password: trying it out must not be a way around the lockout of the sign-in."""
+
+    def test_wrong_ones_count_like_at_the_sign_in(self):
+        for box in (web._login_fails, web._login_blocked_said):
+            box.clear()
+            self.addCleanup(box.clear)
+        as_user(self)
+        h = web.Handler.__new__(web.Handler)
+        said, asked = [], []
+        h._client = lambda: ("192.0.2.7", True)
+        h._json = lambda data, status=200, **k: said.append(status)
+        answer = {"now": NavidromeError("wrong", code=40)}
+
+        def ping(_self, **_k):
+            asked.append(1)
+            if answer["now"]:
+                raise answer["now"]
+        with mock.patch.object(web, "load_env", lambda: {"NAV_URL": "http://nav"}), mock.patch.object(web.Navidrome, "ping", ping), \
+                mock.patch.object(web, "save_env") as saved, mock.patch.object(web.CACHE, "invalidate"), \
+                mock.patch.object(auth, "note_password"), mock.patch.object(web, "stars_for_new_accounts"), \
+                mock.patch.object(web.time, "sleep"), mock.patch.object(web.events, "say"):
+            answer["now"] = NavidromeError("away")
+            h._body = lambda: {"password": "x"}
+            for _ in range(12):                                    # Navidrome is not reachable: that is nobody's fault
+                self.assertRaises(NavidromeError, h._me_password)
+            answer["now"] = NavidromeError("wrong", code=40)
+            for _ in range(12):
+                h._me_password()
+            self.assertEqual((said, len(asked)), ([400] * 10 + [429] * 2, 22))
+            answer["now"] = None
+            h._me_password()
+            self.assertEqual(said[-1], 429)
+            saved.assert_not_called()
+            h._body = lambda: {"password": None}                   # forgetting it always works
+            h._me_password()
+            self.assertEqual(said[-1], 200)
+
+
 class StoredPasswordTest(unittest.TestCase):
     """H1: the interface learns when Navidrome no longer accepts the stored password of an account."""
 

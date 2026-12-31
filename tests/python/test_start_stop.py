@@ -42,6 +42,7 @@ sys.exit(tuttiphon.main())
 
 class CommandLineTest(unittest.TestCase):
     def setUp(self):
+        env.reset_caches()
         config.save_config(base_config())
         tasks.HISTORY_FILE.unlink(missing_ok=True)
         self.addCleanup(tasks.HISTORY_FILE.unlink, missing_ok=True)
@@ -126,6 +127,7 @@ class FirstStartTest(unittest.TestCase):
         return out.getvalue(), jobs
 
     def fresh(self):
+        env.reset_caches()
         env.clear_dir(env.SHARED)
         web.DAILY_FILE.unlink(missing_ok=True)
         self.addCleanup(web.DAILY_FILE.unlink, missing_ok=True)
@@ -146,13 +148,13 @@ class FirstStartTest(unittest.TestCase):
         with mock.patch.object(web, "load_env", return_value=complete):
             log, jobs = self.started()                           # connected, but away: that is worth a line
         self.assertIn("⚠ In the background", log)
-        self.assertEqual(jobs, ["plays", "plays", "backup", "watch", "night", "refresh"])
+        self.assertEqual(jobs, ["plays", "plays", "backup", "watch", "refresh", "night"])
 
     def test_nothing_runs_while_the_setup_assistant_is_open(self):
         """The connection is saved in its first step – the music folder and Navidrome stay as they are until “Finish”. Closed
         without finishing, it is over with the first person."""
         self.addCleanup(config.save_config, base_config())
-        full, out = base_config(), ["watch", "night", "refresh"]
+        full, out = base_config(), ["watch", "refresh", "night"]
         complete = {"NAV_URL": "http://127.0.0.1:9", "NAV_ADMIN_USER": "admin", "NAV_ADMIN_PASS": "x"}
         for what, done, people, runs in (("open", False, [], []), ("finished", True, [], out),
                                          ("closed, the first person is here", False, full["personen"], out)):

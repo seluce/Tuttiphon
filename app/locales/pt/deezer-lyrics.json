@@ -21,7 +21,7 @@
  "{n} song in Navidrome.": "{n} música no Navidrome.",
  "{n} songs in Navidrome.": "{n} músicas no Navidrome.",
  "⚠ No password for “{user}” – please enter it under Settings → Navidrome.": "⚠ Sem palavra-passe para «{user}» – introduza-a em Definições → Navidrome.",
- "No accounts selected for rating (Settings → Deezer stars).": "Nenhuma conta selecionada para a classificação (Definições → Estrelas do Deezer).",
+ "No account gets stars (Settings → Deezer stars) – only the ranks are saved.": "Nenhuma conta recebe estrelas (Definições → Estrelas do Deezer) – só são guardadas as posições.",
  "There are no people yet – the ranks are saved, the stars follow as soon as there are people.": "Ainda não há pessoas – as posições são guardadas, as estrelas seguem assim que houver pessoas.",
  "No user available for rating – passwords are missing (Settings → Navidrome).": "Nenhum utilizador disponível para a classificação – faltam palavras-passe (Definições → Navidrome).",
  "Full check started – it can be stopped at any time and continued later.": "Verificação completa iniciada – pode ser parada a qualquer momento e continuada mais tarde.",
@@ -112,5 +112,7 @@
  "{n} cover saved – Navidrome shows it after the next scan.": "{n} capa guardada – o Navidrome mostra-a após a leitura seguinte.",
  "{n} covers saved – Navidrome shows them after the next scan.": "{n} capas guardadas – o Navidrome mostra-as após a leitura seguinte.",
  "Stars for accounts that do not have them yet: {n} song": "Estrelas para contas que ainda não as têm: {n} música",
- "Stars for accounts that do not have them yet: {n} songs": "Estrelas para contas que ainda não as têm: {n} músicas"
+ "Stars for accounts that do not have them yet: {n} songs": "Estrelas para contas que ainda não as têm: {n} músicas",
+ "Lyrics cannot be saved in {n} folder ({error}).": "Não é possível guardar letras em {n} pasta ({error}).",
+ "Lyrics cannot be saved in {n} folders ({error}).": "Não é possível guardar letras em {n} pastas ({error})."
 }

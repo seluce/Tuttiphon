@@ -162,13 +162,17 @@ def _left_out(path):
 def items(cfg=None):
     """Existing backups, newest first – the newest with "skipped", what could not be read for it. Cached until the folder
     changes (the schedule asks every minute)."""
-    target = folder(cfg)
+    return list(_read_items(folder(cfg)) or [])
+
+
+def _read_items(target):
+    """-> the list, None: the folder cannot be read right now."""
     try:
         key = (str(target), target.stat().st_mtime_ns)
     except OSError:
-        return []
+        return None
     if _items["key"] == key:
-        return list(_items["list"])
+        return _items["list"]
     out = []
     try:
         for p in target.iterdir():
@@ -176,12 +180,12 @@ def items(cfg=None):
                 st = p.stat()
                 out.append({"name": p.name, "size": st.st_size, "time": dt.datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(timespec="minutes")})
     except OSError:
-        return []
+        return None
     out.sort(key=lambda x: NAME.match(x["name"]).group(1), reverse=True)
     if out:
         out[0]["skipped"] = _left_out(target / out[0]["name"])
     _items.update(key=key, list=out)
-    return list(out)
+    return out
 
 
 def prune(cfg=None):
@@ -206,11 +210,21 @@ def path_of(name, cfg=None):
 
 def done_today(cfg=None, since=None):
     """Is there a backup of today? since: … or of the time from this moment on (web._backup_daily()). One from the
-    future (the clock was wrong) does not count."""
+    future (the clock was wrong) does not count. The folder cannot be read right now (a disk that is only there at times):
+    as it was last seen."""
     now = dt.datetime.now()
     first, last = (f"{t:%Y-%m-%d_%H%M%S}" for t in (since or now.replace(hour=0, minute=0, second=0),
                                                     now.replace(hour=23, minute=59, second=59)))
-    return any(first <= NAME.match(x["name"]).group(1) <= last for x in items(cfg))
+    return any(first <= NAME.match(x["name"]).group(1) <= last for x in known(cfg))
+
+
+def known(cfg=None):
+    """The backups there are – while the folder cannot be read, the ones last seen in it."""
+    target = folder(cfg)
+    found = _read_items(target)
+    if found is None:
+        found = _items["list"] if _items["key"] and _items["key"][0] == str(target) else []
+    return found
 
 
 def status(cfg=None):

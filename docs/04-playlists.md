@@ -343,10 +343,11 @@ those of the playlist owner. Where the stars come from (Deezer rating) is descri
 
 **Without stars to go by** (`rules.no_stars()`) the minimum rating of the worlds and `settings.allMinRating` does not
 count – it would leave nothing over but the favorites. That is so when the step `deezer` is not part of
-`settings.pipeline` (Deezer gives no stars, `rules.deezer_off()`) and hardly any song reaches the minimum rating
+`settings.pipeline` (Deezer gives no stars, `rules.deezer_off()`) or the playlist's account is not to get any (`rules.without_stars()`:
+switched off under “Who gets stars?”), and hardly any song reaches the minimum rating
 (`Library.few_stars()`): fewer than 15 songs – in a library of more than 1,500 songs fewer than 1 %, in one of less than
 150 fewer than every tenth. The stars of the playlist's account count, as in Navidrome (`mixer.owner_lib()`; without a
-stored password the average of all accounts). A few stars given by hand, or songs turned down with 1 star, thus do not
+stored password the stars Tuttiphon once gave it, or if nobody ever got any the average of all accounts). A few stars given by hand, or songs turned down with 1 star, thus do not
 empty the playlists again. While Deezer is on, the stars are only not there yet, and the rule stays. The playlist's own `minRating`, the vibe's `filters.minRating` (“Top hits”) and
 “Only the hits” are about stars and always count.
 
@@ -397,7 +398,7 @@ of Navidrome 0.64 (`persistence/criteria_sql.go`):
 | rating | missing = 0 |
 | `gt duration` | Navidrome stores seconds with decimals, the API returns them truncated – hence `v + 0.999 > value` |
 | date | `inTheLast`/`notInTheLast` compare the date (first 10 characters) with today − n days. As in Navidrome (timestamp > `'YYYY-MM-DD'`), the boundary day belongs to `inTheLast` (date ≥ boundary); the date counts as Navidrome writes it, in its own time zone (checked with 0.65 and 0.66); `notInTheLast` matches songs without a date or with a date before the boundary |
-| `filepath` | as in Navidrome, the real file path (`Library._load_paths()` → `library.real_paths()`, native `GET /api/song`); Subsonic only returns a path built from tags. If Navidrome cannot be reached for this, that built path serves as an approximation – for this loaded library |
+| `filepath` | as in Navidrome, the real file path (`Library._load_paths()` → `library.real_paths()`, native `GET /api/song`); Subsonic only returns a path built from tags. If Navidrome cannot be reached for this, that built path serves as an approximation – for this loaded library. Several libraries in Navidrome each name their paths relative to their own folder: `library._in_music_folder()` finds out with a sample where in the music folder each one lies; songs of a library outside it have no path (and take no part in mixes, lyrics and sound analysis), said once in the server log |
 
 Supported fields: `artist`, `albumartist`, `genre`, `album`, `title`, `filepath`, `year`, `duration`, `rating`,
 `loved`, `playcount`, `lastplayed`, `dateadded`. Operators: `contains`, `notContains`, `startsWith`, `endsWith`,
@@ -521,6 +522,8 @@ is already backed up. Everything else is considered foreign.
    read-only, disk full) make the step end with an error once everything else is written, so the run gets
    [another try](05-maintenance.md#another-try-by-itself). One that cannot be built does not: no further try would
    change that.
+   Were playlists written before, and now neither they nor anything else is in the music folder, it is not mounted right now:
+   `write()` ends with an error before it writes anything – the files would lie hidden under the mounted folder later.
 5. Files from `current` or the configuration that no longer belong to an active playlist and belong to Tuttiphon
    are deleted (“removed from Navidrome”). Foreign files are left alone. If the file belongs to a taken-over
    playlist that Tuttiphon has never written (`takeover.backup` empty), `write()` first backs up the original
@@ -1288,7 +1291,7 @@ the highest match rate, from 0.3). If `settings.analysis.classify` is `off`, it 
 world action for “New”, no `class|…` entries. The `auto|…` entries do not depend on it; a classified band
 is in a world and therefore no longer appears as “New”. Because a band that was taken back is then in `excludedArtists` and
 stays in `state/auto_assigned.json`, classification never assigns it by itself again. Titles and texts name music worlds and scenes only by name, without
-an icon. Entries whose key is in `cfg.ignored` are dropped, those with a count in the key as long as there is not more of it than when it was hidden (`suggest._hidden()`). Bands of a world that
+an icon. Entries whose key is in `cfg.ignored` are dropped, those with a count in the key as long as there is not more of it than when it was hidden (`suggest.is_hidden()`). Bands of a world that
 are no longer in the library are no note: they stay in its list and count again when they come back. `web.api_inbox()` prepends a warning
 if an instance of another installation reports in ([Operations](08-operations.md#multiple-instances)). Users get `web.user_inbox()` instead (profile – while their account
 has no person –, preferences, first playlist, password, tidying up and the taste hints of their own person – never

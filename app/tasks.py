@@ -70,9 +70,12 @@ def pipeline(cfg=None):
     return [s for s in PIPELINE if s in chosen] if isinstance(chosen, list) else list(PIPELINE)
 
 
+LEFTOVER = re.compile(r"\..+\.\d+\.\d+\.[0-9a-f]{8}\.tmp")   # as config.write_atomic() names them
+
+
 def tidy(now=None):
     """Tidy up once a day: logs older than 90 days, the history down to the last 2,000 runs, cached images not renewed
-    for 60 days (used ones are fetched fresh every 14 days). Backups (backup/) stay – they are small and cannot be
+    for 60 days (used ones are fetched fresh every 14 days), files left half-written. Backups (backup/) stay – they are small and cannot be
     restored otherwise. -> number of deleted files."""
     from .images import CACHE_DIR
     now = now or time.time()
@@ -87,6 +90,7 @@ def tidy(now=None):
                     removed += 1
             except OSError:
                 pass
+    removed += _leftovers(now)
     try:
         with _history_lock:
             lines = read_bytes(HISTORY_FILE).splitlines(keepends=True)
@@ -94,6 +98,33 @@ def tidy(now=None):
                 write_atomic(HISTORY_FILE, b"".join(lines[-2000:]))
     except OSError:
         pass
+    return removed
+
+
+def _leftovers(now):
+    """Half-written files of write_atomic() – left when the power failed or the container was killed at that moment."""
+    from .config import BACKUP_DIR, DATA_DIR
+    from .images import CACHE_DIR
+    from .playlists import playlist_dir
+    folders = [DATA_DIR, BACKUP_DIR]
+    try:
+        folders.append(playlist_dir(load_config()))
+        folders += [d for d in STATE_DIR.rglob("*") if d.is_dir() and CACHE_DIR not in (d, *d.parents)]
+    except (OSError, ValueError):
+        pass
+    removed = 0
+    for folder in {STATE_DIR, *folders}:
+        try:
+            found = [f for f in folder.iterdir() if LEFTOVER.fullmatch(f.name)]
+        except OSError:
+            continue
+        for path in found:
+            try:
+                if path.is_file() and not path.is_symlink() and now - path.stat().st_mtime > 86400:
+                    path.unlink()
+                    removed += 1
+            except OSError:
+                pass
     return removed
 
 
@@ -147,8 +178,16 @@ def history(limit=30):
         if isinstance(entry, dict) and isinstance(entry.get("start"), str):
             out.append(entry)
     out.reverse()   # started in the same second: the later one first, too
-    out.sort(key=lambda e: e["start"], reverse=True)
+    out.sort(key=started_at, reverse=True)
     return out[:limit]
+
+
+def started_at(entry):
+    """Unix time an entry of the history started. Not its local time: that comes twice when the clocks go back."""
+    try:
+        return entry["at"] if isinstance(entry.get("at"), int) else dt.datetime.fromisoformat(entry["start"]).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return 0
 
 
 class _InstanceLock:
@@ -456,6 +495,7 @@ class TaskRunner:
             self.log(_s("▶ {name} – {start:%Y-%m-%d %H:%M}", name=self.name, start=started))
             if opts.get("night_end"):
                 night.begin(opts["night_end"], steps)
+            self._new_ids(opts)
             self._langzeit(opts)
             for pos, step in enumerate(steps):
                 if self.stop.is_set():
@@ -508,7 +548,7 @@ class TaskRunner:
             except OSError:
                 pass
             self.logfile = None
-            entry = {"start": started.isoformat(timespec="seconds"), "end": ended.isoformat(timespec="seconds"),
+            entry = {"at": int(started.timestamp()), "start": started.isoformat(timespec="seconds"), "end": ended.isoformat(timespec="seconds"),
                      "name": self.name, "steps": steps, "results": self.results, "summary": ctx["summary"],
                      "log": path.name, "dryRun": bool(opts.get("dry_run")), **({"byHand": True} if self._by_hand else {}),
                      **({"again": True} if again else {}),
@@ -829,6 +869,20 @@ class TaskRunner:
                 self.log(_s("⚠ Self-check: {error}", error=e))
         self._all_written(waiting)
         return result["missing"] == 0
+
+    def _new_ids(self, opts):
+        """Navidrome has started over with an empty database: what is known about the songs goes along to their new IDs
+        (moves.py) – before anything is measured, asked for or forgotten. Never in a dry run."""
+        from . import moves
+        from .navidrome import NavidromeError
+        if opts.get("dry_run") or not moves.PATHS_FILE.exists():
+            return
+        try:
+            moves.follow_songs(CACHE.get(), log=self.log)
+        except NavidromeError:   # cannot be reached: the steps that need it say so
+            pass
+        except Exception as e:   # noqa: BLE001 – must never prevent the run; again next time
+            self.log(_s("⚠ Long-term maintenance: {error}", error=e))
 
     def _langzeit(self, opts):
         """Once a week: trash, vanished songs, old marks, lyrics index (langzeit.py) – at the start of a run, while it holds

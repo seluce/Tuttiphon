@@ -71,7 +71,8 @@ const closedBefore = () => {
 }
 
 const first = resolve(choice())
-const firstDict = await dictOf(first)
+// the connection drops just now: once more, then in English – never an empty page
+const firstDict = await dictOf(first).catch(() => dictOf(first)).catch(() => ({}))
 // replaced as a whole on a change (raw: the dictionary itself is never proxied)
 // instead: English texts that others take the place of (without-deezer.js), or null
 let cur = $state.raw({ lang: first, locale: localeOf(first), dict: firstDict, instead: closedBefore() ? WITHOUT_DEEZER : null })

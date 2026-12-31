@@ -72,6 +72,15 @@ class ControlQuestionTest(ControlCase):
                 self.assertFalse(self.closed(FOUND))
         self.assertFalse(self.closed(OFFLINE, days=30))          # it answered in between: counted anew
 
+    def test_two_outages_nobody_asked_between_are_not_one(self):
+        deezerapi.STATE_FILE.write_text(json.dumps({"since": time.time() - 90 * 86400, "closed": False, "last": time.time() - 89 * 86400}))
+        with mock.patch.object(deezerapi, "_ask", return_value="silent"):
+            self.assertFalse(deezerapi.closed(0))
+            state = json.loads(deezerapi.STATE_FILE.read_text())
+            self.assertAlmostEqual(state["since"], time.time(), delta=60)
+            deezerapi.STATE_FILE.write_text(json.dumps({"since": time.time() - 8 * 86400, "closed": False, "last": time.time() - 86400}))
+            self.assertTrue(deezerapi.closed(0))                 # asked again and again for more than a week
+
     def test_an_outage_does_not_open_it_again(self):
         self.closed(refusal(403))
         first = deezerapi.since()

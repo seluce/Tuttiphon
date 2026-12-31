@@ -88,6 +88,8 @@ class CoverTest(unittest.TestCase):
         self.assertEqual([a["id"] for a in got], ["al-o"])
         for t, due in ((time.time() - 60, []), (time.time() + 3e8, ["al-o"])):   # only just tried – or the clock was wrong then
             self.assertEqual([a["id"] for a in albumcover.candidates(self.lib, self.root, meta, {"al-o": {"t": t}})], due)
+        # a folder that could not be written to: still due, but after the others
+        self.assertEqual([a["id"] for a in albumcover.candidates(self.lib, self.root, meta, {"al-o": {"w": 5}})], ["al-o"])
 
     def test_image_check(self):
         self.assertIsNone(albumcover._image(b"\xff\xd8\xff" + b"0" * 100))   # too small

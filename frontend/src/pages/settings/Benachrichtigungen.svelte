@@ -54,7 +54,7 @@
   </Row>
   <Row label={t('Your topic')} hint={t('For notifications to you. Only letters, digits, - and _. Anyone who knows the topic can read along.')}>
     <div class="flex gap-2 items-center max-mobile:w-full">
-      <input class="input w-[200px] max-mobile:flex-1" value={nt.topic || ''} placeholder="tuttiphon-admin-…" aria-label={t('Your topic')} onchange={(e) => set('topic', e.currentTarget.value.trim())} /><!-- i18n-ignore: example topic -->
+      <input class="input w-[200px] max-mobile:flex-1 min-w-0" value={nt.topic || ''} placeholder="tuttiphon-admin-…" aria-label={t('Your topic')} onchange={(e) => set('topic', e.currentTarget.value.trim())} /><!-- i18n-ignore: example topic -->
       <button class="btn sm" disabled={!nt.enabled || !nt.topic} onclick={test}>{t('Send test')}</button>
     </div>
   </Row>

@@ -14,6 +14,7 @@ On Sundays review() tells the administrators what is new under “To review” �
 State: state/alerts.json – {"open": {key: {"since": s, "told": true, "fixed": s, …}}, "asked": the day of the plugin's last
 question, "review": {"week": the Sunday, "known": {note: the day it was last there}}}
 """
+import copy
 import datetime as dt
 import json
 import re
@@ -38,14 +39,29 @@ QUIET = ("offer", "auto", "autowelt", "autowelten", "deezer", "alert", "instance
 NAMED = ("new", "class", "scenes", "untagged")   # i18n-ignore: keys – about bands: the message says which; of the others
 #                                                  (playlists, people) it only says how many
 _lock = threading.RLock()
+_unsaved = {"data": None}   # the state as long as it cannot be written – a full disk is the likeliest reason for a backup to fail
 
 
 def _read():
+    if _unsaved["data"] is not None:
+        return copy.deepcopy(_unsaved["data"])
     try:
         data = json.loads(read_text(STATE_FILE))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _load():
+    """The state to change and write again."""
+    return copy.deepcopy(_unsaved["data"]) if _unsaved["data"] is not None else load_to_write(STATE_FILE, {})
+
+
+def _save(data):
+    """Not possible (disk full): it counts from memory until it is."""
+    _unsaved["data"] = data
+    write_atomic(STATE_FILE, json.dumps(data, ensure_ascii=False))
+    _unsaved["data"] = None
 
 
 def _part(data, name):
@@ -98,10 +114,13 @@ def _plugin(cfg, data, now):
         return {"plugin": {"bad": None}}
     contact = max([*last.values(), data.get("asked") or ""])
     days, plays = set(), 0
-    for user in last:
-        for day, n in rueckblick.plays_between(user, dt.date.fromisoformat(contact) + dt.timedelta(days=1), now.date())[1].items():
-            if n:
-                days.add(day)
+    for user, day in last.items():
+        counted = rueckblick.plays_between(user, dt.date.fromisoformat(day) + dt.timedelta(days=1), now.date())[1]
+        if sum(1 for d, n in counted.items() if n and d < contact) >= PLUGIN_DAYS:
+            continue   # it listened without the plugin while that was in touch: with a player the plugin does not see
+        for d, n in counted.items():
+            if n and d > contact:
+                days.add(d)
                 plays += n
     if len(days) >= PLUGIN_DAYS and plays >= PLUGIN_PLAYS:
         return {"plugin": {"bad": True, "contact": contact}}
@@ -149,7 +168,7 @@ def check(cfg, backup=None, now=None):
     now = now or dt.datetime.now()
     at = now.timestamp()
     with _lock:
-        data = load_to_write(STATE_FILE, {})
+        data = _load()
         before = json.dumps(data, sort_keys=True)
         opened = _part(data, "open")
         found = _found(cfg, data, backup, now)
@@ -171,40 +190,52 @@ def check(cfg, backup=None, now=None):
         wanted = notify.wants(cfg, "trouble")
         for key in [k for k, x in opened.items() if "fixed" in x and (not wanted or not 0 <= at - x["fixed"] < KEEP_FIXED)]:
             del opened[key]
-        if wanted and _by_day(now):
-            due = {}
-            for key, x in opened.items():
-                if not x.get("told") and at - x["since"] >= GRACE:
-                    due.setdefault(key.split("|")[0], []).append(x)
-            for kind, entries in due.items():
-                if _tell(cfg, _message(kind, entries), "warning"):
-                    for x in entries:
-                        x["told"] = True
-            fixed = [k for k, x in opened.items() if "fixed" in x]
-            if fixed and _tell(cfg, _works_again(sorted({k.split("|")[0] for k in fixed})), "white_check_mark"):
-                for key in fixed:
-                    del opened[key]
-        if json.dumps(data, sort_keys=True) != before:
-            write_atomic(STATE_FILE, json.dumps(data, ensure_ascii=False))
+        try:
+            if wanted and _by_day(now):
+                due = {}
+                for key, x in opened.items():
+                    if not x.get("told") and at - x["since"] >= GRACE:
+                        due.setdefault(key.split("|")[0], []).append(x)
+                for kind, entries in due.items():
+                    if _tell(cfg, _message(kind, entries), "warning"):
+                        for x in entries:
+                            x["told"] = True
+                fixed = [k for k, x in opened.items() if "fixed" in x]
+                if fixed and _tell(cfg, _works_again(sorted({k.split("|")[0] for k in fixed})), "white_check_mark"):
+                    for key in fixed:
+                        del opened[key]
+        finally:   # what was told stays told, whatever happens to the next message
+            if _unsaved["data"] is not None or json.dumps(data, sort_keys=True) != before:
+                _save(data)
 
 
 def items(now=None):
     """“To review” entries (administrator) for what does not work right now – each until it does, or hidden for this time."""
+    from . import auth
     out, now = [], (now or dt.datetime.now()).timestamp()
     for key, x in sorted(_part(_read(), "open").items()):
         if not isinstance(x, dict) or "fixed" in x or not (x.get("told") or now - x.get("since", now) >= GRACE):
             continue
         kind = key.split("|")[0]
+        if kind == "password" and not auth.password_rejected(x.get("user") or ""):
+            continue   # a new one was entered since the last check
         if kind == "backup":
             title, text = _("The nightly backup fails"), _("There is no new backup. Tuttiphon tries again every hour.")
             if x.get("error"):
                 text += " " + _("Reason: {error}", error=x["error"])
             action = {"label": _("View"), "do": "goto", "href": "#/einstellungen/sicherung"}
         elif kind == "password":
-            title = _("Navidrome rejects the password of “{user}”", user=x.get("user") or key.split("|", 1)[1])
-            text = _("It was probably changed in Navidrome. Until you enter the new one, this account gets no new stars "
-                     "and its statistics stand still.")
-            action = {"label": _("Enter"), "do": "settings"}
+            user = x.get("user") or key.split("|", 1)[1]
+            there = {u["name"].lower() for u in auth.navidrome_users()}
+            if there and user.lower() not in there:
+                title = _("The Navidrome account “{user}” no longer exists", user=user)
+                text = _("It was deleted or renamed in Navidrome. Choose another account for the person, or delete the person.")
+                action = {"label": _("View"), "do": "goto", "href": "#/personen"}
+            else:
+                title = _("Navidrome rejects the password of “{user}”", user=user)
+                text = _("It was probably changed in Navidrome. Until you enter the new one, this account gets no new stars "
+                         "and its statistics stand still.")
+                action = {"label": _("Enter"), "do": "settings"}
         elif kind == "plugin" and x.get("contact"):
             title = _("The Navidrome plugin is silent")
             text = _("Music is playing, but the plugin has not been in touch since {date:%b %-d}. Until it is, the smart queue "
@@ -260,7 +291,7 @@ def review(cfg, entries, now=None):
     if now.date() == sunday and now.hour < REVIEW_HOUR:
         sunday -= dt.timedelta(days=7)
     with _lock:
-        data = load_to_write(STATE_FILE, {})
+        data = _load()
         state = _part(data, "review")
         week, first = sunday.isoformat(), "week" not in state
         if state.get("week") == week:
@@ -283,4 +314,4 @@ def review(cfg, entries, now=None):
         today, oldest = now.date().isoformat(), (now.date() - dt.timedelta(days=KNOWN_DAYS)).isoformat()
         state["known"] = {**{k: d for k, d in known.items() if isinstance(d, str) and d >= oldest}, **{k: today for k in there}}
         state["week"] = week
-        write_atomic(STATE_FILE, json.dumps(data, ensure_ascii=False))
+        _save(data)

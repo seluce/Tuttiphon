@@ -96,8 +96,8 @@ export default {
     '<b>Também os mixes da família:</b> se ouvir um com a sua própria conta, o Tuttiphon reconhece-o pela ordem – então quem aprende é a família, não o seu próprio gosto.',
   'Rule of thumb: the mix for on the go and for children’s and family music, the smart playlist for browsing at home.':
     'Regra prática: o mix para fora de casa e para música infantil e de família, a playlist inteligente para explorar em casa.',
-  '<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist.':
-    '<Ui icon="edit">Editar</Ui> – alterar a música, o nome e o tipo; a sua app de música mantém a playlist.',
+  '<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist. Only with another type does it start over there as a new one.':
+    '<Ui icon="edit">Editar</Ui> – alterar a música, o nome e o tipo; a sua app de música mantém a playlist. Só com outro tipo começa lá como uma nova.',
   '<Ui icon="image">Cover</Ui> – a picture from band photos and album covers, or a photo of your own.':
     '<Ui icon="image">Capa</Ui> – uma imagem com fotos das bandas e capas de álbuns, ou uma foto sua.',
   '<Ui icon="dice">Reshuffle</Ui> – mixes only: a different selection right away.':
@@ -360,8 +360,8 @@ export default {
     '<Ui icon="x">✕</Ui> – oculta a sugestão durante meio ano; pode trazê-la de volta no fundo da página.',
   'Some suggestions come entirely from your listening:':
     'Algumas sugestões vêm inteiramente do que ouve:',
-  '<b>New from your favorite bands</b> – what they released in the last two months.':
-    '<b>Novidades das suas bandas favoritas</b> – o que lançaram nos últimos dois meses.',
+  '<b>New from your favorite bands</b> – what came into your library from them in the last two months.':
+    '<b>Novidades das suas bandas favoritas</b> – o que chegou delas à sua biblioteca nos últimos dois meses.',
   '<b>Your October</b> – your most played songs of the last month.':
     '<b>O seu outubro</b> – as suas músicas mais ouvidas do último mês.',
   '<b>Discovered for you</b> – every Monday 30 songs you have never played, picked to fit your taste.':

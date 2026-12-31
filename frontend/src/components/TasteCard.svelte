@@ -59,9 +59,9 @@
       <div class="grid gap-1.5">
         <b class="small">{t('Music worlds')}</b>
         {#each taste.welten as w (w.id)}
-          <div class="flex items-center gap-3">
-            <span class="w-[150px] max-mobile:w-[110px] ell small">{w.name}</span>
-            <div class="progress flex-1"><i style:width="{Math.min(100, w.share * 250)}%"></i></div>
+          <div class="flex items-center gap-3 max-mobile:gap-2">
+            <span class="w-[150px] max-mobile:w-[90px] ell small shrink-0">{w.name}</span>
+            <div class="progress flex-1 min-w-0"><i style:width="{Math.min(100, w.share * 250)}%"></i></div>
             <span class="tiny muted w-[44px] text-right">{pct(w.share)}</span>
             {#if likes}
               {#if has('welten', w.id)}
@@ -81,7 +81,7 @@
         <div class="chips">
           {#each taste.artists as a (a.name)}
             <span class="chip has-av">
-              <button type="button" class="contents cursor-pointer" onclick={() => openArtist(a.name)}><Avatar name={a.name} size={24} />{a.name}</button>
+              <button type="button" class="flex items-center gap-1.5 min-w-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-accent" onclick={() => openArtist(a.name)}><Avatar name={a.name} size={24} /><span class="min-w-0 wrap-anywhere text-left">{a.name}</span></button>
               {#if likes && !has('artists', a.name)}
                 <button type="button" class="x" title={t('Add as favorite band')} aria-label={t('Add “{name}” as favorite band', { name: a.name })} onclick={() => add('artists', a.name)}>+</button>
               {/if}

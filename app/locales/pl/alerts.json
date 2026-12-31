@@ -29,5 +29,7 @@
   "few": "{n} więcej w „Do przejrzenia”",
   "many": "{n} więcej w „Do przejrzenia”"
  },
- "Look under “To review” on the home page.": "Zajrzyj na stronie startowej do „Do przejrzenia”."
+ "Look under “To review” on the home page.": "Zajrzyj na stronie startowej do „Do przejrzenia”.",
+ "The Navidrome account “{user}” no longer exists": "Konto Navidrome „{user}” już nie istnieje",
+ "It was deleted or renamed in Navidrome. Choose another account for the person, or delete the person.": "Zostało usunięte lub zmieniono jego nazwę w Navidrome. Wybierz inne konto dla tej osoby albo usuń osobę."
 }

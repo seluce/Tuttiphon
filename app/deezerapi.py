@@ -81,13 +81,17 @@ def closed(fresh=FRESH):
         answer, state, now = _ask(), _load(), time.time()
         shut = False
         if answer != "open":
-            since = min(state.get("since", now), now)   # in the future: the clock was wrong back then
+            since, last = min(state.get("since", now), now), state.get("last")   # in the future: the clock was wrong back then
+            if not isinstance(last, (int, float)):
+                last = since
+            if not state.get("closed") and now - last > SILENT_DAYS * 86400:
+                since = now   # nobody asked for that long: an old outage says nothing about this one
             shut = answer == "refused" or bool(state.get("closed")) or now - since >= SILENT_DAYS * 86400
         try:
             if answer == "open":
                 STATE_FILE.unlink(missing_ok=True)
-            elif state != {"since": since, "closed": shut}:
-                write_atomic(STATE_FILE, json.dumps({"since": since, "closed": shut}))
+            else:
+                write_atomic(STATE_FILE, json.dumps({"since": since, "closed": shut, "last": now}))
         except OSError:   # e.g. disk full: it is found out again in the next run
             pass
         if shut != bool(state.get("closed")):

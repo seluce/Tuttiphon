@@ -272,6 +272,23 @@ class TestHousekeeping(BackupTest):
         self.fake(dt.date.today().isoformat())
         self.assertTrue(backup.done_today(self.cfg))
 
+    def test_the_folder_is_away_for_a_while(self):
+        """A share or a USB disk that is only there at times: what was seen in it still counts, until it is seen again."""
+        self.fake(dt.date.today().isoformat())
+        self.assertTrue(backup.done_today(self.cfg))
+        away = self.folder.with_name("away")
+        self.folder.rename(away)
+        self.addCleanup(shutil.rmtree, away, True)
+        self.assertTrue(backup.done_today(self.cfg))
+        self.assertEqual((len(backup.known(self.cfg)), backup.items(self.cfg)), (1, []))
+        self.folder.mkdir()                                                # back, and empty
+        self.assertFalse(backup.done_today(self.cfg))
+        self.folder.rmdir()
+        away.rename(self.folder)
+        self.assertTrue(backup.done_today(self.cfg))
+        self.cfg["settings"]["backup"]["dir"] = str(self.folder) + "-new"   # another folder: nothing is known about it
+        self.assertEqual(backup.known(self.cfg), [])
+
     def test_folder(self):
         st = self.cfg["settings"]["backup"]
         st["dir"] = ""

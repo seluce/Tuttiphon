@@ -29,10 +29,12 @@ class NoPeopleTest(StarsCase):
         self.rate()
         self.assertEqual((self.stars["anna"], self.services.asked), ({"a": 4}, []))
 
-    def test_still_an_error_when_nobody_is_chosen(self):
+    def test_turned_off_for_everyone_is_no_error(self):
         self.cfg["personen"] = [{**self.people[0], "user": "anna"}]
         self.cfg["settings"]["deezer"]["users"] = []
-        self.assertRaisesRegex(RuntimeError, "No accounts selected", self.rate)
+        self.assertEqual((self.rate()["found"], self.stars["anna"]), (1, {}))
+        self.assertTrue(any("No account gets stars" in x for x in self.lines))
+        self.assertFalse(any("no people yet" in x for x in self.lines))
         self.cfg["settings"]["deezer"]["users"] = ["oma"]
         self.assertRaisesRegex(RuntimeError, "passwords are missing", self.rate)
 
@@ -209,13 +211,34 @@ class NewAccountTest(StarsCase):
         config.save_env({"NAV_PASS_BEN": "x"})
         for what, settings, sandbox, steps in (
                 ("Deezer is off", {"pipeline": ["playlists", "scan"]}, None, None),
-                ("this account gets no stars", {"deezer": {"users": ["anna"]}}, None, None),
+                ("nobody gets stars", {"deezer": {"users": []}}, None, None),
                 ("a test server", {}, Path("/x"), None),
                 ("applied by hand only", {"autoApply": False}, None, ["deezer"])):
             with self.subTest(what), mock.patch.object(web, "sandbox", lambda box=sandbox: box):
                 self.save(settings={"deezer": {"rate": 15}, **settings})
                 self.save(self.person)
                 self.assertEqual(self.ran(), steps)
+
+    def test_the_list_of_accounts_follows_the_people(self):
+        """One account was switched off once: from then on there is a list, and nobody thinks of it when someone joins."""
+        def listed():
+            return config.load_config()["settings"]["deezer"]["users"]
+        ben, oma = self.person, {**self.person, "id": "oma", "name": "Oma", "user": "oma"}
+        self.save(oma, settings={"deezer": {"users": ["anna"]}})                       # oma: switched off
+        self.save(oma, ben)
+        self.assertEqual(listed(), ["anna", "ben"])
+        self.save(oma, {**ben, "user": "benno"})                                       # another account for him
+        self.assertEqual(listed(), ["anna", "benno"])
+        self.save({**oma, "user": "grandma"}, {**ben, "user": "Benno"})                # she stays switched off
+        self.assertEqual(listed(), ["anna", "benno"])
+        self.save()
+        self.assertEqual(listed(), ["anna"])
+        self.save(settings={"deezer": {"users": []}})                                  # nobody – that is how it is wanted
+        self.save(ben)
+        self.assertEqual(listed(), [])
+        self.save(settings={"deezer": {"users": None}})
+        self.save(ben)
+        self.assertIsNone(listed())
 
     def test_a_large_part_without_ranks_does_not_hold_up_the_playlists(self):
         self.known(a={"r": 700000, "s": 4, "t": 5, "u": {"anna": 4}})

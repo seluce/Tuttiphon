@@ -66,7 +66,7 @@
               <div class="grid grid-cols-[minmax(0,1fr)] gap-1">
                 {#each c.items as x, i (i)}
                   <div class="flex gap-3 items-center py-1">
-                    <button type="button" class="contents cursor-pointer" onclick={() => openArtist(x.artist)} title={x.artist}>
+                    <button type="button" class="shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-accent" onclick={() => openArtist(x.artist)} title={x.artist}>
                       <Avatar name={x.artist || '?'} id={x.artistId} size={30} />
                     </button>
                     <div class="flex-1 min-w-0">

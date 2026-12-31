@@ -294,7 +294,7 @@ def summary(cfg, lib, user, kind="woche", year=None):
 def snapshot_all(cfg=None, base_lib=None, log=lambda *_: None):
     """Record the counter state for every person's Navidrome account (with a password)."""
     from .library import CACHE
-    from .stats import songs_for
+    from .stats import Refused, songs_for
     cfg, env = cfg or load_config(), load_env()
     base = base_lib or CACHE.get()
     users = [p["user"] for p in cfg["personen"]]   # one person per account
@@ -308,6 +308,8 @@ def snapshot_all(cfg=None, base_lib=None, log=lambda *_: None):
             done[u] = snapshot(u, songs)
         except Exception as e:   # no password, or a file briefly not readable -> leave out this account this time
             log(_s("Recap: {user} skipped ({error})", user=u, error=e))
+            if isinstance(e, Refused):
+                done[u] = None   # another try in an hour would not help: once a day is enough until there is a new password
             if user_password(env, u):
                 # only this time without its list: a day counted now would miss its plays for good, so the last days
                 # wait for the next attempt (their moments stay listenclock.KEEP_DAYS)

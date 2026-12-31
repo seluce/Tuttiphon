@@ -588,6 +588,45 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(f([]), "")
 
 
+class TestManyBands(unittest.TestCase):
+    """Navidrome chains the rules of a list with AND/OR, and SQLite takes at most 1000 of them in a chain: with more, the
+    playlist stays empty without a word. (0.66 puts the bands of a list into one condition, titles not – this is the chain
+    of all of them, as a version without that would build it.)"""
+    BANDS = [f"Band {i:04}" for i in range(1500)]
+
+    @staticmethod
+    def accepted(nsp):
+        """The rules as Navidrome chains them, tried in SQLite."""
+        import sqlite3
+
+        def sql(rule):
+            (op, arg), = rule.items()
+            if op in ("all", "any"):
+                return "(" + (" AND " if op == "all" else " OR ").join(map(sql, arg)) + ")"
+            return "(x = 1)"
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE media_file (x)")
+        db.execute("SELECT x FROM media_file WHERE " + sql({"all": nsp["all"]})).fetchall()
+
+    def test_in_one_world_in_several_and_kept_out(self):
+        cfg = base_config()
+        lib = Library([song(f"s{i}", title="Song", artist=b, rating=4) for i, b in enumerate([*self.BANDS, "Iron Test"])])
+        worlds = [{"id": f"w{n}", "name": f"W{n}", "genres": [], "artists": self.BANDS[n * 500:n * 500 + 500]} for n in range(3)]
+        huge = {"id": "huge", "name": "Huge", "genres": [], "artists": self.BANDS, "separate": True}
+        cfg["welten"] += [*worlds, huge]
+        for name, playlist, expected in (("one", {"welt": "huge"}, 1500), ("several", {"welt": ["w0", "w1", "w2"]}, 1500),
+                                         ("kept out", {"welt": "*"}, 1)):
+            with self.subTest(name):
+                nsp = rules.build_nsp(cfg, {"id": "p", "stil": "*", "person": "niklas", "status": "aktiv", **playlist},
+                                      BuildContext(lib))
+                self.accepted(nsp)
+                self.assertEqual(len(lib.match(nsp)), expected)
+
+    def test_short_lists_stay_as_they_are(self):
+        few = [{"any": [{"is": {"artist": b}} for b in self.BANDS[:rules.GROUP]]}, {"is": {"missing": False}}]
+        self.assertEqual(rules._grouped("all", few), few)
+
+
 class TestWithoutStars(unittest.TestCase):
     """Deezer turned off and nobody rates: the minimum rating every new music world comes with would leave nothing over."""
 
@@ -654,9 +693,57 @@ class TestWithoutStars(unittest.TestCase):
 
     def test_deezer_gives_stars(self):
         """They are only not there yet: the playlists fill by themselves in Navidrome while they are given."""
-        for pipeline in (None, ["playlists", "scan", "deezer"]):
-            self.cfg["settings"]["pipeline"] = pipeline
-            self.assertEqual(self.count(self.metal, self.library()), 0, pipeline)
+        with mock.patch.object(rules, "load_env", return_value={"NAV_PASS_NIKLAS": "x"}):
+            for pipeline in (None, ["playlists", "scan", "deezer"]):
+                self.cfg["settings"]["pipeline"] = pipeline
+                self.assertEqual(self.count(self.metal, self.library()), 0, pipeline)
+
+    def test_an_account_that_gets_none(self):
+        """Everyone else has stars from Deezer, and Navidrome evaluates the playlist with the ones of its own account."""
+        from app import deezer, mixer
+        self.cfg["settings"]["pipeline"] = None
+        shared = Library([{**song(f"s{i:03}", title=f"Song {i:03}", artist="Iron Test"), **({"averageRating": 4.0} if i < 150 else {})}
+                          for i in range(400)], ratings_exact=False)
+        own, rated = self.library(1, user="niklas"), self.library(200, user="niklas")
+        off, no_password = ({"NAV_PASS_NIKLAS": "x"}, ["anna"]), ({}, None)
+        for (passwords, chosen), theirs, given, expected in (
+                (off, own, {"anna": 150}, 400), (off, rated, {"anna": 150}, 200),     # switched off – but they rate by hand
+                (no_password, None, {"anna": 150}, 400), (no_password, None, {"anna": 150, "niklas": 3}, 400),
+                (no_password, None, {"anna": 150, "niklas": 150}, 150),               # the password was only taken away later
+                (no_password, None, {}, 150)):                                        # nobody ever got any: by the average
+            self.cfg["settings"]["deezer"] = {"users": chosen}
+            with self.subTest(chosen=chosen, given=given), mock.patch.object(rules, "load_env", return_value=passwords), \
+                    mock.patch.object(deezer, "given", return_value=given), \
+                    mock.patch.object(mixer, "person_lib", lambda cfg, p, base, theirs=theirs: theirs or base):
+                nsp = rules.build_nsp(self.cfg, self.metal, BuildContext(shared))
+                self.assertEqual(len((theirs or shared).match(nsp)), expected)
+                self.assertEqual(rules.owner_count(self.cfg, shared, self.metal, nsp), expected)
+        self.cfg["settings"]["deezer"] = {"users": ["anna"]}
+        with mock.patch.object(rules, "load_env", return_value=off[0]), \
+                mock.patch.object(mixer, "person_lib", lambda cfg, p, base: own):
+            wanted = {**self.metal, "minRating": 3}                                   # set for this playlist: it stays …
+            nsp = rules.build_nsp(self.cfg, wanted, BuildContext(shared))
+            self.assertEqual(rules.owner_count(self.cfg, shared, wanted, nsp), 1)     # … and the page says how it is
+            self.assertTrue(rules.preview(self.cfg, shared, wanted)["few"])
+
+    def test_a_mix_goes_by_the_average_without_a_password(self):
+        """It is chosen here, not by Navidrome – the songs the others like are better than any."""
+        from app import deezer, mixer
+        self.cfg["settings"]["pipeline"] = None
+        shared, mix = self.library(150), {**self.metal, "type": "mix"}
+        with mock.patch.object(rules, "load_env", return_value={}), mock.patch.object(deezer, "given", return_value={"anna": 150}), \
+                mock.patch.object(mixer, "person_lib", lambda cfg, p, base: base):
+            self.assertEqual(self.count(mix, shared), 150)
+
+    def test_mixes_are_chosen_anew_when_the_account_is_switched_off(self):
+        from app import mixer
+        self.cfg["settings"]["pipeline"] = None
+        mix, keys = {**self.metal, "type": "mix"}, []
+        for chosen in (None, ["Niklas"], ["anna"]):
+            self.cfg["settings"]["deezer"] = {"users": chosen}
+            keys.append(mixer.settings_key(self.cfg, mix))
+        self.assertEqual(keys[0], keys[1])
+        self.assertNotEqual(keys[0], keys[2])
 
     def test_the_playlist_page_says_so(self):
         said = "With and without stars – hardly any song has stars yet"

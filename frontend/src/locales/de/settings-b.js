@@ -182,6 +182,10 @@ export default {
   'These steps run one after another when you tap “Update everything” on the home page, and during the daily refresh with “Everything”.': 'Diese Schritte laufen nacheinander, wenn du auf der Startseite „Alles aktualisieren“ tippst, und bei der täglichen Auffrischung mit „Alles“.',
   'Daily refresh': 'Tägliche Auffrischung',
   'What happens every day': 'Was jeden Tag passiert',
+  'Mixes are then no longer renewed and seasons do not switch – until the playlists are applied or “Update everything” runs.':
+    'Mixe werden dann nicht mehr erneuert und Saisons schalten nicht um – bis die Playlists übernommen werden oder „Alles aktualisieren“ läuft.',
+  'The daily backup starts at this time.':
+    'Zu dieser Zeit startet die tägliche Sicherung.',
   '“Playlists” rebuilds mixes that are due and switches seasons. “Everything” also runs the steps above.': '„Playlists“ stellt fällige Mixe neu zusammen und schaltet Jahreszeiten um. „Alles“ führt zusätzlich die Schritte oben aus.',
   'Time': 'Uhrzeit',
   'Runs as long as Tuttiphon is running, on the PC or in the Docker container on the NAS. Anything missed is caught up at the next start.': 'Läuft, solange Tuttiphon läuft, am PC oder im Docker-Container auf dem NAS. Verpasstes wird beim nächsten Start nachgeholt.',

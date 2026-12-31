@@ -90,14 +90,14 @@
     <li>{@html t('<b>What everyone likes</b> – a family playlist in which the taste of every person counts equally; what someone dislikes stays out.')}</li>
   </Bullets>
   <p>{@html t('Mixes renew themselves at the time of the daily refresh (<a class="link" href="#/einstellungen/ablaeufe">Settings → Automation</a>) – daily, on Mondays or on the 1st.')}</p>
-  <p>{@html t('<b>Mixes learn:</b> what was skipped comes up less often, songs someone rates 1 star never – with the Navidrome plugin for every account, otherwise for accounts whose password Tuttiphon knows. Switch: “Mixes that learn” under <a class="link" href="#/einstellungen/playlists">Settings → Playlists</a>.')}</p>
+  <p>{@html t('<b>Mixes learn:</b> what was skipped comes up less often – with the Navidrome plugin for every account, otherwise for accounts whose password Tuttiphon knows. Songs someone rates 1 star no longer come at all; for that, Tuttiphon needs the password. Switch: “Mixes that learn” under <a class="link" href="#/einstellungen/playlists">Settings → Playlists</a>.')}</p>
   <p>{@html t('<b>The family’s mixes</b> heard on a person’s own account are recognized by their order (three songs in a row): what is played or skipped there teaches the family, not the person’s taste and mixes – with the Navidrome plugin.')}</p>
 {/snippet}
 
 {#snippet playlists()}
   <p>{t('A playlist’s page shows a preview, its bands and in plain words how it is made; a click on a song plays it.')}</p>
   <Bullets>
-    <li>{@render withUi(t('{edit} – everything can be changed; the name and ID in Navidrome stay, the music apps keep the playlist.'), { edit: ['edit', t('Edit')] })}</li>
+    <li>{@render withUi(t('{edit} – everything can be changed; the ID in Navidrome stays, the music apps keep the playlist. Only when the type changes (smart playlist or mix) does it become a new one in Navidrome.'), { edit: ['edit', t('Edit')] })}</li>
   </Bullets>
   <p>{@render withUi(t('The other actions are in the {more} menu next to it:'), { more: ['more', ''] })}</p>
   <Bullets>

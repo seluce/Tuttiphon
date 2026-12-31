@@ -20,5 +20,7 @@
  "Tuttiphon: {n} new thing to review": "Tuttiphon : {n} nouveau point à vérifier",
  "Tuttiphon: {n} new things to review": "Tuttiphon : {n} nouveaux points à vérifier",
  "{n} more under “To review”": "{n} de plus sous « À vérifier »",
- "Look under “To review” on the home page.": "Consultez « À vérifier » sur la page d’accueil."
+ "Look under “To review” on the home page.": "Consultez « À vérifier » sur la page d’accueil.",
+ "The Navidrome account “{user}” no longer exists": "Le compte Navidrome « {user} » n’existe plus",
+ "It was deleted or renamed in Navidrome. Choose another account for the person, or delete the person.": "Il a été supprimé ou renommé dans Navidrome. Choisissez un autre compte pour la personne ou supprimez la personne."
 }

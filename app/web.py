@@ -17,16 +17,17 @@ from pathlib import Path
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import alerts, audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, deezerapi, images, playlists, rules, scenes, stats, suggest
+from . import alerts, audio, auth, autowelten, bandinfo, i18n, backup, localadmin, classify, events, instances, lastfm, liedtext, lyrics, mixer, ml, moves, night, notify, opus, pflege, taste, rueckblick, similar, sonic, soundmap, watch, webpush, covers, deezer, deezerapi, images, playlists, rules, scenes, stats, suggest
 from .i18n import N_, _, _s, _sn
 from .config import (AREA_BANDS, CONFIG_FILE, DATA_DIR, EDITABLE_ENV, EXAMPLES_MAX, LOG_DIR, STATE_DIR,
                      WEB_DIR, ConfigDamaged, env_var, environment, load_config, load_env, locked_files, pass_key, paths,
                      paths_info, normalize_persons, rating_users, read_bytes, read_text, revision, sandbox, save_env, save_from_ui,
-                     update_config, user_password, weak_password, with_offset, write_atomic)
+                     same_files, stars_follow,
+                     update_config, user_password, valid_examples, weak_password, with_offset, write_atomic)
 from .library import CACHE
 from .navidrome import NativeApi, Navidrome, NavidromeError, account_session, answering, ask_again
 from .rules import ALL, BuildContext
-from .tasks import PIPELINE, TaskRunner, admin_client, history, pipeline, step_title
+from .tasks import PIPELINE, TaskRunner, admin_client, history, pipeline, started_at, step_title
 
 RUNNER = TaskRunner()
 _memo = OrderedDict()
@@ -361,6 +362,7 @@ def api_status():
             "env": {"users": [u for u in env.get("users", []) if u["name"].lower() in own_users], "auth": env.get("auth"),
                     "webUrl": env.get("webUrl"), "lastfm": env.get("lastfm")},
             "steps": [], "allSteps": [], "daily": out.get("daily"), "instance": {"docker": out.get("instance", {}).get("docker"), "others": []},
+            "deezer": {"closed": (out.get("deezer") or {}).get("closed")},   # the texts then do without it
             "version": out["version"], "plugin": out["plugin"], "names": names}
 
 
@@ -594,6 +596,10 @@ def _guard_preview(body, cfg):
     could be queried."""
     m = auth.current()
     body["sampleSize"] = max(1, min(100, int(body.get("sampleSize", 15) or 15)))
+    if isinstance(body.get("welt"), list):
+        body["welt"] = list(dict.fromkeys(x for x in body["welt"] if isinstance(x, str)))
+    if body.get("examples") is not None and not valid_examples(body["examples"]):
+        raise ValueError(_("invalid request"))
     if isinstance(body.get("mix"), dict) and isinstance(body["mix"].get("size"), (int, float)):
         body["mix"]["size"] = max(5, min(500, int(body["mix"]["size"])))
     if m["role"] == "admin":
@@ -622,6 +628,8 @@ def api_counts(body):
     cfg = _preview_config(body.get("config"))
     ctx = BuildContext(lib)
     base = {k: body[k] for k in ("welt", "person", "hits", "minRating") if k in body}
+    if isinstance(base.get("welt"), list):
+        base["welt"] = list(dict.fromkeys(x for x in base["welt"] if isinstance(x, str)))
     if auth.current()["role"] != "admin":
         _own_person(base.get("person"))
     out = {}
@@ -1385,6 +1393,16 @@ def _search_combos(q, cfg, lib):
     return out[:3]
 
 
+_alerts = {"at": 0.0}   # when _look_for_trouble() looked last – 0: with the next look of the schedule
+
+
+def api_backup_now(_body):
+    """“Back up now”."""
+    res = backup.create(log=lambda *_: None)
+    _alerts["at"] = 0.0
+    return res
+
+
 def api_inbox():
     if auth.current()["role"] != "admin":
         return user_inbox(auth.current())
@@ -1400,6 +1418,7 @@ def _to_review():
         cfg = load_config()
         return suggest.inbox(cfg, lib, env, deezer.stats(songs=lib.songs), playlists.handmade(cfg), users_ok(env, cfg))
     items = list(_memoized("inbox", build))
+    ignored = set(load_config().get("ignored", []))
     others = other_instances(foreign_only=True)
     if not others and not _writing():   # the files may be the other Tuttiphon's, or of a run that has not noted them yet
         cfg = load_config()
@@ -1408,9 +1427,8 @@ def _to_review():
                               playlists.playlist_dir(cfg).stat().st_mtime_ns)
         except OSError:   # the playlist folder is not readable right now
             stray = None
-        if stray and stray[0] not in cfg.get("ignored", []):
+        if stray and not suggest.is_hidden(stray[0], ignored):
             items.insert(0, dict(zip(("key", "level", "title", "text", "actions"), stray)))
-    ignored = load_config().get("ignored", [])
     items[:0] = [x for x in alerts.items() if x["key"] not in ignored]   # first what does not work right now
     if others:
         where = ", ".join(_("“{host}” (Docker on the NAS)", host=o["host"]) if o["docker"] else _("“{host}”", host=o["host"])
@@ -1560,7 +1578,7 @@ def user_inbox(m):
     except Exception:   # noqa: BLE001 – “To review” must never fail because of this
         pass
     ignored = set(m.get("ignored") or (cfg.get("accounts") or {}).get((m["user"] or "").lower(), {}).get("ignored", []))
-    return [x for x in items if x["key"] not in ignored]
+    return [x for x in items if not suggest.is_hidden(x["key"], ignored)]
 
 
 def api_me_password(body):
@@ -1582,7 +1600,7 @@ def api_me_password(body):
         Navidrome(env["NAV_URL"], m["user"], pw).ping(timeout=20)
     except NavidromeError as e:
         if auth.wrong_password(e):
-            raise ValueError(_("The password is wrong.")) from None
+            raise auth.LoginError(_("The password is wrong.")) from None   # counts toward the lockout
         raise   # not reachable: that says nothing about the password
     if env.get(pass_key(m["user"])) != pw:
         save_env({pass_key(m["user"]): pw})
@@ -1660,6 +1678,7 @@ def api_env_save(body):
     for u in auth.noted_accounts():   # a password entered anew counts as not tried yet
         if body.get(pass_key(u)) or u == admin and body.get("NAV_ADMIN_PASS"):
             auth.note_password(u, None)
+    _alerts["at"] = 0.0   # look right away whether it works again
     ask_again()
     CACHE.invalidate()
     schedule_warm()
@@ -2044,11 +2063,16 @@ def api_save_config(body):
     def new(current):
         before.append(accounts(current))
         incoming = auth.apply_changes(current, changes, m) if changes is not None else body
+        before.append({"personen": copy.deepcopy(current["personen"])})
         # users: only take over their own things
-        return incoming if m["role"] == "admin" else auth.merge_user_changes(current, incoming, m)
+        incoming = incoming if m["role"] == "admin" else auth.merge_user_changes(current, incoming, m)
+        stars_follow(incoming, before[1])
+        same_files(incoming, before[1])
+        return incoming
     save_from_ui(new, keep_accounts=m["role"] != "admin")
     AUTO.schedule()
     if accounts(load_config()) - before[0]:
+        _safe(lambda: moves.follow_accounts(before[1], load_config()))
         _safe(stars_for_new_accounts)
     schedule_warm()
     return {"ok": True}
@@ -2752,6 +2776,19 @@ class Handler(BaseHTTPRequestHandler):
         headers = {"Set-Cookie": self._session_cookie(auth.NOTFALL, https)} if me.get("user") in (None, auth.NOTFALL) else None
         return self._json({"ok": True}, headers=headers)
 
+    def _me_password(self):
+        """My account: store one's own Navidrome password. It is tried out in Navidrome – so that nobody can guess it with a
+        browser that is signed in, wrong ones count as at the sign-in."""
+        body = self._body()
+        user = auth.current().get("user") or ""
+        if not body.get("password") or not user:   # forget it, or refused without trying
+            return self._json(api_me_password(body))
+        ip, _https = self._client()
+        name = user.lower()
+        ok, answer = self._limited(((f"u:{name}|{ip}", 10), (f"ip:{ip}", 30), (f"u:{name}", 50)), _who(name),
+                                   lambda: api_me_password(body), status=400)
+        return self._json(answer) if ok else None
+
     def _static(self, path):
         name = "index.html" if path in ("", "/") else path.lstrip("/")
         file = (WEB_DIR / name).resolve()
@@ -2858,9 +2895,8 @@ class Handler(BaseHTTPRequestHandler):
         "/api/lastfm/test": api_lastfm_test,
         "/api/task": api_task_start,
         "/api/task/cancel": api_task_cancel,
-        "/api/me/password": api_me_password,
         "/api/apply/now": lambda b: api_apply_now(),
-        "/api/backups/now": lambda b: backup.create(log=lambda *_: None),
+        "/api/backups/now": api_backup_now,
         "/api/seen": lambda b: (auth.mark_seen(auth.current()["user"], str(b.get("what") or "")), {"ok": True})[1],
         "/api/rueckblick/keep": api_rueckblick_keep,
         "/api/song/journey/keep": api_song_journey_keep,
@@ -2974,6 +3010,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "forbidden"}, 403)   # i18n-ignore – technical code
             if method == "POST" and path == "/api/admin-password":   # answers with a new session cookie
                 return self._admin_password()
+            if method == "POST" and path == "/api/me/password":   # with the lockout of the sign-in
+                return self._me_password()
             if method == "POST" and path == "/api/cover/upload":   # raw data instead of JSON
                 data = self.rfile.read(self._length(10 * 1024 * 1024))
                 return self._json(api_cover_upload(query.get("id", ""), data, self.headers.get("Content-Type", "")))
@@ -3051,15 +3089,15 @@ def _safe(fn):
 LATE = dt.timedelta(hours=1)   # a daily job that midnight got in the way of (dailyAt 23:59) still belongs to the day before
 
 
-def _due(now, daily_at):
+def _due(now, daily_at, made_up=False):
     """When the daily jobs were due last: today at the time of the daily refresh, before it – at most LATE after it –
-    yesterday's. None: not due yet."""
+    yesterday's. None: not due yet. made_up: yesterday's until today's is due – Tuttiphon was off at that time, or busy."""
     hour, minute = _hm(daily_at, (5, 30))
     due = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if due <= now:
         return due
     due -= dt.timedelta(days=1)
-    return due if now - due < LATE else None
+    return due if made_up or now - due < LATE else None
 
 
 _plays_day = {"date": None, "at": 0.0}   # date: the day it was due (_due())
@@ -3068,8 +3106,9 @@ _backup_fail = {"date": None, "at": 0.0, "error": None}
 
 
 def _backup_missing(cfg, now):
-    """Is the backup due that is not there yet? None: none is due right now."""
-    due = _due(now, cfg["settings"].get("dailyAt"))
+    """Is the backup due that is not there yet? None: none is due right now. One that was missed (it failed, or Tuttiphon was
+    off at that time) stays due until it is there – only the very first waits for its time."""
+    due = _due(now, cfg["settings"].get("dailyAt"), made_up=bool(backup.known(cfg)))
     # a backup of this day counts – but not one that was late for the day before (dailyAt 23:59)
     return not backup.done_today(cfg, max(due.replace(hour=0, minute=0), due - dt.timedelta(days=1) + LATE)) if due else None
 
@@ -3096,9 +3135,6 @@ def _backup_daily():
         if res["skipped"]:
             events.say(_s("⚠ Not in the backup, because Tuttiphon cannot read it: {files}",
                           files=", ".join(res["skipped"][:5]) + (" …" if res["skipped"][5:] else "")))
-
-
-_alerts = {"at": 0.0}
 
 
 def _look_for_trouble():
@@ -3228,10 +3264,9 @@ def _daily_results(state):
     """How the steps of the last attempt of the daily refresh ended – read from the history, so that it counts across a
     restart and also when another run came right after it. {}: not there at all (the power failed), None: canceled by
     hand"""
-    since = dt.datetime.fromtimestamp(state.get("at", 0) - 5).isoformat(timespec="seconds")
     results = {}
     for entry in reversed(history(50)):   # the oldest first: paused for an apply, its rest has an entry of its own
-        if entry["start"] >= since and _is_daily(entry.get("name")):
+        if started_at(entry) >= state.get("at", 0) - 5 and _is_daily(entry.get("name")):
             if entry.get("byHand"):
                 return None
             results.update(entry.get("results") or {})
@@ -3247,17 +3282,26 @@ def _daily_outcome(state):
     return "fehler" if not results or {"fehler", "abgebrochen"} & set(results.values()) else "ok"   # i18n-ignore
 
 
+def _attempts_end(due):
+    """Midnight ends the series of attempts – LATE later at the earliest."""
+    return max(due.replace(hour=0, minute=0) + dt.timedelta(days=1), due + LATE)
+
+
 def _daily_refresh():
     """Once a day at the set time refresh mixes and seasons – or update everything. After an error (e.g. Navidrome not
     reachable) or a restart in the middle again, DAILY_TRIES times at most."""
     st = load_config()["settings"]
     mode = st.get("dailyMode", "playlists")
-    now = dt.datetime.now()
-    due = _due(now, st.get("dailyAt"))
+    now, state = dt.datetime.now(), _daily_state()
+    due = _due(now, st.get("dailyAt"), made_up=bool(state.get("date")))   # the very first one waits for its time
     if mode == "aus" or not due or RUNNER.busy():
         return
-    state, attempt = _daily_state(), 1
+    attempt = 1
+    if due.date().isoformat() < str(state.get("date")) <= now.date().isoformat():
+        return   # the time was set to later in the day: today's was already there
     if state.get("date") == due.date().isoformat():
+        if now >= _attempts_end(due):
+            return   # it failed until midnight: the next one is today's
         attempt = state.get("attempt", 1)
         if state.get("result") is None:
             state["result"] = _daily_outcome(state)
@@ -3266,13 +3310,17 @@ def _daily_refresh():
                 or now.timestamp() - state.get("at", 0) < _daily_pause(attempt)):
             return
         attempt += 1
-    steps = pipeline() if mode == "alles" else ["playlists", "scan"]   # i18n-ignore
+    steps = ["playlists", "scan"]
+    if mode == "alles":   # i18n-ignore – with what “Playlists” does, also when “Update everything” leaves it out
+        steps = [s for s in PIPELINE if s in {*pipeline(), *steps}]
     if attempt > 1 and mode == state.get("mode") == "alles":   # i18n-ignore
         # from the first step on that failed or was interrupted: what went well before it can take an hour (nothing in the
         # history: all of it)
         results = _daily_results(state) or {}
         steps = steps[next((i for i, s in enumerate(steps) if results.get(s) in ("fehler", "abgebrochen")), 0):]   # i18n-ignore
-    end = max(due.replace(hour=0, minute=0) + dt.timedelta(days=1), due + LATE)   # midnight ends the series of attempts
+    end = _attempts_end(due)
+    if end <= now:   # made up for later
+        end = now.replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=1)
     then = now + dt.timedelta(seconds=_daily_pause(attempt) + 120)   # the next one
     try:
         RUNNER.start(steps, name=_daily_name(mode, attempt), retry=attempt < DAILY_TRIES and then < end,
@@ -3306,8 +3354,8 @@ def _schedule():
         return
     _safe(_stars_now)
     _safe(lambda: RUNNER.busy() or watch.check(RUNNER))   # folder watch (only when turned on)
+    _safe(_daily_refresh)   # before the night analysis: that takes the whole night if it needs it
     _safe(_night_analysis)
-    _safe(_daily_refresh)
     _safe(_look_for_trouble)
 
 

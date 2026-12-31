@@ -18,6 +18,7 @@ not also added to the decade worlds – 80s children's songs do not belong to "T
   back (cfg.dismissed "scene|<id>"), worlds created by hand are never touched.
 """
 import datetime as dt
+import functools
 import re
 import threading
 from collections import Counter, OrderedDict, defaultdict
@@ -30,12 +31,14 @@ PRIMARY = 0.45           # from this match on a band belongs to its best world
 ERA = 0.6                # from this match on a band also belongs to a decade world
 CREATE = (4, 60)         # new world from this many bands and songs …
 CREATE_ERA = (5, 80)     # … for decade worlds
+CREATE_SPOKEN = (1, 10)  # … for audio plays and audiobooks: a single one already does not belong between songs
 HEARD = (2, 20, 0.05)    # … or from 2 bands, 20 songs if someone listens to them at least 5 % of the time
 INTERNATIONAL = "en"     # worlds in this language take bands of every language (pop & charts, hip-hop, indie, punk)
 _memo = OrderedDict()    # ml.songs_key() -> (state of the sources, result): accounts with the same songs share it
 _lock = threading.Lock()
 
 
+@functools.lru_cache(maxsize=20000)   # the keywords of the catalog, again for every band
 def _norm(text):
     return re.sub(r"[^\w&'+]+|_", " ", (text or "").lower()).strip()   # letters of every language ("música" stays)
 
@@ -216,7 +219,7 @@ def candidates(cfg, lib, today=None):
         if not sc.get("decade") and len([a for a in bands if a in taken]) >= 0.5 * len(bands):
             continue   # basically exists already (a world created by hand with these bands)
         songs = _songs(lib, bands)
-        need = CREATE_ERA if sc.get("decade") else CREATE
+        need = CREATE_ERA if sc.get("decade") else CREATE_SPOKEN if sc["id"] == "hoerspiel" else CREATE   # i18n-ignore – id
         enough = len(bands) >= need[0] and songs >= need[1]
         if not enough and not (len(bands) >= HEARD[0] and songs >= HEARD[1]):
             continue

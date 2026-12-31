@@ -7,6 +7,8 @@
   ml.json, lyrics.json, sound_vectors.json, lautstaerke.json, what the mixes learned (feedback/) and the first plays of the
   recap (plays/<account>/first.json). Which stars Tuttiphon gave (deezer.json) stays for a year: when the music comes back
   – a disk connected again –, Navidrome gives the songs their ID and stars back, and they would count as given by hand.
+  So does every rank while Deezer gives no new ones.
+* Song IDs: which file belongs to which one is noted, should Navidrome ever number all of them anew (moves.py).
   Never when the song list is noticeably smaller than usual (say, because the music folder is not mounted right now).
 * Mixes learn: skip marks older than two years drop out – they hardly count any more anyway.
 * Hidden suggestions: come back after half a year (if they still fit then) – so “Discover” never runs dry. Deleted
@@ -18,6 +20,7 @@ State in state/langzeit.json: {"at", "compacted", "maxSongs", "missing": {song I
 import datetime as dt
 import json
 
+from . import moves
 from .config import STATE_DIR, load_config, load_to_write, read_text, update_config, write_atomic
 from .i18n import _s, _sn, join
 
@@ -97,6 +100,10 @@ def run(lib, log=print, today=None, force=False):
             old = {sid for sid in gone if _days(missing[sid], today) >= STARS_DAYS}
             out["songs"] = len(set().union(*(forget(gone, old) for _, forget in stores)))
             missing = {sid: d for sid, d in missing.items() if sid not in old}
+        try:   # which file belongs to which ID, should Navidrome ever number them anew
+            moves.remember(lib, keep=missing)
+        except (OSError, RuntimeError):   # disk full, Navidrome does not name the paths right now: next week
+            pass
     elif usual:
         log(_s("Long-term maintenance: with {n} songs the song list is clearly smaller than usual ({usual}) – vanished "
                "songs are not forgotten this time.", n=n, usual=usual))
@@ -216,8 +223,8 @@ def _json(path):
 def _stores():
     """[(deliver IDs, forget(IDs, those of them gone for STARS_DAYS) -> the ones forgotten)] for every file with entries
     per song."""
-    from . import audio, deezer, feedback, lautstaerke, lyrics, ml, rueckblick, similar
-    out = []
+    from . import audio, deezer, deezerapi, feedback, lautstaerke, lyrics, ml, rueckblick, similar
+    out, closed = [], deezerapi.since() is not None
 
     def nested(path, key, save, stays=lambda entry: False):   # {key: {song ID: …}} – deezer.json, audio.json, ml.json …
         def ids():
@@ -236,7 +243,7 @@ def _stores():
                 save(data)
             return hit
         out.append((ids, forget))
-    nested(deezer.STATE_FILE, "songs", deezer.save_state, stays=lambda e: isinstance(e, dict) and bool(e.get("u")))
+    nested(deezer.STATE_FILE, "songs", deezer.save_state, stays=lambda e: isinstance(e, dict) and bool(e.get("u") or closed and e.get("r")))
     nested(audio.STATE_FILE, "songs", audio.save)
     nested(ml.STATE_FILE, "songs", ml.save)
     nested(lyrics.STATE_FILE, "songs", lyrics.save_state)

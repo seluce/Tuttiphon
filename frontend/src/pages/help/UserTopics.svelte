@@ -78,7 +78,7 @@
   </Steps>
   <p>{t('Some suggestions come entirely from your listening:')}</p>
   <Bullets>
-    <li>{@html t('<b>New from your favorite bands</b> – what they released in the last two months.')}</li>
+    <li>{@html t('<b>New from your favorite bands</b> – what came into your library from them in the last two months.')}</li>
     <li>{@html t('<b>Your October</b> – your most played songs of the last month.')}</li>
     <li>{@html t('<b>Discovered for you</b> – every Monday 30 songs you have never played, picked to fit your taste.')}</li>
     <li>{@html t('<b>Album of the week</b> – every Monday a whole album you don’t know yet.')}</li>
@@ -139,7 +139,7 @@
 {#snippet playlists()}
   <p>{@html t('<a class="link" href="#/playlists">My playlists</a> lists all your playlists. Tap one to see its songs and bands – a tap on a song plays it.')}</p>
   <Bullets>
-    <li>{@render rich(t('<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist.'))}</li>
+    <li>{@render rich(t('<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist. Only with another type does it start over there as a new one.'))}</li>
     <li>{@render rich(t('<Ui icon="dice">Reshuffle</Ui> – mixes only: a different selection right away.'))}</li>
   </Bullets>
   <p>{@render rich(t('Everything else is in the <Ui icon="more"></Ui> menu next to it:'))}</p>

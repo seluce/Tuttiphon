@@ -96,8 +96,8 @@ export default {
     '<b>Les mix de la famille aussi :</b> si vous en écoutez un avec votre propre compte, Tuttiphon le reconnaît à son ordre – c’est alors la famille qui apprend, pas votre propre goût.',
   'Rule of thumb: the mix for on the go and for children’s and family music, the smart playlist for browsing at home.':
     'En règle générale : le mix pour les déplacements et pour la musique pour enfants et familiale, la playlist intelligente pour flâner à la maison.',
-  '<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist.':
-    '<Ui icon="edit">Modifier</Ui> – changez la musique, le nom et le type ; votre appli de musique garde la playlist.',
+  '<Ui icon="edit">Edit</Ui> – change music, name and type; your music app keeps the playlist. Only with another type does it start over there as a new one.':
+    '<Ui icon="edit">Modifier</Ui> – changez la musique, le nom et le type ; votre appli de musique garde la playlist. Seul un autre type en fait une nouvelle playlist.',
   '<Ui icon="image">Cover</Ui> – a picture from band photos and album covers, or a photo of your own.':
     '<Ui icon="image">Pochette</Ui> – une image faite de photos de groupes et de pochettes d’album, ou votre propre photo.',
   '<Ui icon="dice">Reshuffle</Ui> – mixes only: a different selection right away.':
@@ -360,8 +360,8 @@ export default {
     '<Ui icon="x">✕</Ui> – masque la suggestion pendant six mois ; vous pouvez la faire revenir en bas de la page.',
   'Some suggestions come entirely from your listening:':
     'Certaines suggestions viennent entièrement de votre écoute :',
-  '<b>New from your favorite bands</b> – what they released in the last two months.':
-    '<b>Du nouveau de vos groupes favoris</b> – ce qu’ils ont sorti ces deux derniers mois.',
+  '<b>New from your favorite bands</b> – what came into your library from them in the last two months.':
+    '<b>Du nouveau de vos groupes favoris</b> – ce qui est arrivé d’eux dans votre bibliothèque ces deux derniers mois.',
   '<b>Your October</b> – your most played songs of the last month.':
     '<b>Votre octobre</b> – vos titres les plus écoutés du mois dernier.',
   '<b>Discovered for you</b> – every Monday 30 songs you have never played, picked to fit your taste.':

@@ -20,5 +20,7 @@
  "Tuttiphon: {n} new thing to review": "Tuttiphon: {n} neuer Hinweis zu prüfen",
  "Tuttiphon: {n} new things to review": "Tuttiphon: {n} neue Hinweise zu prüfen",
  "{n} more under “To review”": "{n} weitere unter „Zu prüfen“",
- "Look under “To review” on the home page.": "Schau auf der Startseite unter „Zu prüfen“ nach."
+ "Look under “To review” on the home page.": "Schau auf der Startseite unter „Zu prüfen“ nach.",
+ "The Navidrome account “{user}” no longer exists": "Das Navidrome-Konto „{user}“ gibt es nicht mehr",
+ "It was deleted or renamed in Navidrome. Choose another account for the person, or delete the person.": "Es wurde in Navidrome gelöscht oder umbenannt. Wähle ein anderes Konto für die Person oder lösche die Person."
 }

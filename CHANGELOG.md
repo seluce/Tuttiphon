@@ -5,8 +5,19 @@ section into the release notes `README.txt`. If `docker-compose.yaml` has to be 
 Changes that are not released yet are collected under “Unreleased” – the version number follows when they are
 released.
 
-## Unreleased
+## 2.7.2
 
+- **A thorough check of everything, unusual cases included.** The most important corrections:
+  - A backup or daily refresh that was missed – power failure, NAS off at that hour – is made up for the next morning.
+  - If Navidrome ever has to start over with an empty database, stars, sound analysis, learned preferences and plays go along to
+    the new song IDs. An account renamed in Navidrome keeps its plays once you choose the new name for the person.
+  - Several libraries in Navidrome: songs with the same path are no longer mixed up.
+  - Accounts that get no stars now have full playlists, new people get stars even if the list of accounts was changed before,
+    and a song you rated 1 star yourself keeps it whatever is recalculated.
+  - Albums in one file with a `.cue` sheet are no longer converted.
+  - An empty music folder – not mounted right now – no longer gets playlists written into it.
+  - On the phone: no more sideways scrolling in some settings, no more zooming into fields on the iPhone, and the arrows of the
+    year recap no longer cover its content. More of the interface can be reached with the keyboard.
 - **Kid-safe mode is your own choice:** whoever turns it on in their profile can turn it off again. Before, only the
   administrator could. In a child profile it stays on as before. If you turned it on for someone and want it to stay on,
   make them a child profile – under People, in the same card.

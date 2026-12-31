@@ -21,7 +21,7 @@
  "{n} song in Navidrome.": "{n} nummer in Navidrome.",
  "{n} songs in Navidrome.": "{n} nummers in Navidrome.",
  "⚠ No password for “{user}” – please enter it under Settings → Navidrome.": "⚠ Geen wachtwoord voor “{user}” – voer het in onder Instellingen → Navidrome.",
- "No accounts selected for rating (Settings → Deezer stars).": "Geen accounts gekozen voor de beoordeling (Instellingen → Deezer-sterren).",
+ "No account gets stars (Settings → Deezer stars) – only the ranks are saved.": "Geen account krijgt sterren (Instellingen → Deezer-sterren) – alleen de rangen worden opgeslagen.",
  "There are no people yet – the ranks are saved, the stars follow as soon as there are people.": "Er zijn nog geen personen – de rangen worden opgeslagen, de sterren volgen zodra er personen zijn.",
  "No user available for rating – passwords are missing (Settings → Navidrome).": "Geen gebruiker beschikbaar voor de beoordeling – er ontbreken wachtwoorden (Instellingen → Navidrome).",
  "Full check started – it can be stopped at any time and continued later.": "Volledige controle gestart – die kan altijd worden gestopt en later voortgezet.",
@@ -112,5 +112,7 @@
  "{n} cover saved – Navidrome shows it after the next scan.": "{n} cover opgeslagen – Navidrome toont hem na de volgende scan.",
  "{n} covers saved – Navidrome shows them after the next scan.": "{n} covers opgeslagen – Navidrome toont ze na de volgende scan.",
  "Stars for accounts that do not have them yet: {n} song": "Sterren voor accounts die ze nog niet hebben: {n} nummer",
- "Stars for accounts that do not have them yet: {n} songs": "Sterren voor accounts die ze nog niet hebben: {n} nummers"
+ "Stars for accounts that do not have them yet: {n} songs": "Sterren voor accounts die ze nog niet hebben: {n} nummers",
+ "Lyrics cannot be saved in {n} folder ({error}).": "In {n} map kunnen geen songteksten worden opgeslagen ({error}).",
+ "Lyrics cannot be saved in {n} folders ({error}).": "In {n} mappen kunnen geen songteksten worden opgeslagen ({error})."
 }

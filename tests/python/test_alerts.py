@@ -2,6 +2,7 @@
 only, nothing for short disturbances – and on Sundays what is new under “To review”. Temp folders, nothing is sent."""
 from tests.python import env  # noqa: F401  (before app.*)
 
+import contextlib
 import datetime as dt
 import json
 import shutil
@@ -134,11 +135,38 @@ class BackupTest(AlertCase):
         self.assertEqual(self.titles(), ["Tuttiphon: The backup failed"])
 
     def test_the_schedule_knows_whether_one_is_missing(self):
-        with mock.patch.object(web.backup, "done_today", return_value=False):
+        with mock.patch.object(web.backup, "done_today", return_value=False), mock.patch.object(web.backup, "known") as known:
+            known.return_value = []
             self.assertIs(web._backup_missing(self.cfg, NOON), True)
-            self.assertIsNone(web._backup_missing(self.cfg, NOON.replace(hour=1)))
+            self.assertIsNone(web._backup_missing(self.cfg, NOON.replace(hour=1)))   # a new installation: it waits for its time
+            known.return_value = [{"name": "x"}]
+            self.assertIs(web._backup_missing(self.cfg, NOON.replace(hour=1)), True)   # yesterday's failed until midnight
+            late = {**self.cfg, "settings": {**self.cfg["settings"], "dailyAt": "23:30"}}
+            self.assertIs(web._backup_missing(late, NOON), True)                       # … or at half past eleven
         with mock.patch.object(web.backup, "done_today", return_value=True):
             self.assertIs(web._backup_missing(self.cfg, NOON), False)
+
+    def test_the_full_disk_that_stops_the_backup_stops_the_state_too(self):
+        full = OSError(28, "No space left on device")
+        with mock.patch.object(alerts, "write_atomic", side_effect=full):
+            for n in range(5):
+                with contextlib.suppress(OSError):   # the schedule says it in the server log
+                    self.look(True, NOON + n * HOUR, full)
+            self.assertEqual((self.titles(), len(alerts.items(NOON + 5 * HOUR))), (["Tuttiphon: The backup failed"], 1))   # once
+            with contextlib.suppress(OSError):
+                self.look(False, NOON + 6 * HOUR)
+            self.assertEqual(self.titles(), ["Tuttiphon: Works again"])
+        self.look(False, NOON + 7 * HOUR)
+        self.assertEqual((self.titles(), alerts.items()), ([], []))
+        self.assertIsNone(alerts._unsaved["data"])
+
+    def test_backed_up_by_hand(self):
+        """The note goes with the next look, not in an hour."""
+        self.addCleanup(web._alerts.update, at=web._alerts["at"])
+        web._alerts["at"] = 5.0
+        with mock.patch.object(web.backup, "create", return_value={"name": "x"}):
+            web.api_backup_now({})
+        self.assertEqual(web._alerts["at"], 0.0)
 
 
 class PasswordTest(AlertCase):
@@ -172,11 +200,25 @@ class PasswordTest(AlertCase):
         self.look(2)
         self.titles()
         self.rejected = {}      # auth.note_password(user, None)
+        self.assertEqual(alerts.items(), [])         # nothing left to do about it, also before the next look
         self.look(3)
         self.assertEqual(self.titles(), [])
         self.rejected = {self.users[0].lower(): False}
         self.look(4)
         self.assertEqual(self.titles(), ["Tuttiphon: Works again"])
+
+    def test_the_account_is_gone_in_navidrome(self):
+        """Deleted or renamed: then there is no new password to enter."""
+        user = self.users[0]
+        self.rejected = {user.lower(): True}
+        self.look(0)
+        self.look(2)
+        for there, title, target in ((["root"], f"The Navidrome account “{user}” no longer exists", "#/personen"),
+                                     ([user.upper()], f"Navidrome rejects the password of “{user}”", None), ([], "Navidrome rejects", None)):
+            with mock.patch.object(auth, "navidrome_users", lambda **k: [{"name": n, "admin": False} for n in there]):
+                item, = alerts.items()
+            self.assertIn(title, item["title"])
+            self.assertEqual(item["actions"][0].get("href"), target)
 
     def test_no_longer_stored(self):
         self.rejected = {self.users[0].lower(): True}
@@ -234,6 +276,21 @@ class PluginTest(AlertCase):
         self.assertEqual(self.look(), [])
         self.asked = None                             # restarted: remembered
         self.assertEqual(self.look(3), [])
+
+    def test_only_some_listen_with_a_player_the_plugin_knows(self):
+        """Another account plays over a player whose plays Navidrome counts without telling the plugin – every day, while the
+        plugin is in touch: that it goes on doing so says nothing."""
+        other = self.cfg["personen"][1]["user"]
+        self.live("2026-12-24")
+        self.user, first = other, self.user
+        for day in ("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"):
+            self.counted(day, 20)
+        self.live("2026-12-10")
+        self.assertEqual(self.look(), [])
+        self.user = first
+        for day in ("2026-12-26", "2026-12-27"):
+            self.counted(day, 20)
+        self.assertEqual(self.look(3), ["Tuttiphon: The Navidrome plugin is silent"])
 
     def test_never_used_or_given_up(self):
         for day in ("2026-12-26", "2026-12-27", "2026-12-28"):
@@ -339,13 +396,29 @@ class ShorterListTest(unittest.TestCase):
                 self.assertIn("deezer-5", self.keys({"new": 5}), part)   # nobody else does it
 
     def test_hidden_stays_hidden(self):
-        hidden = suggest._hidden
+        hidden = suggest.is_hidden
         self.assertTrue(hidden("untagged-9", {"untagged-14", "untagged-3"}))
         self.assertFalse(hidden("untagged-15", {"untagged-14"}))         # one more than then
         self.assertTrue(hidden("low|p1|3", {"low|p1|9"}))
         self.assertFalse(hidden("low|p2|3", {"low|p1|9"}))
         self.assertFalse(hidden("new|Band-3", {"new|Band-9"}))           # not a count
         self.assertTrue(hidden("cred", {"cred"}))
+
+
+class HiddenTest(unittest.TestCase):
+    """A note that was hidden comes back when there is more of it – not because there is less, or the same in another order."""
+
+    def test_every_kind(self):
+        for hidden, back, stays in (
+                (["untagged-14"], ["untagged-15"], ["untagged-14", "untagged-3"]), (["stray|4"], ["stray|5"], ["stray|1"]),
+                (["deezer-7"], ["deezer-8"], ["deezer-6"]), (["low|p1|9"], ["low|p2|9"], ["low|p1|3", "low|p1|12"]),
+                (["unused|a+b"], ["unused|a+b+c"], ["unused|b+a", "unused|b"]), (["unused|a", "unused|b"], [], ["unused|a+b"]),
+                (["autowelten|x+y"], ["autowelt|z"], ["autowelt|x"]), (["autowelt|x", "autowelt|y"], [], ["autowelten|x+y"]),
+                (["dup|a+b", "dup|c+d"], ["dup|b+c", "dup|a+b+c"], ["dup|b+a"]), (["cred"], ["credx", "hand|cred"], ["cred"])):
+            for key in back:
+                self.assertFalse(suggest.is_hidden(key, set(hidden)), (hidden, key))
+            for key in stays:
+                self.assertTrue(suggest.is_hidden(key, set(hidden)), (hidden, key))
 
 
 if __name__ == "__main__":

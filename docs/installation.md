@@ -83,11 +83,11 @@ Almost everything is set in the interface. Environment variables in `docker-comp
 | `NAV_PUBLIC_URL` | Navidrome address for "Open in Navidrome" links, if different |
 | `NAV_ADMIN_USER`, `NAV_ADMIN_PASS` | Navidrome admin – better entered in the interface (stored in `config/.env`) |
 | `NAV_PASS_<ACCOUNT>` | password of a family member's Navidrome account, account name in capitals (e.g. `NAV_PASS_ALEX`) – for stars, statistics and taste; better entered in the interface, or by each person at sign-in (the family's account gets its password when Tuttiphon creates it) |
-| `MUSIC_DIR`, `PLAYLIST_DIR`, `ARCHIVE_DIR` | folders inside the container (playlists default to `<music>/00_SmartPlaylists`) |
+| `MUSIC_DIR`, `PLAYLIST_DIR`, `ARCHIVE_DIR` | folders inside the container (playlists default to `<music>/00_SmartPlaylists`). With several libraries in Navidrome, mount the folder that holds them all – songs of a library outside it are left out |
 | `BACKUP_DIR` | backup folder inside the container – used while Settings → Backup has no folder of its own (there the setting wins) |
 | `LASTFM_API_KEY` | optional: Last.fm key for more similar bands and tags (Last.fm gives working keys only with a Pro subscription; ListenBrainz and Deezer need none) |
 | `NTFY_TOKEN` | access token for a protected ntfy server (notifications) |
-| `TUTTIPHON_TRUSTED_PROXIES` | address or network of your reverse proxy, e.g. `172.16.0.0/12` – then the sign-in lock counts each person's own address and the session cookie is only sent via https |
+| `TUTTIPHON_TRUSTED_PROXIES` | address from which your reverse proxy connects to Tuttiphon, e.g. `192.168.1.10` – then the sign-in lock counts each person's own address and the session cookie is only sent via https |
 | `TUTTIPHON_HOSTS` | without a password: further host names Tuttiphon answers to |
 | `TZ` | time zone for the daily runs |
 

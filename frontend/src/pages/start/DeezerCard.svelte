@@ -50,7 +50,7 @@
       <!-- highlighted only while songs are waiting – with nothing to do, no button pushes itself forward -->
       <button class={['btn sm', d.new && 'primary']} disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'new' })}>{t('Rate new songs')}</button>
     {/if}
-    <button class="btn sm" disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'missing' })}>{t('Retry songs not found')}</button>
+    <button class="btn sm wrap" disabled={S.running} onclick={() => runTask(['deezer'], { deezer_mode: 'missing' })}>{t('Retry songs not found')}</button>
     {#if !S.status?.deezer?.closed}
       <button class="btn sm" disabled={S.running} onclick={fullCheck}>
         {full ? t('Continue full check · {done}/{total}', { done: fmt(full.done), total: fmt(full.total) }) : t('Check everything again')}

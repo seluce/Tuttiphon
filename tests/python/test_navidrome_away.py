@@ -375,8 +375,9 @@ class PasswordTest(AwayCase):
         auth.set_current({"user": "Anna", "role": "user", "own": "anna", "persons": ["anna"], "local": False})
         self.addCleanup(auth.set_current, None)
         self.nav.mode = "wrong"
-        with self.assertRaisesRegex(ValueError, "password is wrong"):
+        with self.assertRaisesRegex(auth.LoginError, "password is wrong") as e:
             web.api_me_password({"password": "new"})
+        self.assertTrue(e.exception.counts)
         self.nav.end()
         with self.assertRaises(navidrome.NavidromeError) as e:   # the interface: "Navidrome cannot be reached …"
             web.api_me_password({"password": "new"})

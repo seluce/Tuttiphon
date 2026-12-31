@@ -124,7 +124,7 @@
           <div class="t">{it.text}</div>
           <div class="btns">
             {#each it.actions as a, i (i)}
-              <button class="btn sm" onclick={() => act(a)}>{a.label}</button>
+              <button class="btn sm wrap" onclick={() => act(a)}>{a.label}</button>
             {/each}
             <button class="btn sm ghost ml-auto" title={t('Don’t show again')} onclick={() => hide(it)}>{t('hide')}</button>
           </div>

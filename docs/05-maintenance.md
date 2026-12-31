@@ -468,6 +468,8 @@ ffmpeg -nostdin -v error -y -i <source> -map 0:a:0 -map_metadata -1 -c:a aac -b:
   `RELEASEDATE`, and `©day` of an ALAC goes into Opus as `DATE` and `RELEASEDATE`. The exception is new music from the
   folder watch: if the `.m4a` of the same album in the folder carry `©day` (converted by 2.6.0 or earlier, or bought), it
   gets `©day` too, otherwise Navidrome would show the album twice (`_album_has_day()`).
+- **Albums in one file:** an `Album.flac` with an `Album.cue` next to it stays as it is – its songs are only in the sheet, which
+  names the original (`_cue_stems()`); the log says how many.
 - **Tags arrived?** For both formats: if `ffprobe` sees a title or an artist in the source, but neither in the new
   file (`tags_lost()`), the conversion counts as failed.
 - **ALAC → AAC** keeps the same name (`.m4a`): the new file replaces the original in one step (`os.replace`) – with
@@ -627,6 +629,9 @@ provider is not asked again in this run: one warning (“⚠ Lyrics: … does no
 provider is still asked, but only synced lyrics from it are saved then – everything else stays due as well, because the
 first one might have something better.
 
+A folder that cannot be written to is not searched any further in this run; after `LOCKED` = 20 such folders and nothing saved
+the search ends. One line at the end says how many folders it was, and their songs stay due.
+
 ### Saving
 
 `_write()` puts the file next to the audio file, using `write_atomic()` (permissions `0664`):
@@ -688,7 +693,8 @@ albums per run, a one-second pause per album; the result per album goes to `stat
 is tried again only after 30 days. A service that does not answer (`NoAnswer`: not reachable, overloaded) has not said
 that there is no cover: the album stays due – unless it is Deezer and that [has closed its interface](#when-deezer-closes-its-interface):
 then only the Cover Art Archive counts. After five in a row (`GIVE_UP`) the step ends with a warning, and the search is
-due again right away instead of in a week (`save_state(done=False)` dates the file eight days back). Navidrome reads the
+due again right away instead of in a week (`save_state(done=False)` dates the file eight days back). An album whose folder refused
+the file (read-only) comes last from then on; after five refusals in a row the step ends with a warning, too. Navidrome reads the
 covers at the next scan. Besides “Update everything”, the step
 runs once a week in the night analysis (`albumcover.due()`: `state/covers.json` older than 7 days or from the future).
 `settings.covers.enabled: false` turns off both.
@@ -1009,7 +1015,8 @@ it
 If `u` has no value for the account, Tuttiphon never set a star there – a differing star counts as set by hand and
 stays.
 
-Such stars stay, unless `overwrite_manual` (option) or `settings.deezer.overwriteManual` is on; the log then says
+Such stars stay, unless `overwrite_manual` (option) or `settings.deezer.overwriteManual` is on – and 1 star by hand stays even
+then, since it keeps the song out of the person's mixes; the log then says
 “<account>: N★ by hand, stays”. Otherwise Tuttiphon sets the star with `setRating` – signed in as the respective
 account, because stars in Navidrome apply per account. If setting fails, the song is not saved, counts as left over and
 is processed again in the next run. An account that cannot see the song – Navidrome gives it only some of the libraries – is left out
@@ -1021,6 +1028,11 @@ is processed again in the next run. An account that cannot see the song – Navi
 
 1. `settings.deezer.users`, if it contains a list (account names),
 2. otherwise all Navidrome accounts that are entered as `user` for a person.
+
+Nobody in the list: the step only saves the ranks and says so in the log. When the people change, the list follows
+(`config.stars_follow()`, at every save): the account of a new person joins, a person's new account takes the place of the old one.
+For the playlists of an account that gets none, the minimum rating does not count
+([Playlists](04-playlists.md#rating-and-only-the-hits)).
 
 The list lives only in the configuration – neither `.env` nor the environment sets it. Settings → Deezer and the setup
 step show “Who gets stars?” with every person's account (the family's too) plus accounts still in the list without a
@@ -1065,7 +1077,7 @@ comes from ListenBrainz. Full description in [02-data-model.md](02-data-model.md
 |---|---|---|---|
 | `thresholds` | `[10000, 100000, 300000, 600000, 850000]` | 5 ascending integers ≥ 0 | thresholds rank → stars |
 | `users` | `null` | list or `null` | accounts for the stars (`null` = automatic) |
-| `overwriteManual` | `false` | | also overwrite manually set stars |
+| `overwriteManual` | `false` | | also overwrite manually set stars, except 1 star |
 | `pipelineMode` | `"new"` | `new`, `missing` | mode when no Deezer mode is given (full run, daily refresh “alles”): `new` = new songs, `missing` = new + not found so far (internally `both`) |
 | `rate` | `9` | 1–15 | requests per second to Deezer |
 | `topBoost` | `true` | yes/no | one more star for a band's top tracks ([above](#search-and-rank)) |
@@ -1132,8 +1144,8 @@ Navidrome reads the values at the next scan and passes them on to the music apps
 6. `_backup_daily()` – the built-in backup, once a day from `dailyAt` on ([08-operations.md](08-operations.md#backup)).
 7. `watch.check(RUNNER)` – the folder watch; before it, stars for a [new account](#accounts-for-the-stars) that had to wait
    for a run.
-8. `_night_analysis()` – the [night analysis](#night-analysis).
-9. `_daily_refresh()` – the refresh itself (below).
+8. `_daily_refresh()` – the refresh itself (below).
+9. `_night_analysis()` – the [night analysis](#night-analysis).
 10. `_look_for_trouble()` – every 10 minutes: what stopped working without a run failing, on Sundays what is new to review
     ([08-operations.md](08-operations.md#silent-failures)).
 
@@ -1145,8 +1157,8 @@ the server log (“⚠ In the background: … – trying again later.”).
 | `settings.dailyMode` | Steps |
 |---|---|
 | `playlists` (default) | `playlists`, `scan` |
-| `alles` (everything) | `pipeline()` |
-| `aus` (off) | none |
+| `alles` (everything) | `pipeline()`, always with `playlists` and `scan` |
+| `aus` (off) | none – mixes and seasons then stand still until the playlists are written some other way |
 
 It starts as soon as the time `settings.dailyAt` (default `05:30`, format `HH:MM`; an unreadable value counts as the
 default) is reached, no run is in progress
@@ -1171,9 +1183,11 @@ to the [auto-apply](#auto-apply) in addition.
 (`web._due()`): today at `dailyAt`, or yesterday's for up to an hour (`LATE`). So with 23:59 midnight does not swallow what
 takes a moment longer; it counts for the day it was due.
 
-**Catching up:** because only “already run today?” is checked, a server that starts after `dailyAt` (PC switched on in
-the morning, container restarted) catches up on the refresh about one minute after starting. Missed previous days are
-not caught up individually. If something is running at the start time – in this process or in another instance –,
+**Catching up:** a server that starts after `dailyAt` (PC switched on in the morning, container restarted) catches up on
+the refresh about one minute after starting. Yesterday's refresh and backup stay due until today's (`made_up`): when the server
+was off in the evening at 23:00, both are made up for in the morning – except on a new installation, where the first
+ones wait for their time. Earlier days are not caught up individually. A time moved to later in the day does not start the
+refresh once more on the same day. If something is running at the start time – in this process or in another instance –,
 it is retried every minute.
 
 **Mix change:** which “mix day” applies is calculated by `mixer.mix_day()`: before `dailyAt` it is still the previous
@@ -1245,6 +1259,7 @@ data folder.
 |---|---|
 | `logs/` | files whose modification time is more than 90 days ago are deleted |
 | `state/cache/img/` (image cache) | files not renewed for 60 days are deleted |
+| `.<name>.<pid>.<thread>.<random>.tmp` in the data, backup and playlist folder | what `write_atomic()` left half-written in a power failure – deleted after a day |
 | `state/history.jsonl` | trimmed to the last 2000 lines (`write_atomic()`) |
 | `backup/` | left untouched |
 
@@ -1265,6 +1280,23 @@ the beginning of the log. State in `state/langzeit.json`.
 | Live plays | day files `plays/<account>/live-….jsonl` and `queue-….jsonl` of the Navidrome plugin older than 120 days are removed (`listen.prune_all()`) – also of accounts that no longer play |
 | Learning mixes | skip marks older than two years are dropped from `feedback/<account>.json` (with a 60-day half-life they hardly count anyway); entries without marks and without plays are dropped entirely |
 | Lyrics index | once a month `liedtext.compact()`: merge FTS segments (`optimize`), `VACUUM`, empty the WAL – not while indexing is in progress |
+
+While Deezer has [closed its interface](#when-deezer-closes-its-interface), an entry with a rank stays, too – it could not be fetched
+again.
+
+### New song IDs
+
+When Navidrome starts over with an empty database, or the settings move to another Navidrome with the same music, every song has
+a new ID. So that years of ranks, sound analysis, learned preferences and plays are not lost, `app/moves.py` notes once a week which
+file belongs to which ID (`state/song_paths.json`). At the start of a run (`TaskRunner._new_ids()`, before long-term maintenance, never in a
+dry run) `moves.follow_songs()` looks whether more than half of the known IDs are gone. Then the entries of every song whose file is
+in the same place – also converted, so with another ending – go to its new ID: in `deezer.json`, `audio.json`, `ml.json`,
+`lyrics.json`, `sound_vectors.json`, `lautstaerke.json`, `fingerprints.json`, `feedback/` and `plays/` (day files and `first.json`). For two
+weeks (`MOVING_DAYS`) it goes on doing so, since the first scan of a large library can take days. The new database has no stars; they are
+given again from the ranks. Single songs with a new ID are not followed: another song may lie in the place of the file.
+
+A person's account that was only renamed in Navidrome: choose the new name for the person, and the plays and learned preferences come along
+(`moves.follow_accounts()`) – if the old account no longer exists and the new one has no counted plays yet.
 
 Images in the cache that are in use stay fresh: `images.get_image()` re-fetches an image older than 14 days
 (`MAX_AGE`) from Navidrome and rewrites it. If Navidrome cannot be reached, it returns the old image; if Navidrome no

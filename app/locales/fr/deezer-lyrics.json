@@ -21,7 +21,7 @@
  "{n} song in Navidrome.": "{n} titre dans Navidrome.",
  "{n} songs in Navidrome.": "{n} titres dans Navidrome.",
  "⚠ No password for “{user}” – please enter it under Settings → Navidrome.": "⚠ Pas de mot de passe pour « {user} » – veuillez le saisir sous Paramètres → Navidrome.",
- "No accounts selected for rating (Settings → Deezer stars).": "Aucun compte sélectionné pour la notation (Paramètres → Étoiles Deezer).",
+ "No account gets stars (Settings → Deezer stars) – only the ranks are saved.": "Aucun compte ne reçoit d’étoiles (Paramètres → Étoiles Deezer) – seuls les rangs sont enregistrés.",
  "There are no people yet – the ranks are saved, the stars follow as soon as there are people.": "Il n’y a encore personne – les rangs sont enregistrés, les étoiles suivront dès qu’il y aura des personnes.",
  "No user available for rating – passwords are missing (Settings → Navidrome).": "Aucun utilisateur disponible pour la notation – les mots de passe manquent (Paramètres → Navidrome).",
  "Full check started – it can be stopped at any time and continued later.": "Vérification complète démarrée – elle peut être arrêtée à tout moment et reprise plus tard.",
@@ -112,5 +112,7 @@
  "{n} cover saved – Navidrome shows it after the next scan.": "{n} pochette enregistrée – Navidrome l’affiche après le prochain scan.",
  "{n} covers saved – Navidrome shows them after the next scan.": "{n} pochettes enregistrées – Navidrome les affiche après le prochain scan.",
  "Stars for accounts that do not have them yet: {n} song": "Étoiles pour les comptes qui ne les ont pas encore : {n} titre",
- "Stars for accounts that do not have them yet: {n} songs": "Étoiles pour les comptes qui ne les ont pas encore : {n} titres"
+ "Stars for accounts that do not have them yet: {n} songs": "Étoiles pour les comptes qui ne les ont pas encore : {n} titres",
+ "Lyrics cannot be saved in {n} folder ({error}).": "Impossible d’enregistrer les paroles dans {n} dossier ({error}).",
+ "Lyrics cannot be saved in {n} folders ({error}).": "Impossible d’enregistrer les paroles dans {n} dossiers ({error})."
 }

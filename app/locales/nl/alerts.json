@@ -20,5 +20,7 @@
  "Tuttiphon: {n} new thing to review": "Tuttiphon: {n} nieuw punt te controleren",
  "Tuttiphon: {n} new things to review": "Tuttiphon: {n} nieuwe punten te controleren",
  "{n} more under “To review”": "nog {n} onder “Te controleren”",
- "Look under “To review” on the home page.": "Kijk op de startpagina onder “Te controleren”."
+ "Look under “To review” on the home page.": "Kijk op de startpagina onder “Te controleren”.",
+ "The Navidrome account “{user}” no longer exists": "Het Navidrome-account “{user}” bestaat niet meer",
+ "It was deleted or renamed in Navidrome. Choose another account for the person, or delete the person.": "Het is in Navidrome verwijderd of hernoemd. Kies een ander account voor de persoon of verwijder de persoon."
 }

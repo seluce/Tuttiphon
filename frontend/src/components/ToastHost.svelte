@@ -4,16 +4,18 @@
   import { fly } from 'svelte/transition'
   import Icon from './Icon.svelte'
   import { O, hideToast } from '../lib/overlay.svelte.js'
+  import { reducedMotion } from '../lib/motion.js'
   import { t } from '../lib/i18n.svelte.js'
 
   let dx = $state(0)
   let start = $state(null)
-  let out = $state({ y: 16, duration: 250 })
+  const duration = reducedMotion() ? 0 : 250
+  let out = $state({ y: 16, duration })
 
   function down(e) {
     if (e.target.closest('button')) return   // “Undo” stays a button
     start = e.clientX
-    out = { y: 16, duration: 250 }
+    out = { y: 16, duration }
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
   function move(e) {
@@ -34,7 +36,7 @@
   {#key O.toast.id}
     <div class={['toast', { err: O.toast.error, drag: start !== null }]} role={O.toast.error ? 'alert' : 'status'}
       style:transform={dx ? `translateX(${dx}px)` : null} style:opacity={dx ? Math.max(0.2, 1 - Math.abs(dx) / 220) : null}
-      in:fly={{ y: 16, duration: 250 }} out:fly={out}
+      in:fly={{ y: 16, duration }} out:fly={out}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       <span>{O.toast.msg}</span>
       {#each O.toast.buttons as b (b.label)}

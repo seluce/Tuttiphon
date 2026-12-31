@@ -25,7 +25,7 @@ import unicodedata
 from collections import Counter, OrderedDict
 from itertools import permutations
 
-from .config import MARKER, STATE_DIR, load_to_write, read_text, write_atomic
+from .config import MARKER, STATE_DIR, load_to_write, rating_users, read_text, write_atomic
 from .i18n import N_, _, _s
 
 FLAVORS = {   # translated where shown: _(FLAVORS[x])
@@ -155,7 +155,9 @@ def settings_key(cfg, playlist):
         parts.append(extra)
     if person.get("child"):   # a child profile: children's music belongs to "all" – pick anew right away
         parts.append({"child": True})
-    if rules.deezer_off(cfg):   # without stars the inherited minimum rating does not count (rules.no_stars())
+    # without stars the inherited minimum rating does not count (rules.no_stars()). Without a password it does: such an
+    # account's mixes go by the average
+    if rules.deezer_off(cfg) or person.get("user") and person["user"].lower() not in {u.lower() for u in rating_users({}, cfg)}:
         parts.append({"deezer": False})
     from .taste import excluded
     if excluded(person):   # music worlds kept out of the taste: pick anew right away, not only next week

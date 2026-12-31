@@ -168,5 +168,9 @@
  "⚠ The history cannot be written: {error}": "⚠ De geschiedenis kan niet worden geschreven: {error}",
  "Another try follows from {time} on.": "Vanaf {time} volgt een nieuwe poging.",
  "Another try follows in a day.": "Over een dag volgt een nieuwe poging.",
- "Another try follows from {time} on, if there is time left tonight.": "Vanaf {time} volgt een nieuwe poging, als er vannacht nog tijd over is."
+ "Another try follows from {time} on, if there is time left tonight.": "Vanaf {time} volgt een nieuwe poging, als er vannacht nog tijd over is.",
+ "⚠ The Navidrome library “{name}” is not in the music folder of Tuttiphon: its songs are left out of mixes, lyrics and the sound analysis.": "⚠ De Navidrome-bibliotheek “{name}” staat niet in de muziekmap van Tuttiphon: de nummers ervan ontbreken in mixen, bij de songteksten en in de geluidsanalyse.",
+ "Navidrome has given {n} song a new ID – what Tuttiphon knows about it goes along.": "Navidrome heeft {n} nummer een nieuwe ID gegeven – wat Tuttiphon erover weet, verhuist mee.",
+ "Navidrome has given {n} songs a new ID – what Tuttiphon knows about them goes along.": "Navidrome heeft {n} nummers een nieuwe ID gegeven – wat Tuttiphon erover weet, verhuist mee.",
+ "Navidrome account “{old}” is now called “{new}” – plays and learned preferences came along.": "Navidrome-account “{old}” heet nu “{new}” – beluisterde nummers en geleerde voorkeuren zijn mee verhuisd."
 }

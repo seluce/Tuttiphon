@@ -54,7 +54,10 @@
         if (d.state === 'ready') cache = d
         else if (d.state === 'preparing') timer = setTimeout(load, POLL)
       })
-      .catch((e) => { if (!data) error = e.message })
+      .catch((e) => {
+        if (!data) error = e.message
+        else if (data.state === 'preparing') timer = setTimeout(load, POLL)   // away for a moment: keep asking
+      })
   }
   onMount(() => {
     load()

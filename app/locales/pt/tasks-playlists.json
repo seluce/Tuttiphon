@@ -168,5 +168,9 @@
  "⚠ The history cannot be written: {error}": "⚠ Não é possível escrever o histórico: {error}",
  "Another try follows from {time} on.": "Segue-se outra tentativa a partir das {time}.",
  "Another try follows in a day.": "Segue-se outra tentativa dentro de um dia.",
- "Another try follows from {time} on, if there is time left tonight.": "Segue-se outra tentativa a partir das {time}, se ainda houver tempo esta noite."
+ "Another try follows from {time} on, if there is time left tonight.": "Segue-se outra tentativa a partir das {time}, se ainda houver tempo esta noite.",
+ "⚠ The Navidrome library “{name}” is not in the music folder of Tuttiphon: its songs are left out of mixes, lyrics and the sound analysis.": "⚠ A biblioteca do Navidrome “{name}” não está na pasta de música do Tuttiphon: as suas músicas ficam de fora dos mixes, das letras e da análise de som.",
+ "Navidrome has given {n} song a new ID – what Tuttiphon knows about it goes along.": "O Navidrome deu um novo ID a {n} música – o que o Tuttiphon sabe sobre ela acompanha a mudança.",
+ "Navidrome has given {n} songs a new ID – what Tuttiphon knows about them goes along.": "O Navidrome deu um novo ID a {n} músicas – o que o Tuttiphon sabe sobre elas acompanha a mudança.",
+ "Navidrome account “{old}” is now called “{new}” – plays and learned preferences came along.": "A conta do Navidrome “{old}” chama-se agora “{new}” – as reproduções e as preferências aprendidas acompanharam a mudança."
 }

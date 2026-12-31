@@ -399,8 +399,9 @@ def plan(cfg, ctx, log=None, failed=None, unread=None):
         if not p.get("file"):
             stem = cfg["settings"].get("filePrefix", "") + _safe_filename(nsp["name"])
             name, n = f"{stem}{ext}", 2
+            here = {f.casefold() for f in taken}   # a shared folder may not tell “Rock” from “rock”
             # Reuse an own file that belongs to nobody (e.g. after a canceled run) instead of "(2)"
-            while name in taken or name in hand or ((folder / name).exists() and not
+            while name.casefold() in here or name in hand or ((folder / name).exists() and not
                                                     (name not in known.values() and _has_marker(folder / name))):
                 name, n = f"{stem} ({n}){ext}", n + 1
             p["file"] = name
@@ -483,6 +484,20 @@ def _clear_old_folders(cfg, old, not_written, log):
                 log(_s("  ⏸ removed from Navidrome: {name}", name=f"{folder}/{name}"))
 
 
+def _nothing_there(music, folder, files):
+    """Playlists were written before, but none of them is there, and neither is anything else: an empty mount point. What is
+    written into it would lie under the music folder once that is mounted again."""
+    try:
+        own = folder.resolve().relative_to(music.resolve()).parts[:1]
+    except ValueError:   # the playlists lie elsewhere
+        own = ()
+    try:
+        there = os.listdir(music)
+    except OSError:
+        return False
+    return not any(not name.startswith(".") and name not in own for name in there) and not any((folder / f).exists() for f in files)
+
+
 def write(cfg, ctx, log=print, dry_run=False):
     folder = playlist_dir(cfg)
     if not folder.exists():
@@ -493,6 +508,8 @@ def write(cfg, ctx, log=print, dry_run=False):
     managed = load_managed()
     if not ctx.lib.songs and managed["current"]:   # Navidrome just started, or its music folder is not mounted
         raise RuntimeError(_("Navidrome does not report a single song right now – the playlists stay as they are."))
+    if managed["current"] and not sandbox() and _nothing_there(paths(cfg)["music"], folder, managed["current"]):
+        raise RuntimeError(_("The music folder is empty – it is probably not mounted right now."))
     here, old, seen_from = managed["folder"], managed["old"], managed["music"]
     if not sandbox():   # a test server never touches the real folders
         here, music = _folder_rel(cfg), paths(cfg)["music"].resolve()
@@ -661,6 +678,11 @@ def sync_navidrome(cfg, env, ctx, log=print):
         if not np:
             missing += 1
             path = playlist_dir(cfg) / filename
+            owner = (rules.person_of(cfg, p) or {}).get("user")
+            if owner and owner.lower() not in users:   # deleted together with the account: read in again, it would be the
+                # administrator's
+                log(_s("  ⚠ User '{user}' does not exist in Navidrome ({name})", user=owner, name=nsp["name"]))
+                continue
             if path.exists():   # e.g. deleted by hand in Navidrome: "touch" the file so the next scan reads it in again
                 try:
                     os.utime(path)

@@ -22,6 +22,7 @@
   const all = $derived(S.status?.allSteps?.map((x) => x.id) || Object.keys(STEP_INFO))
   const ws = $derived(S.status?.watch || {})
   const last = $derived(S.status?.daily?.date)
+  const off = $derived(s.dailyMode === 'aus')
 
   // Rejected switch (last step): redraw the list so it shows as on again
   let stepsKey = $state(0)
@@ -69,11 +70,11 @@
 </Card>
 
 <Card title={t('Daily refresh')} icon="sunrise">
-  <Row label={t('What happens every day')} hint={t('“Playlists” rebuilds mixes that are due and switches seasons. “Everything” also runs the steps above.')}>
+  <Row label={t('What happens every day')} hint={off ? t('Mixes are then no longer renewed and seasons do not switch – until the playlists are applied or “Update everything” runs.') : t('“Playlists” rebuilds mixes that are due and switches seasons. “Everything” also runs the steps above.')}>
     <Seg options={DAILY_MODES} value={s.dailyMode || 'playlists'} onchange={(v) => { s.dailyMode = v; changed() }} />
   </Row>
-  {#if (s.dailyMode || 'playlists') !== 'aus'}
-    <Row label={t('Time')} hint={t('Runs as long as Tuttiphon is running, on the PC or in the Docker container on the NAS. Anything missed is caught up at the next start.')}>
+  {#if !off || S.config.settings.backup?.enabled !== false}
+    <Row label={t('Time')} hint={off ? t('The daily backup starts at this time.') : t('Runs as long as Tuttiphon is running, on the PC or in the Docker container on the NAS. Anything missed is caught up at the next start.')}>
       <input class="input w-[120px]" type="time" value={s.dailyAt || '05:30'} onchange={setTime} aria-label={t('Time')} />
     </Row>
   {/if}

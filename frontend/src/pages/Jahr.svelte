@@ -19,6 +19,7 @@
   import { toast } from '../lib/overlay.svelte.js'
   import { fmt, plural } from '../lib/format.js'
   import { keepFocus } from '../lib/focus.js'
+  import { reducedMotion } from '../lib/motion.js'
   import { dayLabel } from './stats/util.js'
   import { recapYear, yearTitle, partOfDay, partText, weekdayName, busiestIndex } from './jahr/year.js'
   import { yearPicture, sharePicture } from './jahr/share.js'
@@ -115,7 +116,7 @@
   function countUp(value) {
     return (node) => {
       const end = Number(value) || 0
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches || end < 10) { node.textContent = fmt(end); return }
+      if (reducedMotion() || end < 10) { node.textContent = fmt(end); return }
       let frame
       const start = performance.now()
       const step = (now) => {
@@ -159,7 +160,7 @@
   const other = $derived(person?.family ? myPerson() : family && allowed().some((p) => p.id === family.id) ? family : null)
 </script>
 
-<div bind:this={story} class="story" role="dialog" aria-modal="true" aria-label={title} tabindex="-1">
+<div bind:this={story} class="story s-{slide || 'empty'}" role="dialog" aria-modal="true" aria-label={title} tabindex="-1">
   {#if slides.length}
     <div class="bars" aria-hidden="true">
       {#each slides as s, k (s)}<i class={{ done: k <= i }}></i>{/each}
@@ -168,7 +169,7 @@
   <button class="x" onclick={close} aria-label={t('Close')}><Icon name="x" size={22} /></button>
 
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="stage s-{slide || 'empty'}" role="presentation" onclick={slides.length ? tap : undefined}>
+  <div class="stage" role="presentation" onclick={slides.length ? tap : undefined}>
     {#if error}
       <div class="slide" in:fade>
         <Icon name="calendar" size={44} />
@@ -187,7 +188,7 @@
       </div>
     {:else}
       {#key slide + person?.id + year}
-        <div class="slide" in:fly={{ y: 24, duration: 380 }} aria-live="polite">
+        <div class="slide" in:fly={{ y: 24, duration: reducedMotion() ? 0 : 380 }} aria-live="polite">
           {#if slide === 'intro'}
             <PersonAvatar p={person} size={96} />
             <div class="eyebrow">Tuttiphon</div>
@@ -298,23 +299,25 @@
           {/if}
         </div>
       {/key}
-      <div class="nav" aria-hidden="true">
-        <button tabindex="-1" class="arrow" disabled={i === 0} onclick={back}><Icon name="left" size={22} /></button>
-        <button tabindex="-1" class="arrow" disabled={i === slides.length - 1} onclick={next}><Icon name="right" size={22} /></button>
-      </div>
     {/if}
   </div>
+  {#if d && slides.length && !error}
+    <div class="nav">
+      <button class="arrow" disabled={i === 0} onclick={back} aria-label={t('Back')}><Icon name="left" size={22} /></button>
+      <button class="arrow" disabled={i === slides.length - 1} onclick={next} aria-label={t('Next')}><Icon name="right" size={22} /></button>
+    </div>
+  {/if}
 </div>
 
 <style>
   .story {
-    position: fixed; inset: 0; z-index: 55; color: #fff; display: grid; overflow: hidden;
-    background: #1b1033;
+    position: fixed; inset: 0; z-index: 55; color: #fff; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden;
+    background: var(--story-bg);
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   }
   .story:focus { outline: none; }
   :global(html.story-open) { overflow: hidden; }
-  .stage { position: relative; display: grid; place-items: center; padding: 64px 20px 76px; transition: background .5s; background: var(--story-bg); min-height: 0; overflow-y: auto; user-select: none; cursor: pointer; }
+  .stage { position: relative; display: grid; place-items: center; padding: 64px 20px 14px; min-height: 0; overflow-y: auto; user-select: none; cursor: pointer; }
   .s-empty, .s-intro, .s-end { --story-bg: linear-gradient(150deg, #7c3aed, #c026d3 55%, #db2777); }
   .s-time { --story-bg: linear-gradient(160deg, #1e1b4b, #4c1d95 60%, #7c3aed); }
   .s-band { --story-bg: linear-gradient(160deg, #831843, #be185d 55%, #f97316); }
@@ -372,7 +375,7 @@
   .summary .wide b { font-size: 1.2rem; }
   .summary span { font-size: .85rem; color: rgba(255, 255, 255, .82); }
 
-  .nav { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 14px; }
+  .nav { display: flex; justify-content: center; gap: 14px; padding: 8px 0 16px; }
   .arrow { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16); color: #fff; }
   .arrow:disabled { opacity: .3; }
   .pulse { animation: pulse 1.4s ease-in-out infinite; }

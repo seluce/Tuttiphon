@@ -28,7 +28,7 @@ the step neither fails nor repeats itself because of it.
 import difflib
 import http.client
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 import datetime as dt
 import json
 import math
@@ -42,7 +42,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from . import deezerapi, progress
-from .config import STATE_DIR, load_config, rating_users, read_text, user_password, write_atomic
+from .config import NO_BAND, STATE_DIR, load_config, rating_users, read_text, user_password, write_atomic
 from .i18n import _, _s, _sn, join, said
 from .navidrome import NO_SUCH_DATA, Navidrome, NavidromeError
 
@@ -318,7 +318,7 @@ def artist_names(song):
     names += [song.get("artist"), song.get("displayArtist")]
     out = []
     for n in names:
-        if n and n != "Various Artists":
+        if n and n not in NO_BAND:
             out.append(n)
             first = _SPLIT.split(n)[0].strip()
             if first and first != n:
@@ -349,7 +349,7 @@ def matches(song, hit):
 
 def main_artist(song):
     aa = song.get("albumArtists") or []
-    if aa and aa[0].get("name") and aa[0]["name"] != "Various Artists":
+    if aa and aa[0].get("name") and aa[0]["name"] not in NO_BAND:
         return aa[0]["name"]
     return song.get("artist") or song.get("displayArtist") or ""
 
@@ -414,7 +414,7 @@ def _load_for_run(log):
                           "fresh ranks.", name=broken.name))
 
 
-_stats_memo = {"key": None, "out": None, "ids": frozenset()}
+_stats_memo = {"key": None, "out": None, "ids": frozenset(), "given": {}}
 
 
 def stats(state=None, songs=None):
@@ -430,7 +430,12 @@ def stats(state=None, songs=None):
         if key is None or memo["key"] != key:
             state = load_state()
             out = stats(state)
-            memo.update(key=key, out=out, ids=frozenset(state.get("songs", {})))
+            given = {}
+            for e in state.get("songs", {}).values():
+                for user, stars in (e.get("u") or {}).items():
+                    per = given.setdefault(user.lower(), Counter())
+                    per[stars] += 1
+            memo.update(key=key, out=out, ids=frozenset(state.get("songs", {})), given=given)
         out = {**memo["out"], "closed": deezerapi.since()}
         if songs is not None:
             ids = memo["ids"]
@@ -454,6 +459,13 @@ def stats(state=None, songs=None):
     if songs is not None:
         out["new"] = sum(1 for s in songs if s["id"] not in entries) if entries else None
     return out
+
+
+def given(least):
+    """How many songs with at least this many stars Tuttiphon has given each account: {account in lower case: n}."""
+    stats()   # reads state/deezer.json when it has changed
+    return {user: sum(n for stars, n in per.items() if isinstance(stars, int) and stars >= least)
+            for user, per in _stats_memo["given"].items()}
 
 
 def caught_up(state):
@@ -507,7 +519,7 @@ def _catch_up(songs, done, entries, state, users, dry_run, overwrite_manual, res
             if user in mine:
                 continue
             cur = current.get(song["id"], 0) or 0
-            if cur and cur != e["s"] and not overwrite_manual:
+            if cur and cur != e["s"] and (cur == 1 or not overwrite_manual):
                 result["kept"] += 1   # set by hand there: stays (and is checked again next time)
                 continue
             if cur != e["s"] and not dry_run:
@@ -557,10 +569,10 @@ def run(env, mode="new", dry_run=False, max_songs=0, log=print, stop=None, overw
     if not users and not dry_run:
         if rating_users(env, cfg):
             raise RuntimeError(_("No user available for rating – passwords are missing (Settings → Navidrome)."))
-        if cfg.get("personen"):
-            raise RuntimeError(_("No accounts selected for rating (Settings → Deezer stars)."))
-        # a new installation: the first run often comes before the first person
-        log(_s("There are no people yet – the ranks are saved, the stars follow as soon as there are people."))
+        if cfg.get("personen"):   # turned off for everyone
+            log(_s("No account gets stars (Settings → Deezer stars) – only the ranks are saved."))
+        else:   # a new installation: the first run often comes before the first person
+            log(_s("There are no people yet – the ranks are saved, the stars follow as soon as there are people."))
     _created_again(state, users)
 
     before = {user: dict(current) for user, (_nav, current) in users.items()}
@@ -916,7 +928,7 @@ def _apply(song, rank, entries, users, mode, dry_run, overwrite_manual, result, 
             cur = current.get(song["id"], 0) or 0
             last_set = prev.get("u", {}).get(user)
             manual = cur and cur != stars and cur != last_set
-            if manual and not overwrite_manual:
+            if manual and (cur == 1 or not overwrite_manual):   # 1 star by hand: never again – that always stays
                 result["kept"] += 1
                 notes.append(_s("{user}: {stars}★ by hand, stays", user=user, stars=cur))
                 continue

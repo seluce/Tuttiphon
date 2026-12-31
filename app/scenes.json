@@ -2475,7 +2475,21 @@
       "audiolivro",
       "radioteatro",
       "słuchowisko",
-      "audiobooks"
+      "audiobooks",
+      "hörbücher",
+      "hörspiele",
+      "podcast",
+      "podcasts",
+      "speech",
+      "spoken",
+      "spoken & audio",
+      "books & spoken",
+      "luisterboeken",
+      "livres audio",
+      "audiolibros",
+      "audiolibri",
+      "audiolivros",
+      "audiobooki"
     ],
     "separate": true,
     "bands": [

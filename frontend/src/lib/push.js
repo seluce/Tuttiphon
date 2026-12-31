@@ -1,9 +1,10 @@
 // Notifications through the app (web push): subscribe and unsubscribe this device. Server: app/webpush.py.
 // Works only over https (or localhost) and with a service worker; on the iPhone only when Tuttiphon is on the home screen.
 import { api } from './api.js'
+import { ios } from './install.svelte.js'
 import { t } from './i18n.svelte.js'
 
-export const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
+export { ios }
 export const supported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 const toKey = (b64) => {

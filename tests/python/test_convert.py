@@ -91,6 +91,21 @@ class ConvertTest(unittest.TestCase):
         # loudness normalization can write into the .m4a afterwards
         self.assertIs(lautstaerke.write_tags(dst, lautstaerke.tag_values((-9.0, -1.0))), True)
 
+    def test_an_album_in_one_file_with_a_cue_sheet_stays(self):
+        """The sheet names Album.flac: converted, the songs of the album could no longer be found."""
+        album = flac(self.dir / "Album.flac", cover=False)
+        (self.dir / "ALBUM.CUE").write_text('FILE "Album.flac" WAVE')
+        flac(self.dir / "01 Lied.flac", cover=False)
+        self.assertEqual(self.run_opus()["converted"], 1, self.log)
+        self.assertTrue(album.exists())
+        self.assertFalse((self.dir / "Album.opus").exists())
+        self.assertTrue(any(".cue" in line for line in self.log), self.log)
+        self.log.clear()
+        cfg = base_config()
+        cfg["settings"]["opus"] = {"enabled": True, "formats": ["flac"], "minAgeMinutes": 0}
+        self.assertEqual(opus.run(cfg, log=self.log.append, files=[album])["converted"], 0)   # new in the watched folder
+        self.assertTrue(any(".cue" in line for line in self.log), self.log)
+
     def test_opus_stays_default(self):
         flac(self.dir / "01 Lied.flac", cover=False)
         self.assertEqual(self.run_opus()["converted"], 1, self.log)

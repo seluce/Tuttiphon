@@ -21,7 +21,7 @@
  "{n} song in Navidrome.": "{n} canción en Navidrome.",
  "{n} songs in Navidrome.": "{n} canciones en Navidrome.",
  "⚠ No password for “{user}” – please enter it under Settings → Navidrome.": "⚠ No hay contraseña para «{user}» – introdúcela en Ajustes → Navidrome.",
- "No accounts selected for rating (Settings → Deezer stars).": "No hay cuentas seleccionadas para valorar (Ajustes → Estrellas de Deezer).",
+ "No account gets stars (Settings → Deezer stars) – only the ranks are saved.": "Ninguna cuenta recibe estrellas (Ajustes → Estrellas de Deezer) – solo se guardan las posiciones.",
  "There are no people yet – the ranks are saved, the stars follow as soon as there are people.": "Todavía no hay personas – las posiciones se guardan y las estrellas llegan en cuanto haya personas.",
  "No user available for rating – passwords are missing (Settings → Navidrome).": "No hay ningún usuario disponible para valorar – faltan contraseñas (Ajustes → Navidrome).",
  "Full check started – it can be stopped at any time and continued later.": "Comprobación completa iniciada – se puede detener en cualquier momento y continuar más tarde.",
@@ -112,5 +112,7 @@
  "{n} cover saved – Navidrome shows it after the next scan.": "{n} portada guardada – Navidrome la mostrará tras el próximo escaneo.",
  "{n} covers saved – Navidrome shows them after the next scan.": "{n} portadas guardadas – Navidrome las mostrará tras el próximo escaneo.",
  "Stars for accounts that do not have them yet: {n} song": "Estrellas para las cuentas que aún no las tienen: {n} canción",
- "Stars for accounts that do not have them yet: {n} songs": "Estrellas para las cuentas que aún no las tienen: {n} canciones"
+ "Stars for accounts that do not have them yet: {n} songs": "Estrellas para las cuentas que aún no las tienen: {n} canciones",
+ "Lyrics cannot be saved in {n} folder ({error}).": "No se pueden guardar letras en {n} carpeta ({error}).",
+ "Lyrics cannot be saved in {n} folders ({error}).": "No se pueden guardar letras en {n} carpetas ({error})."
 }

@@ -6,11 +6,13 @@ or credentials (invalidate()), however, the next request waits for the fresh lis
 pages keep the previous one (PATIENCE, AWAY_RETRY); a run (old_ok=False, current()) needs the fresh one and fails.
 """
 import ctypes
+import random
+import re
 import threading
 import time
 
-from .config import load_env
-from .i18n import _
+from .config import load_env, paths as music_paths
+from .i18n import _, _s
 from .navidrome import Navidrome
 from .rules import APPENDED, Library
 
@@ -63,6 +65,7 @@ def real_paths(env):
     from .navidrome import NavidromeError, native_session
     from .liedtext import embedded_text
     paths, embedded, plain, page, start = {}, {}, {}, 2000, 0
+    libraries = {}   # number of the Navidrome library -> (name, its folder as Navidrome sees it, song IDs)
     try:
         native = native_session(env["NAV_URL"], env.get("NAV_ADMIN_USER"), env.get("NAV_ADMIN_PASS"))
         while True:   # page by page: a single request for all songs took over 150 MB that Python does not give back
@@ -70,6 +73,7 @@ def real_paths(env):
             for s in songs:
                 if s.get("path") and not s.get("missing"):
                     paths[s["id"]] = s["path"]
+                    libraries.setdefault(s.get("libraryId"), (s.get("libraryName"), s.get("libraryPath"), []))[2].append(s["id"])
                 if s.get("lyrics") not in (None, "", "[]"):   # lyrics embedded in the file (text for the lyrics search)
                     embedded[s["id"]] = embedded_text(s["lyrics"])
                 if (s.get("tags") or {}).get("subtitle") and s.get("title"):
@@ -79,7 +83,45 @@ def real_paths(env):
             start += page
     except (NavidromeError, KeyError, ValueError) as e:   # do not return empty – that would create empty mixes
         raise RuntimeError(_("Could not read file paths from Navidrome: {error}", error=e))
+    if len(libraries) > 1:
+        _in_music_folder(paths, libraries)
     return paths, embedded, plain
+
+
+SAMPLE = 40   # songs of a library whose files are looked for
+_said = set()
+
+
+def _in_music_folder(paths, libraries):
+    """Several libraries in Navidrome: each names its paths relative to a folder of its own, Tuttiphon knows only the one music
+    folder. A library lies in it if most of its files are found there – at the top or in a folder named like the library's.
+    The songs of the others have no path here (paths is changed): otherwise a file of the same name would be taken for them. None
+    is found (the folder is not mounted right now): everything stays."""
+    from . import events
+    root, taken, found = music_paths()["music"], set(), {}
+    for number, (_name, folder, ids) in sorted(libraries.items(), key=lambda x: (not isinstance(x[0], int), x[0] or 0)):
+        sample = random.sample(ids, min(SAMPLE, len(ids)))
+        parts = [p for p in re.split(r"[/\\]", folder or "") if p]
+        for depth in range(len(parts) + 1):
+            prefix = "/".join(parts[len(parts) - depth:])
+            if prefix in taken or 2 * sum((root / prefix / paths[sid]).is_file() for sid in sample) < len(sample):
+                continue
+            taken.add(prefix)
+            found[number] = prefix
+            break
+    if not found:
+        return
+    for number, (name, _folder, ids) in libraries.items():
+        if number in found:
+            if found[number]:
+                paths.update((sid, f"{found[number]}/{paths[sid]}") for sid in ids)
+            continue
+        for sid in ids:
+            del paths[sid]
+        if number not in _said:
+            _said.add(number)
+            events.say(_s("⚠ The Navidrome library “{name}” is not in the music folder of Tuttiphon: its songs are left out of "
+                          "mixes, lyrics and the sound analysis.", name=name or number))
 
 
 def release_memory():

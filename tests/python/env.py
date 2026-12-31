@@ -124,6 +124,16 @@ def reset_caches():
     ops = sys.modules.get("app.opus")
     if ops is not None:   # nothing has just been converted
         ops.RECENT.clear()
+    bak = sys.modules.get("app.backup")
+    if bak is not None:   # no backup was ever seen
+        bak._items.update(key=None, list=[])
+    web = sys.modules.get("app.web")
+    if web is not None:   # nothing waits to be applied – what one test changed would run in the middle of a later one
+        web.AUTO.cancel()
+        web.AUTO.tries, web.AUTO.owed, web.AUTO.forced = 0, False, False
+    lib = sys.modules.get("app.library")
+    if lib is not None:   # no song list is kept
+        lib.CACHE.invalidate()
     lyr = sys.modules.get("app.liedtext")
     if lyr is not None:   # what kid-safe mode knew before
         lyr.KIDSAFE_FILE.unlink(missing_ok=True)

@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from collections import defaultdict
 
-from . import deezerapi, progress
+from . import deezerapi, outage, progress
 from .config import STATE_DIR, load_to_write, read_text, write_atomic
 from .i18n import _s, _sn
 
@@ -176,7 +176,9 @@ def candidates(lib, root, albums_meta, state=None, today=None):
             folders[s["albumId"]].add(os.path.dirname(p))
             albums_in[os.path.dirname(p)].add(s["albumId"])
     out = []
-    for a in albums_meta:
+    # those whose folder could not be written to come last – otherwise the same ones would be fetched in every run
+    unwritable = lambda a: (state.get(a["id"]) or {}).get("w", 0)   # noqa: E731
+    for a in sorted(albums_meta, key=unwritable):
         if a.get("imageHash") or a.get("missing") or len(folders.get(a["id"], ())) != 1:
             continue
         if len(albums_in[next(iter(folders[a["id"]]))]) > 1:
@@ -219,7 +221,7 @@ def run(cfg, lib, log=print, stop=None, dry_run=False):
             log(_s("Albums without any cover: {n} – taking the first {max}.", n=len(todo), max=MAX_PER_RUN))
         else:
             log(_s("Albums without any cover: {n}", n=len(todo)))
-        saved = missing = asked = row = 0
+        saved = missing = asked = row = refused = 0
         away = problem = None
         owner = (cfg["settings"].get("opus") or {}).get("owner")
         progress.part("cover", min(len(todo), MAX_PER_RUN))
@@ -254,6 +256,11 @@ def run(cfg, lib, log=print, stop=None, dry_run=False):
                 _own(dst, owner, 0o644)
             except OSError as e:
                 log(f"  ⚠ {a['artist']} – {a['name']}: {e}")
+                state[a["id"]] = {"w": int(time.time())}
+                refused += 1
+                if refused >= GIVE_UP and not saved:   # the whole music folder, by the look of it
+                    problem = outage.unsaved(e)
+                    break
                 continue
             saved += 1
             state[a["id"]] = {"t": int(time.time()), "ok": True, "src": source}

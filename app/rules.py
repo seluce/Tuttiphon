@@ -19,7 +19,7 @@ import weakref
 from collections import Counter, OrderedDict, defaultdict, deque
 
 from . import deezerapi, scenes
-from .config import MARKER
+from .config import MARKER, NO_BAND, gets_stars, load_env
 from .i18n import N_, _, _n, _s
 
 ALL = "*"
@@ -638,21 +638,25 @@ def build_nsp(cfg, playlist, ctx=None):
             "limit": int(playlist.get("limit") or S.get("limit") or 100)}
 
 
-GROUP = 400   # rules on titles from this many on in groups
+GROUP = 400   # more rules than this go into groups
 
 
 def _grouped(op, rules):
     """Navidrome turns a list of rules into one chain of conditions, and its database takes at most 1000 of them in a chain
-    – with more, the playlist stays empty. Many single titles (kid-safe mode, learned titles) therefore go into groups at
-    the end, with the same meaning."""
+    – with more, the playlist stays empty. Many of them therefore go into groups with the same meaning: single titles
+    (kid-safe mode, learned titles) at the end, and whatever is still too long as it comes, in the blocks within, too.
+    (Navidrome 0.66 puts the bands of a list into one condition, so there only titles need it.)"""
+    def groups(rs):
+        return [{op: rs[i:i + GROUP]} for i in range(0, len(rs), GROUP)]
+    rules = [{k: _grouped(k, v) for k, v in r.items()} if ("all" in r or "any" in r) else r for r in rules]
     parts = [], []
     for r in rules:
         (kind, arg), = r.items()
         parts[kind in ("is", "isNot") and list(arg) == ["title"]].append(r)
     others, titles = parts
-    if len(titles) <= GROUP:
-        return rules
-    return others + [{op: titles[i:i + GROUP]} for i in range(0, len(titles), GROUP)]
+    if len(titles) > GROUP:
+        rules = others + groups(titles)
+    return groups(rules) if len(rules) > GROUP else rules
 
 
 def _title_alone(lib, title):
@@ -907,10 +911,12 @@ class Library:
         small one fewer than every tenth)? One star given by hand is not yet a rated library, nor are songs someone
         turned down with 1 star. By the stars of the list's account, the shared list by the average."""
         if least not in self._few_stars:
-            n = len(self.songs)
-            rated = sum(1 for r in self.field_values("rating") if r > least - 1)   # as the rule in build_nsp()
-            self._few_stars[least] = rated < max(n / 100, min(FEW, n / 10))
+            self._few_stars[least] = self.few(sum(1 for r in self.field_values("rating") if r > least - 1))   # as in build_nsp()
         return self._few_stars[least]
+
+    def few(self, rated):
+        n = len(self.songs)
+        return rated < max(n / 100, min(FEW, n / 10))
 
     def songs_key(self):
         """Key of the song list for caches that only depend on the songs and their account-independent fields
@@ -1223,7 +1229,7 @@ class Library:
     def _main_artist(self, s):
         """Artist a song is shown under (for compilations the performer)."""
         aa = s.get("albumArtists") or []
-        if aa and aa[0].get("name") != "Various Artists":
+        if aa and aa[0].get("name") not in NO_BAND:
             return aa[0]["name"]
         return s.get("artist") or s.get("displayArtist")
 
@@ -1376,18 +1382,28 @@ def owner_matches(cfg, lib, playlist, nsp):
 def owner_count(cfg, lib, playlist, nsp):
     """How many songs a playlist has for its owner: rules on plays and favorites (needs_account()) are counted on the
     account's own song list – None while that is not known. Others on the shared list with its average stars; if that
-    gives only a few, the owner's own stars and favorites decide where they are known."""
+    gives only a few, the owner's own stars and favorites decide where they are known – and always for an account that gets
+    no stars (without_stars()): the average is what the others have."""
     from .mixer import owner_lib
 
     def n(lib):
         ids = matches(lib, playlist, nsp)
         return None if ids is None else len(apply_sound(cfg, lib, playlist, ids))
-    account = needs_account(nsp)
+    account = needs_account(nsp) or (_asks_rating(nsp) and without_stars(cfg, playlist)
+                                     and owner_lib(cfg, playlist, lib) is not None)
     shared = None if account else n(lib)
     if not account and (shared is None or shared >= FEW):
         return shared
     own = owner_lib(cfg, playlist, lib)
     return shared if own is None else n(own)
+
+
+def _asks_rating(rule):
+    """Do the rules select by stars?"""
+    if not isinstance(rule, dict):
+        return False
+    return any(any(map(_asks_rating, arg if isinstance(arg, list) else ())) if op in ("all", "any")
+               else isinstance(arg, dict) and "rating" in {f.lower() for f in arg} for op, arg in rule.items())
 
 
 def _moves(rule):
@@ -1477,14 +1493,27 @@ def deezer_off(cfg):
     return isinstance(steps, list) and "deezer" not in steps
 
 
+def without_stars(cfg, playlist):
+    """Does the playlist's account get no stars from Deezer: nobody does, or not this one (config.gets_stars())?"""
+    user = (person_of(cfg, playlist) or {}).get("user")
+    return deezer_off(cfg) or bool(user) and not gets_stars(load_env(), cfg, user)
+
+
 def no_stars(cfg, playlist, lib, least):
-    """Are there no stars to go by for a minimum rating? Deezer gives none – while it is on they are only not there yet –,
-    and hardly any song reaches it (Library.few_stars()): with the stars of the playlist's account, by which Navidrome
-    evaluates it, or by the average if its list is not known."""
-    if lib is None or not deezer_off(cfg):
+    """Are there no stars to go by for a minimum rating? Deezer gives none (without_stars()) – otherwise they are only not
+    there yet –, and hardly any song reaches it (Library.few_stars()): with the stars of the playlist's account, by which
+    Navidrome evaluates it. If its list is not known (no password), those it was once given count; what others were given
+    says nothing about it. By the average only where nobody ever got stars from Deezer, and for a mix, chosen by it."""
+    if lib is None or not without_stars(cfg, playlist):
         return False
     from .mixer import owner_lib
-    return (owner_lib(cfg, playlist, lib) or lib).few_stars(least)
+    own = owner_lib(cfg, playlist, lib)
+    if own is None and not is_mix(playlist):
+        from . import deezer
+        given = deezer.given(least)
+        if given:
+            return lib.few(given.get(person_of(cfg, playlist)["user"].lower(), 0))
+    return (own or lib).few_stars(least)
 
 
 def _min_rating(cfg, playlist, welten, stil, lib=None):
@@ -1819,7 +1848,7 @@ def artist_stats(songs):
     count, genres, untagged, first = Counter(), defaultdict(Counter), Counter(), {}
     for s in songs:
         artist = s.get("displayAlbumArtist") or s.get("artist")
-        if not artist or artist == "Various Artists":
+        if not artist or artist in NO_BAND:
             continue
         count[artist] += 1
         names = [g["name"] for g in s.get("genres") or []]

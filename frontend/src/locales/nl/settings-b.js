@@ -317,6 +317,10 @@ export default {
     'Dagelijkse verversing',
   'What happens every day':
     'Wat er elke dag gebeurt',
+  'Mixes are then no longer renewed and seasons do not switch – until the playlists are applied or “Update everything” runs.':
+    'Mixen worden dan niet meer vernieuwd en seizoenen wisselen niet – tot de playlists worden overgenomen of “Alles bijwerken” draait.',
+  'The daily backup starts at this time.':
+    'Op dit tijdstip start de dagelijkse back-up.',
   '“Playlists” rebuilds mixes that are due and switches seasons. “Everything” also runs the steps above.':
     '“Playlists” bouwt mixen opnieuw op die aan de beurt zijn en wisselt seizoenen. “Alles” voert ook de stappen hierboven uit.',
   'Time':

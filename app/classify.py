@@ -19,7 +19,7 @@ import unicodedata
 from collections import Counter, OrderedDict, defaultdict
 
 from . import audio, bandinfo, ml, rules, scenes, similar
-from .config import STATE_DIR, read_text, write_atomic
+from .config import NO_BAND, STATE_DIR, read_text, write_atomic
 from .i18n import _
 
 # Tags that say nothing about the music; tag word lists (data, partly German tags)
@@ -172,7 +172,7 @@ def suggestions(cfg, lib, ctx=None, min_songs=3):
     sounds, cents = sound_profiles(lib, members)
     out = []
     for artist, n in count.items():
-        if artist in assigned or artist in excluded or n < min_songs or artist in ("Various Artists", ""):
+        if artist in assigned or artist in excluded or n < min_songs or artist in ("", *NO_BAND):
             continue
         sim = [(s, m) for s, m in _similar_here(artist, present).items() if s != artist and s in count]
         mine = cents.get(artist)
@@ -415,7 +415,7 @@ def _band_names(lib):
 
 
 def _by_spelling(count):
-    names = sorted((n for n in count if n and n.strip() and n != "Various Artists"), key=lambda n: (-count[n], n))
+    names = sorted((n for n in count if n and n.strip() and n not in NO_BAND), key=lambda n: (-count[n], n))
     out = {n: n for n in names}
     for n in names:
         out.setdefault(n.lower(), n)
@@ -446,7 +446,7 @@ def library_artist_parts(lib):
     for s in lib.songs:
         names.update(x for x in (s.get("artist"), s.get("displayArtist"), s.get("albumArtist"), s.get("displayAlbumArtist")) if x)
         names.update(a["name"] for a in (s.get("artists") or []) + (s.get("albumArtists") or []) if a.get("name"))
-    names.discard("Various Artists")
+    names.difference_update(NO_BAND)
     return {part for n in names for part in artist_parts(n)}
 
 
